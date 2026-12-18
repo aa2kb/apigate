@@ -21,10 +21,11 @@ const gate = outline("gate"), tile = outline("tile"), wordmark = outline("wordma
 output("docs-site/lib/brand.json", JSON.stringify({ tile, gate, wordmark }, null, 2) + "\n");
 const symbol = (x, y, size, bg, fg) =>
   `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="-257.25 -257.25 1200.5 1200.5"><path fill="${bg}" d="${tile}"/><path fill="${fg}" fill-rule="evenodd" d="${gate}"/></svg>`;
-output("docs-site/public/gate.svg", symbol(0, 0, 512, "#0d162c", "#ffffff").replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ') + "\n");
+output("docs-site/public/gate.svg", symbol(0, 0, 512, "#0d162c", "#ffffff").replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ')
+  .replace("><path", "><style>@media (prefers-color-scheme: dark){path:first-of-type{fill:#fff}path:last-of-type{fill:#0d162c}}</style><path") + "\n");
 for (const theme of ["light", "dark"]) {
   const name = ".github/assets/flow-" + theme + ".svg";
-  const ink = theme === "light" ? "#0d162c" : "#f4f8ff";
+  const ink = theme === "light" ? "#0d162c" : "#fff";
   const paper = theme === "light" ? "#fff" : "#0d162c";
   const original = read(name);
   const banner = original
