@@ -1,7 +1,7 @@
 {
   "url": "/api/openapi.json",
   "theme": "default",
-  "favicon": "/favicon.svg",
+  "favicon": "/docs/gate.svg",
   "withDefaultFonts": false,
   "telemetry": false,
   "agent": { "disabled": true },

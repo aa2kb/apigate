@@ -1,3 +1,4 @@
+import { BrandBox, BrandWordmark } from "@/components/brand";
 import type { BaseLayoutProps, LayoutTab } from "fumadocs-ui/layouts/shared";
 import { API_REFERENCE_PATH, APP_URL, PRODUCT_NAME } from "@/lib/site";
 import { MobileSections } from "@/components/mobile-sections";
@@ -11,7 +12,9 @@ export function baseOptions(): BaseLayoutProps {
     nav: {
       title: (
         <span className="inline-flex items-center gap-2 font-medium">
-          {PRODUCT_NAME}
+          <span className="sr-only">{PRODUCT_NAME}</span>
+          <BrandBox />
+          <BrandWordmark width={70} />
           <span className="font-normal text-fd-muted-foreground">Docs</span>
         </span>
       ),
