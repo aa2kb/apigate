@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.worker.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.void.tsbuildinfo"
+  },
+  "include": ["middleware", "crons", "durable-objects", "env.ts", "void.config.ts", ".void/env.d.ts", ".void/bindings.d.ts", ".void/routes.d.ts"]
+}

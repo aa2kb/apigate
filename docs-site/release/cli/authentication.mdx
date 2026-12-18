@@ -1,0 +1,8 @@
+---
+title: Sign in to a test origin
+description: Keep a personal token out of the argument list.
+---
+
+On a configured disposable server, create a personal token in your profile. Set `APIGATE_URL` first, then pipe the token from your secret manager to `node public/cli/apigate.mjs login --stdin`. Use `teams list` to verify access.
+
+For a local exercise without a token, run `pnpm demo`. The test signs in on your behalf with a throwaway identity.

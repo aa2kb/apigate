@@ -1,0 +1,15 @@
+---
+title: Run your first gateway request
+description: Follow a synthetic inventory request from the command line to an upstream and back.
+---
+
+Start at the repository root with Node 24.22.x or 26.12+ and pnpm 12.29.0.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm demo
+```
+
+The local scenario gives a reader access to one inventory endpoint. The first request returns seven items in stock. The next request uses the same key after revocation and receives HTTP 401. The inventory service sees one request in total.
+
+[Explore the examples](/guides) or [browse every CLI command](/cli/commands).

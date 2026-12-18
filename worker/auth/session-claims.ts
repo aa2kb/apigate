@@ -1,0 +1,24 @@
+import { z } from "zod";
+
+/**
+ * What the Clerk session token tells us about the user. The email and names are custom claims
+ * (clerk/config.json → session.claims), so no Clerk API call is needed per request.
+ */
+export type SessionClaims = { clerkUserId: string; email: string; firstName: string; lastName: string };
+
+const ClaimsSchema = z.object({
+  sub: z.string().startsWith("user_"),
+  email: z.string().trim().toLowerCase().pipe(z.email()),
+  first_name: z.string().nullish(),
+  last_name: z.string().nullish(),
+  /** "pending" while the user still has a Clerk task to finish; only active sessions may call the API. */
+  sts: z.string().optional(),
+});
+
+/** Validated claims, or null when the token lacks what the API needs. */
+export function toSessionClaims(payload: unknown): SessionClaims | null {
+  const parsed = ClaimsSchema.safeParse(payload);
+  if (!parsed.success || (parsed.data.sts && parsed.data.sts !== "active")) return null;
+  const c = parsed.data;
+  return { clerkUserId: c.sub, email: c.email, firstName: c.first_name?.trim() ?? "", lastName: c.last_name?.trim() ?? "" };
+}

@@ -1,0 +1,14 @@
+{
+  "url": "/api/openapi.json",
+  "theme": "default",
+  "favicon": "/favicon.svg",
+  "withDefaultFonts": false,
+  "telemetry": false,
+  "agent": { "disabled": true },
+  "mcp": { "disabled": true },
+  "showDeveloperTools": "never",
+  "hideClientButton": true,
+  "hideDarkModeToggle": true,
+  "persistAuth": false,
+  "defaultHttpClient": { "targetKey": "custom", "clientKey": "cli" }
+}

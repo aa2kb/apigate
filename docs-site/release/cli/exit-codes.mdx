@@ -1,0 +1,6 @@
+---
+title: Handle CLI failures
+description: Decide whether a script should retry, sign in or stop.
+---
+
+Continue on exit status 0. Inspect the diagnostic for status 1. A status of 2 indicates an authentication failure. Check the selected origin and credentials. A status of 3 indicates insufficient permission. Check the team and role before trying again.
