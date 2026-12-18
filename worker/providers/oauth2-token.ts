@@ -1,0 +1,80 @@
+import { badRequest } from "../lib/errors";
+import { TokenEndpointError, type TokenSet } from "./types";
+
+/** Parses a standard OAuth2 token response (expires_in may be a string). */
+export function parseTokenResponse(body: Record<string, unknown>): TokenSet {
+  const accessToken = body.access_token;
+  if (typeof accessToken !== "string" || !accessToken) throw new TokenEndpointError(200, "No access_token in response");
+  const expires = Number(body.expires_in);
+  return {
+    accessToken,
+    refreshToken: typeof body.refresh_token === "string" ? body.refresh_token : null,
+    tokenType: typeof body.token_type === "string" ? body.token_type : "Bearer",
+    expiresIn: Number.isFinite(expires) && expires > 0 ? expires : 3600,
+  };
+}
+
+/** Short, secret-free description of an error body. */
+function describeError(text: string): string {
+  try {
+    const json = JSON.parse(text) as Record<string, unknown>;
+    return String(json.error_description ?? json.error ?? json.message ?? "error").slice(0, 200);
+  } catch {
+    return text.slice(0, 200) || "error";
+  }
+}
+
+/** POSTs a form to a token endpoint and parses the result. */
+export async function postTokenForm(
+  url: string,
+  form: Record<string, string>,
+  fetcher: typeof fetch = fetch,
+  headers: Record<string, string> = {},
+): Promise<TokenSet> {
+  const res = await fetcher(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json", ...headers },
+    body: new URLSearchParams(form),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new TokenEndpointError(res.status, describeError(text));
+  try {
+    return parseTokenResponse(JSON.parse(text));
+  } catch (error) {
+    if (error instanceof TokenEndpointError) throw error;
+    throw new TokenEndpointError(res.status, "Token response was not JSON");
+  }
+}
+
+/**
+ * True when the path actually sent could still step up on a provider that decodes it again: a ".." segment,
+ * also as "..;x" (a path parameter to some servers), or encoding that cannot be read.
+ */
+function climbs(sent: string): boolean {
+  try {
+    return decodeURIComponent(sent)
+      .split(/[/\\]/)
+      .some((segment) => segment.split(";")[0] === "..");
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Joins a base URL and a request path + query string, and returns the URL exactly as it will be sent.
+ * The URL parser reads `\` as `/`, drops tabs and newlines and treats `%2e` as a dot, so the check is on
+ * its result: it must stay under base + "/".
+ */
+export function joinUrl(base: string, path: string, search: string): string {
+  const cleanBase = base.replace(/\/+$/, "");
+  const root = new URL(`${cleanBase}/`);
+  const rest = path.replace(/^\/+/, "");
+  const bare = path === "" || path === "/";
+  // Nothing after the router URL (or only its slash): call the destination exactly as entered, without a trailing slash.
+  const url = new URL(!bare ? `${cleanBase}/${rest}${search}` : `${cleanBase}${search}`);
+  const pathname = !bare ? url.pathname : `${url.pathname.replace(/\/$/, "")}/`;
+  if (url.origin !== root.origin || !pathname.startsWith(root.pathname) || climbs(pathname.slice(root.pathname.length))) {
+    throw badRequest("Path must stay under the API base URL");
+  }
+  return url.href;
+}

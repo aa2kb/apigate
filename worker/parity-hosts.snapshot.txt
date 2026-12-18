@@ -1,0 +1,20 @@
+GET / | app: page | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found
+GET /app/teams/x/dashboard | app: page | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found
+GET /sign-in | app: page | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found
+GET /favicon.ico | app: page | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found
+GET /assets/app.js | app: page | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found
+GET /docs | app: page | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found
+GET /llms.txt | app: 200 | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found
+GET /api/health | app: 200 | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found
+HEAD /api/health | app: 200 | team domain: 404 | custom domain: 404 | unknown: 404
+OPTIONS /api/health | app: 404 not_found | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found
+GET /api/openapi.json | app: 200 | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found
+GET /api/nope | app: 404 not_found | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found
+POST /api/health | app: 404 not_found | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found
+OPTIONS /api/teams | app: 404 not_found | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found
+GET /in_0000000000000000/api/router/me | app: 404 not_found | team domain: 401 unauthorized | custom domain: 401 unauthorized | unknown: 404 not_found
+HEAD /in_0000000000000000/api/router/me | app: 404 | team domain: 401 | custom domain: 401 | unknown: 404
+OPTIONS /in_0000000000000000/api/router/me | app: 404 not_found | team domain: 401 unauthorized | custom domain: 401 unauthorized | unknown: 404 not_found
+GET /{teamId}/in_0000000000000000/api/router/me | app: 401 unauthorized | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found
+OPTIONS /{teamId}/in_0000000000000000/api/router/me | app: 401 unauthorized | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found
+GET /{teamId}/in_0000000000000000/api/callback | app: 302 | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found

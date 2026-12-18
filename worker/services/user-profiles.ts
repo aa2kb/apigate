@@ -1,0 +1,181 @@
+import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import type { Db } from "../db/client";
+import { gateways, identitySettings as prefs, integrations, profileFields as fields, userRequests as events } from "../db/schema";
+import type { Cipher } from "../lib/crypto";
+import { notFound } from "../lib/errors";
+import type { Profile, Directory, Detail, Field } from "../schemas-identity";
+import { recordAudit } from "./audit";
+import { DAY } from "./identity-review";
+
+async function retention(db: Db, teamId: string) {
+  return (await db.query.identitySettings.findFirst({ where: eq(prefs.teamId, teamId) }))?.days ?? 7;
+}
+const scope = {
+  gatewayId: events.gatewayId,
+  gateway: sql<string>`coalesce(${gateways.name},'Deleted gateway')`,
+  endpointId: events.endpointId,
+  endpoint: integrations.name,
+};
+const gatewayJoin = and(eq(gateways.id, events.gatewayId), eq(gateways.teamId, events.teamId));
+const endpointJoin = and(eq(integrations.id, events.endpointId), eq(integrations.teamId, events.teamId));
+
+async function hydrate(db: Db, cipher: Cipher, teamId: string, ids: string[], since: number) {
+  if (!ids.length) return [];
+  const [seen, values] = await db.batch([
+    db
+      .select({ ...scope, profileId: events.profileId, first: sql<number>`min(${events.at})`, last: sql<number>`max(${events.at})` })
+      .from(events)
+      .innerJoin(integrations, endpointJoin)
+      .leftJoin(gateways, gatewayJoin)
+      .where(and(eq(events.teamId, teamId), inArray(events.profileId, ids), gte(events.at, since)))
+      .groupBy(events.profileId, events.gatewayId, events.endpointId),
+    db
+      .select()
+      .from(fields)
+      .where(and(eq(fields.teamId, teamId), inArray(fields.profileId, ids), gte(fields.at, since)))
+      .orderBy(desc(fields.at)),
+  ]);
+  const profiles: Profile[] = [];
+  for (const profileId of ids) {
+    const scopes = seen.filter((s) => s.profileId === profileId);
+    if (!scopes.length) continue;
+    const p: Profile = {
+      profileId,
+      first: Math.min(...scopes.map((s) => s.first)),
+      last: Math.max(...scopes.map((s) => s.last)),
+      scopes,
+      sources: [],
+      email: "",
+      firstName: "",
+      lastName: "",
+      displayName: "",
+      id: "",
+      namespace: "",
+      kind: "",
+    };
+    for (const v of values) {
+      if (v.profileId !== profileId) continue;
+      const endpoint = scopes.find((s) => s.endpointId === v.endpointId)?.endpoint;
+      if (!endpoint) continue;
+      const field = v.field as Field;
+      if (!p[field]) {
+        const data = JSON.parse(await cipher.decrypt(v.valueEnc));
+        p[field] = data.value;
+        p.kind = data.kind;
+        p.namespace = data.namespace;
+      }
+      p.sources.push({ field, endpoint, source: v.source, at: v.at });
+    }
+    if (p.id) profiles.push(p);
+  }
+  return profiles;
+}
+export async function listUsers(
+  db: Db,
+  cipher: Cipher,
+  teamId: string,
+  query: { gatewayId?: string; integrationId?: string; q?: string; offset?: number },
+  time = Date.now(),
+): Promise<Directory> {
+  const days = await retention(db, teamId),
+    since = time - days * DAY;
+  const where = and(
+    eq(events.teamId, teamId),
+    gte(events.at, since),
+    query.gatewayId ? eq(events.gatewayId, query.gatewayId) : undefined,
+    query.integrationId ? eq(events.endpointId, query.integrationId) : undefined,
+  );
+  const q = query.q?.trim().toLowerCase();
+  const offset = query.offset ?? 0;
+  const rows = await db
+    .select({ id: events.profileId })
+    .from(events)
+    .where(where)
+    .groupBy(events.profileId)
+    .orderBy(desc(sql`max(${events.at})`), asc(events.profileId))
+    .limit(31)
+    .offset(offset);
+  const users = await hydrate(
+    db,
+    cipher,
+    teamId,
+    rows.slice(0, 30).map((r) => r.id),
+    since,
+  );
+  return {
+    users: users.filter((p) => !q || [p.id, p.firstName + " " + p.lastName, p.email, p.displayName].some((v) => v.toLowerCase().includes(q))),
+    next: rows.length > 30 ? offset + 30 : null,
+    days,
+  };
+}
+export async function userDetail(
+  db: Db,
+  cipher: Cipher,
+  teamId: string,
+  profileId: string,
+  filters: { range?: string; errorsOnly?: string },
+  time = Date.now(),
+): Promise<Detail> {
+  const days = await retention(db, teamId);
+  const [user] = await hydrate(db, cipher, teamId, [profileId], time - days * DAY);
+  if (!user) throw notFound("User profile");
+  const duration = (filters.range === "24h" ? 1 : 7) * DAY;
+  const start = time - duration;
+  const size = duration === DAY ? 24 : 7;
+  const width = duration / size;
+  const where = and(
+    eq(events.teamId, teamId),
+    eq(events.profileId, profileId),
+    gte(events.at, Math.max(start, time - days * DAY)),
+    lt(events.at, time + 1),
+  );
+  const bucket = sql<number>`cast((${events.at}-${start}) / ${width} as integer)`;
+  const [[stats], points, activity] = await db.batch([
+    db
+      .select({
+        requests: sql<number>`count(*)`,
+        errorRate: sql<number>`coalesce(round(avg(${events.status}>=400)*100,2),0)`,
+        average: sql<number>`coalesce(round(avg(${events.ms})),0)`,
+        endpoints: sql<number>`count(distinct ${events.endpointId})`,
+      })
+      .from(events)
+      .where(where),
+    db
+      .select({ bucket, errors: sql<number>`sum(${events.status}>=400)`, count: sql<number>`count(*)` })
+      .from(events)
+      .where(where)
+      .groupBy(bucket),
+    db
+      .select({ ...scope, route: events.route, status: events.status, ms: events.ms, at: events.at })
+      .from(events)
+      .innerJoin(integrations, endpointJoin)
+      .leftJoin(gateways, gatewayJoin)
+      .where(and(where, filters.errorsOnly === "true" ? gte(events.status, 400) : undefined))
+      .orderBy(desc(events.at))
+      .limit(100),
+  ]);
+  const trend = Array.from({ length: size }, (_, i) => ({ at: start + width * i, count: 0, errors: 0 }));
+  for (const p of points) {
+    const b = trend[Math.min(size - 1, p.bucket)];
+    b.count += p.count;
+    b.errors += p.errors;
+  }
+  return { user, days, ...stats, trend, activity };
+}
+export async function erase(db: Db, teamId: string, actorUserId: string, id: string) {
+  const [removed] = await db.batch([
+    db.delete(events).where(and(eq(events.teamId, teamId), eq(events.profileId, id))),
+    db.delete(fields).where(and(eq(fields.teamId, teamId), eq(fields.profileId, id))),
+  ]);
+  if (!removed.meta.changes) throw notFound("User profile");
+  await recordAudit(db, { teamId, actorUserId, action: "users.erased" });
+}
+export async function setRetention(db: Db, teamId: string, actorUserId: string, days: number) {
+  const cutoff = Date.now() - days * DAY;
+  await db.batch([
+    db.insert(prefs).values({ teamId, days }).onConflictDoUpdate({ target: prefs.teamId, set: { days } }),
+    db.delete(events).where(and(eq(events.teamId, teamId), lt(events.at, cutoff))),
+    db.delete(fields).where(and(eq(fields.teamId, teamId), lt(fields.at, cutoff))),
+  ]);
+  await recordAudit(db, { teamId, actorUserId, action: "users.retention", metadata: { days } });
+}

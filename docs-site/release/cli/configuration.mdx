@@ -1,0 +1,11 @@
+---
+title: Choose a test server
+description: Keep the origin and team explicit when trying commands.
+---
+
+```sh
+export APIGATE_URL=https://inventory.example.test
+node public/cli/apigate.mjs --help
+```
+
+Substitute a running HTTPS server. Local loopback also accepts HTTP. The `--url` flag overrides the environment setting. Stored credentials are scoped to one origin. Use `--team` to disambiguate membership in more than one team.

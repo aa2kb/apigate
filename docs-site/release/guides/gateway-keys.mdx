@@ -1,0 +1,10 @@
+---
+title: Two calls with one key
+description: See where a revoked request stops.
+---
+
+Run `pnpm demo`. The test creates an inventory endpoint, issues a reader key tied to that endpoint and forwards a request for item 42. The upstream receives a region header without the reader credential.
+
+After the key is revoked, the same URL returns HTTP 401. The unchanged upstream count shows the gateway stopped the second call.
+
+See [key commands](/cli/commands/keys) and [router arguments](/cli/commands/call).

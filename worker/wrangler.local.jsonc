@@ -1,0 +1,37 @@
+/**
+ * Local-only Wrangler config, not used for deploys (the app is configured in void.config.ts).
+ * Used by: tests (vitest.config.ts) and `pnpm run cf-typegen`. Keep its binding names in step with void.config.ts
+ * and its vars in step with scripts/dev.env.
+ * No secrets here: tests get random values from vitest.config.ts, dev gets them from the shell.
+ */
+{
+	"$schema": "../node_modules/wrangler/config-schema.json",
+	"name": "apigate-local",
+	"main": "./index.ts",
+	"compatibility_date": "2026-12-01",
+	"compatibility_flags": ["nodejs_compat"],
+	"vars": {
+		"PUBLIC_URL": "http://127.0.0.1:5188",
+		"EMAIL_FROM": "no-reply@mail.example.test",
+		"EMAIL_DELIVERY": "log",
+		"GATEWAY_BASE_DOMAIN": "localhost",
+		"SAAS_CNAME_TARGET": "edge.example.test",
+		"SAAS_MODE": "simulate",
+		"RESERVED_ZONE_LABELS": "test-sample,test-reserved"
+	},
+	"send_email": [{ "name": "EMAIL" }],
+	"durable_objects": {
+		"bindings": [{ "name": "INTEGRATION_TOKEN", "class_name": "IntegrationToken" }]
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["IntegrationToken"] }],
+	"analytics_engine_datasets": [{ "binding": "GATEWAY_ANALYTICS", "dataset": "apigate_requests_local" }],
+	"r2_buckets": [{ "binding": "AVATARS", "bucket_name": "apigate-avatars-local" }],
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "apigate-local",
+			"database_id": "00000000-0000-0000-0000-000000000000",
+			"migrations_dir": "../migrations"
+		}
+	]
+}

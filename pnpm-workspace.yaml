@@ -1,0 +1,14 @@
+packages:
+  - docs-site
+
+# pnpm 12 uses allowBuilds for the dependency build allowlist.
+allowBuilds:
+  esbuild: true
+  fsevents: true
+  vue-demi: true
+  workerd: true
+
+# Keep transitive development tools on patched versions already used by this workspace.
+overrides:
+  "ws@8.21.0": "8.23.1"
+  "@esbuild-kit/core-utils>esbuild": "0.28.2"

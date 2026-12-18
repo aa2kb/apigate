@@ -1,0 +1,41 @@
+/** Request and response schemas for team domains and custom domains (docs/team-domains.md). */
+import { z } from "@hono/zod-openapi";
+import { TeamId } from "./schemas";
+
+const Time = z.number().int().openapi({ description: "Epoch milliseconds" });
+export const DomainId = z.string().regex(/^td_[0-9a-z]{16}$/).openapi({ example: "td_4h5j6k7l8z9x0c1v" });
+
+export const DomainParams = z.object({ teamId: TeamId, domainId: DomainId });
+
+export const CustomDomainSchema = z
+  .object({
+    id: DomainId,
+    hostname: z.string().openapi({ example: "api.acme.com" }),
+    status: z.enum(["pending", "active", "failed"]),
+    sslStatus: z.string().nullable().openapi({ description: "Cloudflare certificate status" }),
+    errors: z.array(z.string()),
+    isPrimary: z.boolean(),
+    createdAt: Time,
+    checkedAt: Time.nullable(),
+  })
+  .openapi("CustomDomain");
+
+export const TeamDomainsSchema = z
+  .object({
+    slug: z.string().openapi({ example: "k3j9x2ab" }),
+    teamHost: z.string().openapi({ example: "k3j9x2ab.apigate.dev" }),
+    primaryHost: z.string().openapi({ description: "Host used in router URLs" }),
+    gatewayOrigin: z.string().openapi({ example: "https://k3j9x2ab.apigate.dev" }),
+    cnameTarget: z.string().openapi({ example: "edge.apigate.dev" }),
+    maxCustomDomains: z.number().int(),
+    customDomains: z.array(CustomDomainSchema),
+  })
+  .openapi("TeamDomains");
+
+export const SlugBody = z.object({ slug: z.string().trim().min(1).max(63) }).openapi("TeamSlug");
+export const SlugQuery = z.object({ slug: z.string().trim().min(1).max(63) });
+export const SlugCheckSchema = z
+  .object({ slug: z.string(), available: z.boolean(), reason: z.string().nullable() })
+  .openapi("TeamSlugCheck");
+
+export const AddDomainBody = z.object({ hostname: z.string().trim().min(1).max(253).openapi({ example: "api.acme.com" }) }).openapi("AddDomain");

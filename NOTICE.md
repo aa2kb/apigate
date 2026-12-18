@@ -1,0 +1,8 @@
+# APIGate notices
+
+APIGate project source is licensed under [Apache-2.0](LICENSE). Third-party components retain their own terms. The project name and marks identify the project and do not imply endorsement.
+
+- Cloudflare runtime declarations in `worker-configuration.d.ts` are generated with Wrangler. See [runtime license](notices/Apache-2.0-runtime-types.txt).
+- The documentation build copies the Geist font. See [SIL Open Font License](notices/geist.txt).
+- The build uses Fumadocs and Scalar. See the [dependency inventory](docs/dependencies.tsv) for package versions, declared licenses and notice hashes on the reference platform. Consult the installed packages for their full notices, including platform-specific dependencies, before redistributing bundled artifacts.
+- The terminal recording shows synthetic requests from the included CLI test. Rebuild it with VHS. The animated diagrams and badges are repository assets.

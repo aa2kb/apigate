@@ -1,0 +1,55 @@
+import { z } from "@hono/zod-openapi";
+import { GatewayQuery } from "./schemas-analytics";
+
+const endpoint = z.string().regex(/^in_[a-z0-9]{16}$/);
+export const scope = GatewayQuery.extend({ integrationId: endpoint.optional() });
+export const settings = z.object({ enabled: z.boolean() });
+export const create = z.object({
+  integrationId: endpoint,
+  name: z.string().trim().min(1).max(48),
+  prefix: z
+    .string()
+    .trim()
+    .max(120)
+    .regex(/^\/(?:[A-Za-z0-9._~-]+\/)*[A-Za-z0-9._~-]+\/?$/),
+  includeExisting: z.boolean().optional(),
+});
+export const assign = z.object({
+  integrationId: endpoint,
+  groupId: z.string().min(1).max(120),
+  routeIds: z
+    .array(z.string().regex(/^[0-9a-f]{64}$/))
+    .min(1)
+    .max(100),
+});
+
+const metrics = z.object({
+  requests: z.number(),
+  successRate: z.number().nullable(),
+  errorRate: z.number().nullable(),
+  avgMs: z.number().nullable(),
+});
+const group = metrics.extend({
+  apis: z.array(
+    metrics.extend({
+      id: z.string(),
+      method: z.string(),
+      path: z.string(),
+      source: z.enum(["Pattern", "Manual", "AI", "Ungrouped"]),
+    }),
+  ),
+});
+export const report = settings.extend({
+  review: z.object({ at: z.number().nullable(), status: z.string(), reviewed: z.number(), assigned: z.number() }),
+  available: z.boolean(),
+  truncated: z.boolean(),
+  endpoints: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      ungrouped: group,
+      groups: z.array(group.extend({ id: z.string(), name: z.string(), prefix: z.string() })),
+    }),
+  ),
+});
+export type Report = z.infer<typeof report>;

@@ -1,0 +1,13 @@
+---
+title: Use the local CLI build
+description: Inspect the binary offline and use its API-backed commands on a test origin.
+---
+
+Build from the project root.
+
+```sh
+pnpm run build
+node public/cli/apigate.mjs --version
+```
+
+[Select a server](/cli/configuration), [sign in](/cli/authentication) and [browse the generated reference](/cli/commands). Help reads the selected server's OpenAPI document.

@@ -1,0 +1,26 @@
+@import "tailwindcss";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+
+:root {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+}
+body {
+  font-family: var(--font-sans);
+}
+
+/*
+ * The API reference brings its own navigation, so the docs sidebar is hidden there. It stays in the layout, invisible,
+ * so the grid keeps the same columns and the header has exactly the same size and position as on the guides.
+ */
+.no-docs-sidebar #nd-sidebar {
+  visibility: hidden;
+  pointer-events: none;
+}
+.no-docs-sidebar button[aria-label="Collapse Sidebar"] {
+  visibility: hidden;
+}
+/* Scalar spans every grid column; without this its minimum width widens the side gutters and narrows the header. */
+.no-docs-sidebar #scalar-root {
+  contain: inline-size;
+}
