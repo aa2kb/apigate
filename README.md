@@ -64,7 +64,8 @@ Build the CLI with `pnpm run build`. [Sign in to your server](docs-site/release/
 ```sh
 node public/cli/apigate.mjs \
   analytics logs \
-  --method GET --status 4xx --limit 10
+  --method GET \
+  --status 4xx --limit 10
 ```
 
 Now test a rule against recent requests. This preview saves nothing.
@@ -72,7 +73,8 @@ Now test a rule against recent requests. This preview saves nothing.
 ```sh
 node public/cli/apigate.mjs \
   groups preview \
-  --method GET --pattern '/items/{id}'
+  --method GET \
+  --pattern '/items/{id}'
 ```
 
 For example, `/items/42` and `/items/73` match. A health check at `/status` stays separate. Inspect the matches and overlaps before you create a group.
@@ -93,9 +95,11 @@ For example, `/items/42` and `/items/73` match. A health check at `/status` stay
 Try a local inventory API with Node.js 24.22.x or 26.12+ and pnpm 12.29.0. You can run the demo without an account, API key or cloud deployment.
 
 ```sh
-git clone https://github.com/aa2kb/apigate.git
+repo=aa2kb/apigate
+git clone \
+  https://github.com/$repo
 cd apigate
-pnpm install --frozen-lockfile
+pnpm i --frozen-lockfile
 pnpm demo
 ```
 
@@ -111,11 +115,9 @@ The demo reads item 42, revokes the reader’s key and repeats the request. **In
 <details>
 <summary>Check the output and see what runs locally</summary>
 
-```text
-GET /items/42    200 OK            upstream 1
-Access revoked   Test reader
-GET /items/42    401 Unauthorized  upstream 1
-```
+1. `GET /items/42` returns **200 OK**. Inventory has received one call.
+2. The CLI revokes the **Test reader** key.
+3. The next request returns **401 Unauthorized**. Inventory’s count stays at one.
 
 The CLI, API, gateway and database migrations run locally. The identity issuer, email and inventory service are simulated. The test expects a stock count of seven and checks that inventory receives the region header without the reader key. The temporary database disappears when the process exits.
 
@@ -139,7 +141,8 @@ pnpm run check:public
 pnpm run lint
 pnpm test
 pnpm run build
-node public/cli/apigate.mjs --version
+node public/cli/apigate.mjs \
+  --version
 ```
 
 The build writes the Worker bundles to `dist/`, the CLI to `public/cli/` and the static guides and reference to `public/docs/`. The version command works offline. Command help reads the selected server’s OpenAPI document. The sample configuration simulates domain verification.
