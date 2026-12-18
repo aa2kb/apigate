@@ -7,6 +7,7 @@ import SearchDialog from "@/components/search";
 import { PRODUCT_NAME } from "@/lib/site";
 
 export const metadata: Metadata = {
+  icons: { icon: "/docs/gate.svg" },
   title: { default: `${PRODUCT_NAME} docs`, template: `%s · ${PRODUCT_NAME} docs` },
   description: "Guides, the apigate command line and the API reference.",
 };

@@ -11,7 +11,7 @@ Give each caller a scoped key, keep upstream credentials at the gateway and see 
 [![TypeScript](.github/assets/typescript.svg)](worker)
 [![82 commands](.github/assets/82.svg)](docs/api-cli.md)
 
-[Website](https://apigate.dev) · [Guides](https://apigate.dev/docs/) · [API reference](https://apigate.dev/docs/api-reference/) · [CLI commands](https://apigate.dev/docs/cli/commands/)
+[Logo SVG](docs-site/public/apigate.svg) · [Website](https://apigate.dev) · [Guides](https://apigate.dev/docs/) · [API reference](https://apigate.dev/docs/api-reference/) · [CLI commands](https://apigate.dev/docs/cli/commands/)
 
 ## One key, two requests
 

@@ -1,0 +1,35 @@
+// Project the editable artwork into the static docs, app data and standalone GitHub banners.
+import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const read = name => readFileSync(path.join(root, name), "utf8");
+function output(name, value) {
+  if (process.argv.includes("--check")) {
+    if (read(name) !== value) throw Error("Stale logo export: " + name);
+  } else writeFileSync(path.join(root, name), value);
+}
+
+const master = read("docs-site/public/apigate.svg");
+function outline(id) {
+  const d = master.match(new RegExp('<path id="' + id + '" d="([^"]+)"'))?.[1];
+  if (!d || !/^M[0-9 ,MLCHVSQAZ.\-]+Z$/i.test(d)) throw Error("Invalid outline: " + id);
+  return d;
+}
+const gate = outline("gate"), tile = outline("tile"), wordmark = outline("wordmark");
+output("docs-site/lib/brand.json", JSON.stringify({ tile, gate, wordmark }, null, 2) + "\n");
+const symbol = (x, y, size, bg, fg) =>
+  `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="-257.25 -257.25 1200.5 1200.5"><path fill="${bg}" d="${tile}"/><path fill="${fg}" fill-rule="evenodd" d="${gate}"/></svg>`;
+output("docs-site/public/gate.svg", symbol(0, 0, 512, "#0d162c", "#ffffff").replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ') + "\n");
+for (const theme of ["light", "dark"]) {
+  const name = ".github/assets/flow-" + theme + ".svg";
+  const ink = theme === "light" ? "#0d162c" : "#f4f8ff";
+  const paper = theme === "light" ? "#fff" : "#0d162c";
+  const original = read(name);
+  const banner = original
+    .replace(/<g id="letters">.*?<\/g>/, `<g id="letters"><svg x="64" y="91" width="396" height="106" viewBox="0 0 990 264"><path fill="${ink}" fill-rule="evenodd" d="${wordmark}"/></svg></g>`)
+    .replace(/<g id="gateway">.*?<\/g>/, `<g id="gateway">${symbol(729, 109, 112, ink, paper)}</g>`);
+  if (!banner.includes(gate) || !banner.includes(wordmark)) throw Error("Missing artwork in " + name);
+  output(name, banner);
+}

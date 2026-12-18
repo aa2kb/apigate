@@ -8,3 +8,5 @@ APIGate project source is licensed under [Apache-2.0](LICENSE). Third-party comp
 - The terminal recording shows synthetic requests from the included CLI test. Rebuild it with VHS. The animated diagrams and badges are repository assets.
 
 The compiled application in `console/` is distributed for running APIGate. It is separate from the Apache-licensed source. Keep its third-party notices and do not extract individual interface assets or components for reuse.
+
+The [editable APIGate logo](docs-site/public/apigate.svg) is based on the project owner's artwork. It was traced locally with [Baidu Unlimited-SVG](https://github.com/baidu/Unlimited-SVG) using the [MLX runner](https://github.com/Anionex/unlimited-svg-mlx), then refined for the original lettering, alignment and cut corners. Run `node scripts/brand.mjs` after editing its outlines to update the docs and both README banners.
