@@ -29,8 +29,8 @@ for (const theme of ["light", "dark"]) {
   const paper = theme === "light" ? "#fff" : "#0d162c";
   const original = read(name);
   const banner = original
-    .replace(/<g id="letters">.*?<\/g>/, `<g id="letters"><svg x="64" y="91" width="396" height="106" viewBox="0 0 990 264"><path fill="${ink}" fill-rule="evenodd" d="${wordmark}"/></svg></g>`)
-    .replace(/<g id="gateway">.*?<\/g>/, `<g id="gateway">${symbol(729, 109, 112, ink, paper)}</g>`);
+    .replace(/<g id="letters">.*?<\/g>/, `<g id="letters">${symbol(56, 85, 112, ink, paper)}<svg x="200" y="100.47" width="304" height="81.06" viewBox="0 0 990 264"><path fill="${ink}" fill-rule="evenodd" d="${wordmark}"/></svg></g>`)
+    .replace(/<g id="gateway">.*?<\/g>/, `<g id="gateway"><path d="M751 119H819L831 131V211H751L739 199V119Z" fill="${ink}"/><path d="M760 148H809M760 165H809M760 182H809" stroke="${paper}" stroke-width="5" stroke-linecap="round"/><circle cx="774" cy="148" r="7" fill="${paper}"/><circle cx="795" cy="165" r="7" fill="${paper}"/><circle cx="780" cy="182" r="7" fill="${paper}"/></g>`);
   if (!banner.includes(gate) || !banner.includes(wordmark)) throw Error("Missing artwork in " + name);
   output(name, banner);
 }

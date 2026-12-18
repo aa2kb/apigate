@@ -14,3 +14,13 @@ it("inverts both standalone SVGs when the browser uses a dark theme", () => {
     expect(svg).toContain("fill:#0d162c");
   }
 });
+
+it("keeps the cut tile to the left of the lowercase wordmark", () => {
+  const master = readFileSync("docs-site/public/apigate.svg", "utf8");
+  expect(master).toContain('width="1680" height="420"');
+  expect(master).toMatch(/id="wordmark"[^>]*translate\(1286\.25 /);
+  for (const theme of ["light", "dark"]) {
+    const banner = readFileSync(`.github/assets/flow-${theme}.svg`, "utf8");
+    expect(banner).toMatch(/id="letters"><svg x="56"[^>]*width="112".*<svg x="200"/);
+  }
+});
