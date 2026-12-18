@@ -1,0 +1,28 @@
+/* Only the logo changes ink. Follow the theme selected on the page. */
+.apigate-size-wordmark,
+.apigate-box,
+span:has(> svg[data-apigate-gate]) {
+  --apigate-ink: #0d162c;
+  --apigate-paper: #fff;
+}
+
+.dark .apigate-size-wordmark,
+.dark .apigate-box,
+.dark span:has(> svg[data-apigate-gate]) {
+  --apigate-ink: #fff;
+  --apigate-paper: #0d162c;
+}
+
+.apigate-size-wordmark,
+.apigate-box {
+  fill: var(--apigate-ink);
+}
+
+span:has(> svg[data-apigate-gate]) {
+  background-color: var(--apigate-ink);
+}
+
+svg[data-apigate-gate],
+.apigate-box > path:last-child {
+  fill: var(--apigate-paper);
+}
