@@ -43,6 +43,10 @@ GET /items/42    401 Unauthorized  upstream 1
 
 Notice the last number stays at one. The gateway rejects the revoked key before forwarding the second request.
 
+## Self-host the console
+
+[Set up the console](docs/console.md) with your API and Clerk instance. Each successful hosted release publishes the compiled web app to `console/`. Serve that folder at the root of your own origin. Configure `config.json` at runtime and route `/api/*` to your gateway management server.
+
 ## What you can build
 
 | Goal | Where to start |
@@ -64,6 +68,6 @@ node public/cli/apigate.mjs --version
 
 The build creates server and proxy Worker bundles in `dist/`, a Node CLI in `public/cli/` and static guides, CLI reference and Scalar API reference under `public/docs/`. CLI help reads the selected server's OpenAPI document. Use `--version` offline. After building, record the example with `vhs .github/assets/inventory.tape`.
 
-The demo is temporary. To operate a service, provision your own Worker bindings, database, identity provider, encryption keys, storage, email, DNS and analytics. Review [the local configuration](worker/wrangler.local.jsonc) and extend [the example domain reservations](worker/lib/zone.json) before serving traffic. These samples simulate domain verification. The hosted console, landing site and hosted guide sources are maintained separately.
+The demo is temporary. To operate a service, provision your own Worker bindings, database, identity provider, encryption keys, storage, email, DNS and analytics. Review [the local configuration](worker/wrangler.local.jsonc) and extend [the example domain reservations](worker/lib/zone.json) before serving traffic. These samples simulate domain verification. Console source, the landing site and hosted guide sources are maintained separately.
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Third-party notices](NOTICE.md)
