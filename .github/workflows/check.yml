@@ -15,7 +15,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-        run: git diff --exit-code "$BASE" HEAD -- scripts/check-public.py .github/blocked.sha256 .github/workflows/
+        run: git diff --exit-code "$BASE" HEAD -- scripts/check-public.py scripts/check-console.py console/ .github/blocked.sha256 .github/workflows/
       - run: python3 scripts/check-public.py
   build:
     needs: paid-ui

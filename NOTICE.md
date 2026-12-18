@@ -6,3 +6,5 @@ APIGate project source is licensed under [Apache-2.0](LICENSE). Third-party comp
 - The documentation build copies the Geist font. See [SIL Open Font License](notices/geist.txt).
 - The build uses Fumadocs and Scalar. See the [dependency inventory](docs/dependencies.tsv) for package versions, declared licenses and notice hashes on the reference platform. Consult the installed packages for their full notices, including platform-specific dependencies, before redistributing bundled artifacts.
 - The terminal recording shows synthetic requests from the included CLI test. Rebuild it with VHS. The animated diagrams and badges are repository assets.
+
+The compiled application in `console/` is distributed for running APIGate. It is separate from the Apache-licensed source. Keep its third-party notices and do not extract individual interface assets or components for reuse.

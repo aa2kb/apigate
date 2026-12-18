@@ -30,16 +30,25 @@ def main():
         raise SystemExit("Incomplete registry fingerprints")
     rows = subprocess.check_output(["git","ls-files","--stage","-z"]).split(b"\0")
     files = {}
+    compiled = {}
     for line in filter(None,rows):
         header,path = line.split(b"\t",1)
         mode,oid,stage = header.split()
         if mode not in (b"100644",b"100755") or stage != b"0":
             raise SystemExit("Unexpected link or index conflict")
         data = subprocess.check_output(["git","cat-file","blob",oid])
+        if path.startswith(b"console/"):
+            if forbidden.intersection((digest(data), normalized(data))):
+                raise SystemExit("Restricted fingerprint in compiled output")
+            compiled[path.decode()[8:]] = data
+            continue
         if denied(data,path,forbidden):
             raise SystemExit("Restricted source or asset: "+repr(path))
         if path != bytes(policy):
             files[path.decode()] = digest(data)
+    if compiled:
+        import runpy
+        runpy.run_path("scripts/check-console.py")["check"](compiled)
     if sys.argv[1:]==["--record-review"]:
         policy.write_text(json.dumps(files,indent=2,sort_keys=True)+"\n")
     elif files != json.loads(policy.read_text()):
