@@ -1,0 +1,92 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { it, expect } from "vitest";
+
+const repo = path.resolve(import.meta.dirname, "..");
+
+function check(workflow: string, ...flags: string[]) {
+  const dir = mkdtempSync(path.join(tmpdir(), "workflows-"));
+  writeFileSync(path.join(dir, "w.yml"), workflow);
+  const run = spawnSync(process.execPath, ["scripts/check-workflows.ts", ...flags, dir], { cwd: repo, encoding: "utf8" });
+  return { ok: run.status === 0, output: run.stdout + run.stderr };
+}
+
+it("passes this repo's workflows", () => {
+  const run = spawnSync(process.execPath, ["scripts/check-workflows.ts"], { cwd: repo, encoding: "utf8" });
+  expect(run.status, run.stderr).toBe(0);
+});
+
+it("accepts 5 minutes or less and reusable-workflow callers", () => {
+  const result = check(`jobs:
+  a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "timeout-minutes: 90"
+  b:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+  c:
+    uses: ./.github/workflows/other.yml
+`);
+  expect(result.ok, result.output).toBe(true);
+  expect(result.output).toContain("2 jobs");
+});
+
+it("fails a job without a limit, even when a step sets one", () => {
+  const result = check(`jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+        timeout-minutes: 5
+`);
+  expect(result.ok).toBe(false);
+  expect(result.output).toContain('job "a" has no timeout-minutes');
+});
+
+it("fails any limit above 5, even with a reason, and a non-numeric limit", () => {
+  const result = check(`jobs:
+  a:
+    runs-on: ubuntu-latest
+    # Normal runs take 9 minutes.
+    timeout-minutes: 10 # slow build
+  b:
+    runs-on: ubuntu-latest
+    timeout-minutes: \${{ inputs.minutes }}
+`);
+  expect(result.ok).toBe(false);
+  expect(result.output).toContain('job "a" sets timeout-minutes above 5');
+  expect(result.output).toContain('job "b" timeout-minutes must be a whole number');
+});
+
+it("fails GitHub-hosted Linux runners only in private mode", () => {
+  const workflow = `jobs:
+  a:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+  b:
+    runs-on: sengi-premium-2-ubuntu-2404
+    timeout-minutes: 5
+  c:
+    runs-on: macos-latest
+    timeout-minutes: 5
+  d:
+    runs-on: [self-hosted, ubuntu-latest]
+    timeout-minutes: 5
+`;
+  expect(check(workflow).ok).toBe(true);
+  const result = check(workflow, "--private");
+  expect(result.ok).toBe(false);
+  expect(result.output).toContain('job "a" runs on ubuntu-24.04');
+  expect(result.output).not.toContain('job "b"');
+  expect(result.output).not.toContain('job "c"');
+  expect(result.output).toContain('job "d" runs on [self-hosted, ubuntu-latest]');
+});
+
+it("fails a workflow it cannot read", () => {
+  expect(check("jobs: { a: { runs-on: ubuntu-latest } }\n").ok).toBe(false);
+});
