@@ -1,7 +1,7 @@
 <a href="https://apigate.dev">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/flow-dark.svg">
-    <img alt="Requests from three clients pass through one APIGate gateway to three upstream services." src=".github/assets/flow-light.svg" width="100%">
+    <img alt="APIGate: requests from an app, the CLI and the API pass through one gateway to three upstream APIs" src=".github/assets/flow-light.svg" width="100%">
   </picture>
 </a>
 
