@@ -12,7 +12,7 @@ Type "export PS1='> '; unset PROMPT_COMMAND; clear"
 Enter
 Sleep 500ms
 Show
-Type "node public/cli/apigate.mjs --version"
+Type "node backend/public/cli/apigate.mjs --version"
 Enter
 Sleep 950ms
 Type "pnpm --silent demo"

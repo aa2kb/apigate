@@ -1,0 +1,22 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "vitest.config.ts",
+    "drizzle.config.ts",
+    "scripts/**/*.ts",
+    "../scripts/**/*.ts",
+    "../cli/**/*.ts",
+    "../docs/scripts/*.ts",
+    "../docs/scripts/scalar/*.ts"
+  ],
+  "exclude": [
+    "../docs/scripts/generate.ts",
+    "../cli/tests"
+  ]
+}

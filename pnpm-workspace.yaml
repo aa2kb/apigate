@@ -1,5 +1,7 @@
 packages:
-  - docs-site
+  - backend
+  - cli
+  - docs
 
 # pnpm 12 uses allowBuilds for the dependency build allowlist.
 allowBuilds:

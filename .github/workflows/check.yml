@@ -15,7 +15,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-        run: git diff --exit-code "$BASE" HEAD -- scripts/check-public.py scripts/check-console.py console/ .github/blocked.sha256 .github/workflows/
+        run: git diff --exit-code "$BASE" HEAD -- scripts/check-public.py scripts/check-console.py scripts/check-root.ts frontend/ .github/blocked.sha256 .github/workflows/
       - run: python3 scripts/check-public.py
   build:
     needs: paid-ui
@@ -34,9 +34,10 @@ jobs:
           check-latest: true
       - run: pnpm install --frozen-lockfile
       - run: pnpm audit --prod --audit-level=high
+      - run: pnpm run check:root
       - run: pnpm run lint
       - run: pnpm run typecheck
-      - run: pnpm --dir docs-site run typecheck
+      - run: pnpm --dir docs run typecheck
       - run: pnpm test
       - run: pnpm run build
       - run: pnpm demo

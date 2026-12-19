@@ -10,7 +10,7 @@
 **Give each caller a scoped key, keep upstream credentials at the gateway and see which requests got through.** APIGate is a lightweight API gateway with built-in analytics, a full API and a CLI.
 
 [![Apache 2.0 license](.github/assets/badge-license.svg)](LICENSE)
-[![TypeScript](.github/assets/badge-typescript.svg)](worker)
+[![TypeScript](.github/assets/badge-typescript.svg)](backend)
 [![API reference](.github/assets/badge-api.svg)](https://apigate.dev/docs/api-reference)
 [![CLI reference](.github/assets/badge-cli.svg)](https://apigate.dev/docs/cli/commands/)
 [![Runs on Cloudflare](.github/assets/badge-cloudflare.svg)](https://apigate.dev/docs)
@@ -101,7 +101,7 @@ APIGate runs on Cloudflare. A deployment needs:
 
 You also need an identity provider (Clerk), encryption keys and DNS for your domains.
 
-The compiled console is in [`console/`](console/), published by every production release: serve those files as they are, under the [console terms](NOTICE.md). Follow the [console setup guide](docs/console.md) for the runtime configuration and the reverse proxy.
+The compiled console is in [`frontend/`](frontend/), published by every production release: serve those files as they are, under the [console terms](NOTICE). Follow the [console setup guide](docs/reference/console.md) for the runtime configuration and the reverse proxy.
 
 ## Documentation
 
@@ -113,8 +113,8 @@ The compiled console is in [`console/`](console/), published by every production
 
 ## Contributing
 
-Bug reports, ideas and fixes are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get set up, and follow our [Code of Conduct](CODE_OF_CONDUCT.md). For help, see [SUPPORT.md](SUPPORT.md). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+Bug reports, ideas and fixes are welcome. Read [CONTRIBUTING.md](.github/CONTRIBUTING.md) to get set up, and follow our [Code of Conduct](.github/CODE_OF_CONDUCT.md). For help, see [SUPPORT.md](.github/SUPPORT.md). Report vulnerabilities privately as described in [SECURITY.md](.github/SECURITY.md).
 
 ## License
 
-[Apache 2.0](LICENSE). Third-party notices and the console terms are in [NOTICE.md](NOTICE.md).
+[Apache 2.0](LICENSE). Third-party notices and the console terms are in [NOTICE](NOTICE).

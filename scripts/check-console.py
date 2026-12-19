@@ -1,4 +1,4 @@
-"""Only a finished APIGate web application belongs under console/."""
+"""Only a finished APIGate web application belongs under frontend/."""
 from pathlib import Path
 import re
 import sys

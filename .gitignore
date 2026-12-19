@@ -33,14 +33,14 @@ dist-ssr
 # Local dev-only secrets (scripts/dev.sh)
 .dev-secrets
 
-# Self-hosted Scalar bundle, copied from node_modules at dev/build start (scripts/scalar)
-public/assets/scalar/
-# The docs site (Fumadocs + Scalar) built from docs-site/ at build start (scripts/docs-site)
-public/docs/
-# The bundled CLI, built at dev/build start (scripts/cli); install.sh next to it is committed
-public/cli/apigate.mjs
+# Self-hosted Scalar bundle, copied from node_modules at dev/build start (docs/scripts/scalar)
+backend/public/assets/scalar/
+# The docs site (Fumadocs + Scalar) built from docs/ at build start (docs/scripts)
+backend/public/docs/
+# The bundled CLI, built at dev/build start (cli/scripts); install.sh next to it is committed
+backend/public/cli/apigate.mjs
 .void-wrangler.jsonc
 .cloudflare
 .void/
 storybook-static
-/public/api/
+/backend/public/api/

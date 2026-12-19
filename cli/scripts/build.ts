@@ -1,0 +1,23 @@
+/**
+ * Bundles the CLI (cli/src/main.ts) into one dependency-free file, backend/public/cli/apigate.mjs, served at /cli/apigate.mjs
+ * (docs/cli.md). The file is generated and gitignored; install.sh next to it is committed.
+ */
+import { build } from "esbuild";
+import path from "node:path";
+
+const ROOT = path.resolve(import.meta.dirname, "../..");
+const PUBLIC_DIR = process.env.APIGATE_PUBLIC_DIR ?? path.join(ROOT, "backend/public");
+export const CLI_OUT = path.join(PUBLIC_DIR, "cli/apigate.mjs");
+
+export async function buildCli(outfile = CLI_OUT): Promise<void> {
+  await build({
+    entryPoints: [path.join(ROOT, "cli/src/main.ts")],
+    outfile,
+    bundle: true,
+    platform: "node",
+    target: "node24",
+    format: "esm",
+    minify: false,
+    logLevel: "silent",
+  });
+}

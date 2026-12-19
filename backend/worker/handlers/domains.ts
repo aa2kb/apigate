@@ -1,0 +1,93 @@
+import type { RouteHandler } from "@hono/zod-openapi";
+import type { Context } from "hono";
+import type { TeamDomain } from "../../db/schema";
+import { blockedDomains } from "../gateway/host";
+import type * as routes from "../routes";
+import { recordAudit } from "../services/audit";
+import { saasClient } from "../services/cloudflare-saas";
+import * as domains from "../services/team-domains";
+import { getGateway } from "../services/gateways";
+import { hostOrigin } from "../lib/urls";
+import { teamHost } from "../services/team-gateway";
+import * as slugs from "../services/team-slugs";
+import type { AppEnv } from "../types";
+
+export const customDomainDto = (d: TeamDomain) => ({
+  id: d.id,
+  hostname: d.hostname,
+  status: d.status,
+  sslStatus: d.sslStatus,
+  errors: d.errors ?? [],
+  isPrimary: d.isPrimary,
+  createdAt: d.createdAt,
+  checkedAt: d.checkedAt,
+});
+
+const current = (c: Context<AppEnv>) => getGateway(c.var.db, c.var.team.id, c.req.query("gatewayId"));
+
+async function domainsView(c: Context<AppEnv>) {
+  const { db, team } = c.var;
+  const gateway = await current(c);
+  const host = teamHost(gateway.slug, c.env.GATEWAY_BASE_DOMAIN);
+  const all = await domains.listDomains(db, team.id);
+  const owned = all.filter((d) => d.gatewayId === gateway.id);
+  const primaryHost = owned.find((d) => d.isPrimary && d.status === "active")?.hostname ?? host;
+  return {
+    slug: gateway.slug, teamHost: host, primaryHost, gatewayOrigin: hostOrigin(c.env.PUBLIC_URL, primaryHost),
+    cnameTarget: c.env.SAAS_CNAME_TARGET,
+    maxCustomDomains: domains.MAX_CUSTOM_DOMAINS - (all.length - owned.length),
+    customDomains: owned.map(customDomainDto),
+  };
+}
+
+const audit = (c: Context<AppEnv>, action: string, targetId: string, metadata: Record<string, unknown>) =>
+  recordAudit(c.var.db, { teamId: c.var.team.id, actorUserId: c.var.user.id, action, targetId, metadata });
+
+export const listDomains: RouteHandler<typeof routes.listDomains, AppEnv> = async (c) => c.json(await domainsView(c), 200);
+
+export const checkSlug: RouteHandler<typeof routes.checkSlug, AppEnv> = async (c) =>
+  c.json(await slugs.checkSlug(c.var.db, c.req.valid("query").slug, c.var.team.id, (await current(c)).id), 200);
+
+export const changeSlug: RouteHandler<typeof routes.changeSlug, AppEnv> = async (c) => {
+  const { db, team } = c.var;
+  const gateway = await current(c);
+  const updated = await slugs.changeSlug(db, team.id, c.req.valid("json").slug, gateway.id);
+  if (updated.slug !== gateway.slug) await audit(c, "domain.slug_changed", gateway.id, { from: gateway.slug, to: updated.slug });
+  return c.json(await domainsView(c), 200);
+};
+
+export const addDomain: RouteHandler<typeof routes.addDomain, AppEnv> = async (c) => {
+  const { db, team } = c.var;
+  const row = await domains.addDomain(db, saasClient(c.env), team, c.req.valid("json").hostname, blockedDomains(c.env), (await current(c)).id);
+  await audit(c, "domain.added", row.id, { hostname: row.hostname });
+  return c.json(customDomainDto(row), 201);
+};
+
+export const checkDomain: RouteHandler<typeof routes.checkDomain, AppEnv> = async (c) => {
+  const { db, team } = c.var;
+  const domain = await domains.getDomain(db, team.id, c.req.valid("param").domainId, (await current(c)).id);
+  return c.json(customDomainDto(await domains.refreshDomain(db, saasClient(c.env), domain)), 200);
+};
+
+export const setPrimaryDomain: RouteHandler<typeof routes.setPrimaryDomain, AppEnv> = async (c) => {
+  const { db, team } = c.var;
+  const domain = await domains.setPrimary(db, team.id, c.req.valid("param").domainId, (await current(c)).id);
+  await audit(c, "domain.primary_set", domain.id, { hostname: domain.hostname });
+  return c.json(await domainsView(c), 200);
+};
+
+export const clearPrimaryDomain: RouteHandler<typeof routes.clearPrimaryDomain, AppEnv> = async (c) => {
+  const { db, team } = c.var;
+  const gateway = await current(c);
+  await domains.clearPrimary(db, team.id, gateway.id);
+  await audit(c, "domain.primary_cleared", gateway.id, {});
+  return c.json(await domainsView(c), 200);
+};
+
+export const removeDomain: RouteHandler<typeof routes.removeDomain, AppEnv> = async (c) => {
+  const { db, team } = c.var;
+  const domain = await domains.getDomain(db, team.id, c.req.valid("param").domainId, (await current(c)).id);
+  await domains.removeDomain(db, saasClient(c.env), domain);
+  await audit(c, "domain.removed", domain.id, { hostname: domain.hostname });
+  return c.json({ ok: true as const }, 200);
+};

@@ -1,7 +1,7 @@
 // Writes the README header art: flow-light.svg and flow-dark.svg (same art, two palettes).
 // House frame: 1120 x 330, top-left and bottom-right corners cut at 40, a 32 px grid drifting diagonally,
 // the logo and a short mono tagline on the left, the product's motion on the right (requests through the gateway).
-// The logo lockup and the gateway tile are written by scripts/brand.mjs from docs-site/public/apigate.svg;
+// The logo lockup and the gateway tile are written by scripts/brand.mjs from docs/public/apigate.svg;
 // this file writes the same markup, so `node scripts/brand.mjs --check` stays green.
 // Self-contained SVG: CSS animation only, no scripts, external fonts or images. Motion runs only when the reader allows it.
 // Run from the repo root: node .github/assets/banner.mjs
@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const { tile, gate, wordmark } = JSON.parse(readFileSync(join(here, "../../docs-site/lib/brand.json"), "utf8"));
+const { tile, gate, wordmark } = JSON.parse(readFileSync(join(here, "../../docs/lib/brand.json"), "utf8"));
 
 const palettes = {
   light: {

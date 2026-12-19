@@ -4,40 +4,25 @@
   "version": "0.1.0-rc.1",
   "type": "module",
   "scripts": {
-    "test": "vitest run",
-    "typecheck": "void prepare && tsc -b",
-    "db:generate": "drizzle-kit generate && pnpm run db:diagram",
-    "cf-typegen": "wrangler types -c worker/wrangler.local.jsonc ./worker-configuration.d.ts",
-    "docs:build": "node scripts/docs-site/cli.ts",
-    "docs:dev": "pnpm --dir docs-site run dev",
-    "db:diagram": "node scripts/db-diagram/generate.ts",
+    "test": "pnpm --dir backend run test",
+    "typecheck": "pnpm -r run typecheck",
+    "db:generate": "pnpm --dir backend run db:generate",
+    "cf-typegen": "pnpm --dir backend run cf-typegen",
+    "docs:build": "node docs/scripts/cli.ts",
+    "docs:dev": "pnpm --dir docs run dev",
+    "db:diagram": "pnpm --dir backend run db:diagram",
     "demo": "node scripts/demo.mjs",
     "build": "pnpm run typecheck && node scripts/build.ts",
-    "lint": "oxlint worker cli scripts middleware crons durable-objects",
-    "check:public": "python3 scripts/check-public.py"
-  },
-  "dependencies": {
-    "@clerk/backend": "3.36.2",
-    "@fontsource-variable/geist": "^5.3.0",
-    "@hono/zod-openapi": "^1.6.4",
-    "drizzle-orm": "^0.45.4",
-    "hono": "^4.13.23",
-    "jose": "6.3.0",
-    "zod": "^4.6.7"
+    "lint": "oxlint backend/worker backend/db backend/scripts backend/middleware backend/crons backend/durable-objects cli docs/scripts scripts",
+    "check:public": "python3 scripts/check-public.py",
+    "check:root": "node scripts/check-root.ts"
   },
   "devDependencies": {
-    "@clerk/shared": "4.53.0",
-    "@cloudflare/vitest-plugin": "^1.10.3",
-    "@scalar/api-reference": "1.87.0",
     "@types/node": "^26.6.11",
-    "drizzle-kit": "^0.31.11",
     "esbuild": "0.28.2",
     "oxlint": "^1.94.0",
     "typescript": "~7.0.2",
-    "vite": "^8.4.0",
-    "vitest": "^5.1.2",
-    "void": "^1.13.1",
-    "wrangler": "^4.171.0"
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": "^24.22.0 || >=26.12.0"

@@ -11,17 +11,17 @@ function output(name, value) {
   } else writeFileSync(path.join(root, name), value);
 }
 
-const master = read("docs-site/public/apigate.svg");
+const master = read("docs/public/apigate.svg");
 function outline(id) {
   const d = master.match(new RegExp('<path id="' + id + '" d="([^"]+)"'))?.[1];
   if (!d || !/^M[0-9 ,MLCHVSQAZ.\-]+Z$/i.test(d)) throw Error("Invalid outline: " + id);
   return d;
 }
 const gate = outline("gate"), tile = outline("tile"), wordmark = outline("wordmark");
-output("docs-site/lib/brand.json", JSON.stringify({ tile, gate, wordmark }, null, 2) + "\n");
+output("docs/lib/brand.json", JSON.stringify({ tile, gate, wordmark }, null, 2) + "\n");
 const symbol = (x, y, size, bg, fg) =>
   `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="-257.25 -257.25 1200.5 1200.5"><path fill="${bg}" d="${tile}"/><path fill="${fg}" fill-rule="evenodd" d="${gate}"/></svg>`;
-output("docs-site/public/gate.svg", symbol(0, 0, 512, "#0d162c", "#ffffff").replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ')
+output("docs/public/gate.svg", symbol(0, 0, 512, "#0d162c", "#ffffff").replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ')
   .replace("><path", "><style>@media (prefers-color-scheme: dark){path:first-of-type{fill:#fff}path:last-of-type{fill:#0d162c}}</style><path") + "\n");
 for (const theme of ["light", "dark"]) {
   const name = ".github/assets/flow-" + theme + ".svg";

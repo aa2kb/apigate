@@ -13,7 +13,7 @@ def denied(b, path, forbidden):
     vendors = rb"(?i)(?:\breui\b|@reui|react[\s._/-]*bits|pika[\s._-]*icons|(?:keenthemes|reui)\.io)"
     if any(v in key for v in (b"reactbits", b"reui", b"pikaicons", b"uiregistry")):
         return True
-    if path.startswith((b"src/", b"content/", b"docs-site/content/", b"docs-site/components/ui/")):
+    if path.startswith((b"src/", b"content/", b"app/", b"site/", b"shared/", b"docs/hosted/", b"docs/components/ui/")):
         return True
     if forbidden.intersection((digest(b), digest(b.replace(b"\r\n",b"\n")), normalized(b))):
         return True
@@ -37,10 +37,10 @@ def main():
         if mode not in (b"100644",b"100755") or stage != b"0":
             raise SystemExit("Unexpected link or index conflict")
         data = subprocess.check_output(["git","cat-file","blob",oid])
-        if path.startswith(b"console/"):
+        if path.startswith(b"frontend/") and path != b"frontend/README.md":
             if forbidden.intersection((digest(data), normalized(data))):
                 raise SystemExit("Restricted fingerprint in compiled output")
-            compiled[path.decode()[8:]] = data
+            compiled[path.decode()[9:]] = data
             continue
         if denied(data,path,forbidden):
             raise SystemExit("Restricted source or asset: "+repr(path))

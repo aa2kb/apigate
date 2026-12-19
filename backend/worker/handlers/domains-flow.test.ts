@@ -1,0 +1,328 @@
+import { env } from "cloudflare:workers";
+import { eq } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createDb } from "../../db/client";
+import { gatewayKeys, teamDomains, teamMembers } from "../../db/schema";
+import { DAY, now } from "../lib/time";
+import { connect } from "../test/endpoint";
+import { ACME, createFakeOAuthApi } from "../test/fake-oauth-api";
+import { fakeSaas } from "../test/fake-saas";
+import { request } from "../test/request";
+import { signIn } from "../test/sign-in";
+
+vi.mock("../email/send", async () => (await import("../test/fake-email")).fakeEmailModule());
+vi.mock("../services/cloudflare-saas", async () => (await import("../test/fake-saas")).fakeSaasModule());
+
+const json = async (res: Response) => (await res.json()) as any;
+const db = () => createDb(env.DB);
+let n = 0;
+let upstream: ReturnType<typeof createFakeOAuthApi>;
+
+beforeEach(() => {
+  upstream = createFakeOAuthApi();
+  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => upstream.handle(input as RequestInfo, init));
+});
+afterEach(() => vi.restoreAllMocks());
+
+/** Owner with a team. */
+async function setup() {
+  n++;
+  const owner = await signIn(`dom${n}@example.com`, "Dana", "Domains");
+  const { createdTeam: team } = await json(await request("/api/onboarding", { method: "POST", as: owner.as }));
+  const base = `/api/teams/${team.id}/domains`;
+  const view = async () => json(await request(base, { as: owner.as }));
+  return { owner, team, base, view };
+}
+
+/** Adds a plain member to the team (no invitation round trip). */
+async function addMember(teamId: string) {
+  n++;
+  const member = await signIn(`dommember${n}@example.com`, "Mo", "Member");
+  const me = await json(await request("/api/me", { as: member.as }));
+  await db().insert(teamMembers).values({ teamId, userId: me.user.id, role: "member", joinedAt: now() });
+  return member;
+}
+
+/** Team with a connected integration and a gateway key. */
+async function connected() {
+  const ctx = await setup();
+  const connection = await json(await request(`/api/teams/${ctx.team.id}/connections`, { method: "POST", as: ctx.owner.as, json: { name: "Acme" } }));
+  const cbase = `/api/teams/${ctx.team.id}/connections/${connection.id}`;
+  await request(cbase, { method: "PATCH", as: ctx.owner.as, json: { clientId: "key123", clientSecret: "secret456", providerConfig: ACME } });
+  await connect({ ...ctx, base: cbase, connection });
+  const created = await json(await request(`/api/teams/${ctx.team.id}/integrations`, { method: "POST", as: ctx.owner.as, json: { upstreamUrl: ACME.apiBaseUrl, connectionId: connection.id } }));
+  const ibase = `/api/teams/${ctx.team.id}/integrations/${created.id}`;
+  const { key } = await json(await request(`/api/teams/${ctx.team.id}/keys`, { method: "POST", as: ctx.owner.as, json: { name: "CI", integrationId: null } }));
+  return { ...ctx, connection, integration: created, ibase, key: key as string };
+}
+
+describe("team domain", () => {
+  it("gives every new team a random team domain", async () => {
+    const { view } = await setup();
+    const v = await view();
+    expect(v.slug).toMatch(/^[0-9a-z]{8}$/);
+    expect(v).toMatchObject({
+      teamHost: `${v.slug}.localhost`,
+      primaryHost: `${v.slug}.localhost`,
+      gatewayOrigin: `http://${v.slug}.localhost:5188`,
+      cnameTarget: "edge.example.test",
+      maxCustomDomains: 5,
+      customDomains: [],
+    });
+  });
+
+  it("lets admins change the label; checks format, reserved names and other teams", async () => {
+    const a = await setup();
+    const b = await setup();
+    const bSlug = (await b.view()).slug;
+    const change = (slug: string) => request(`${a.base}/slug`, { method: "PATCH", as: a.owner.as, json: { slug } });
+
+    expect((await change("x")).status).toBe(400);
+    expect(await json(await change("www"))).toEqual({ error: { code: "invalid_request", message: "This name is reserved" } });
+    expect((await change("TEST-RESERVED")).status).toBe(400);
+    expect((await change(bSlug)).status).toBe(409);
+    expect(await json(await request(`${a.base}/slug-check?slug=${bSlug}`, { as: a.owner.as }))).toEqual({ slug: bSlug, available: false, reason: "Already taken" });
+
+    const wanted = `acme-${n}`;
+    expect(await json(await request(`${a.base}/slug-check?slug=${wanted.toUpperCase()}`, { as: a.owner.as }))).toEqual({ slug: wanted, available: true, reason: null });
+    const res = await change(` ${wanted.toUpperCase()} `);
+    expect(res.status).toBe(200);
+    expect(await json(res)).toMatchObject({ slug: wanted, teamHost: `${wanted}.localhost` });
+
+    const events = await json(await request(`/api/teams/${a.team.id}/activity`, { as: a.owner.as }));
+    expect(events.events[0]).toMatchObject({ action: "domain.slug_changed", metadata: { to: wanted } });
+  });
+
+  it("lets members read domains but not change them", async () => {
+    const ctx = await setup();
+    const member = await addMember(ctx.team.id);
+    expect((await request(ctx.base, { as: member.as })).status).toBe(200);
+    expect((await request(`${ctx.base}/slug`, { method: "PATCH", as: member.as, json: { slug: "member-try" } })).status).toBe(403);
+    expect((await request(ctx.base, { method: "POST", as: member.as, json: { hostname: "api.member.com" } })).status).toBe(403);
+  });
+});
+
+describe("custom domains", () => {
+  it("adds a domain as pending, then becomes active and primary", async () => {
+    const ctx = await setup();
+    const host = `api${n}.acme.com`;
+    const added = await request(ctx.base, { method: "POST", as: ctx.owner.as, json: { hostname: `https://${host.toUpperCase()}/` } });
+    expect(added.status).toBe(201);
+    const domain = await json(added);
+    expect(domain).toMatchObject({ hostname: host, status: "pending", sslStatus: "pending_validation", isPrimary: false, errors: [] });
+
+    expect((await request(`${ctx.base}/${domain.id}/primary`, { method: "POST", as: ctx.owner.as })).status).toBe(409);
+
+    fakeSaas.activate(host);
+    const checked = await json(await request(`${ctx.base}/${domain.id}/check`, { method: "POST", as: ctx.owner.as }));
+    expect(checked).toMatchObject({ status: "active", sslStatus: "active" });
+
+    const primary = await json(await request(`${ctx.base}/${domain.id}/primary`, { method: "POST", as: ctx.owner.as }));
+    expect(primary).toMatchObject({ primaryHost: host, gatewayOrigin: `http://${host}:5188` });
+
+    const cleared = await json(await request(`${ctx.base}/primary`, { method: "DELETE", as: ctx.owner.as }));
+    expect(cleared.primaryHost).toBe(cleared.teamHost);
+  });
+
+  it("rejects bad, own, duplicate and too many domains", async () => {
+    const ctx = await setup();
+    const other = await setup();
+    const add = (c: typeof ctx, hostname: string) => request(c.base, { method: "POST", as: c.owner.as, json: { hostname } });
+
+    expect((await add(ctx, "acme.com")).status).toBe(400);
+    expect((await add(ctx, "x.edge.example.test")).status).toBe(400);
+    expect((await add(ctx, "team.localhost")).status).toBe(400);
+
+    const taken = `taken${n}.acme.com`;
+    expect((await add(ctx, taken)).status).toBe(201);
+    expect((await add(other, taken)).status).toBe(409);
+
+    for (let i = 1; i < 5; i++) expect((await add(ctx, `d${i}-${n}.acme.com`)).status).toBe(201);
+    expect(await json(await add(ctx, `d6-${n}.acme.com`))).toEqual({ error: { code: "conflict", message: "A team can have up to 5 custom domains" } });
+  });
+
+  it("removes a domain from Cloudflare and the team", async () => {
+    const ctx = await setup();
+    const host = `gone${n}.acme.com`;
+    const domain = await json(await request(ctx.base, { method: "POST", as: ctx.owner.as, json: { hostname: host } }));
+    expect([...fakeSaas.hostnames.values()].some((h) => h.hostname === host)).toBe(true);
+    expect((await request(`${ctx.base}/${domain.id}`, { method: "DELETE", as: ctx.owner.as })).status).toBe(200);
+    expect([...fakeSaas.hostnames.values()].some((h) => h.hostname === host)).toBe(false);
+    expect((await ctx.view()).customDomains).toEqual([]);
+  });
+
+  it("releases the team's domains in Cloudflare when the team is deleted", async () => {
+    const ctx = await setup();
+    const host = `bye${n}.acme.com`;
+    await request(ctx.base, { method: "POST", as: ctx.owner.as, json: { hostname: host } });
+    expect((await request(`/api/teams/${ctx.team.id}`, { method: "DELETE", as: ctx.owner.as })).status).toBe(200);
+    expect([...fakeSaas.hostnames.values()].some((h) => h.hostname === host)).toBe(false);
+  });
+
+  it("hourly job activates pending domains and expires ones older than 7 days", async () => {
+    const ctx = await setup();
+    const ready = await json(await request(ctx.base, { method: "POST", as: ctx.owner.as, json: { hostname: `ready${n}.acme.com` } }));
+    const stale = await json(await request(ctx.base, { method: "POST", as: ctx.owner.as, json: { hostname: `stale${n}.acme.com` } }));
+    fakeSaas.activate(`ready${n}.acme.com`);
+    await db().update(teamDomains).set({ createdAt: now() - 8 * DAY }).where(eq(teamDomains.id, stale.id));
+
+    // Imported after request() reset the module registry, so it sees the mocked Cloudflare client.
+    const { checkPendingDomains } = await import("../gateway/domain-cron");
+    const summary = await checkPendingDomains(env as never);
+    expect(summary.active).toBeGreaterThanOrEqual(1);
+    expect(summary.expired).toBeGreaterThanOrEqual(1);
+    const byId = Object.fromEntries((await ctx.view()).customDomains.map((d: any) => [d.id, d]));
+    expect(byId[ready.id].status).toBe("active");
+    expect(byId[stale.id]).toMatchObject({ status: "failed", errors: [expect.stringMatching(/7 days/)] });
+
+    // A failed domain can be added again (here by another team).
+    const other = await setup();
+    expect((await request(other.base, { method: "POST", as: other.owner.as, json: { hostname: `stale${n}.acme.com` } })).status).toBe(201);
+  });
+});
+
+describe("router on team hosts", () => {
+  it("answers on the team domain and an active custom domain, with the team from the host", async () => {
+    const ctx = await connected();
+    const { slug } = await ctx.view();
+    const auth = { headers: { authorization: `Bearer ${ctx.key}` } };
+    const path = `/${ctx.integration.id}/api/router/me`;
+
+    const res = await request(path, { ...auth, host: `${slug}.localhost` });
+    expect(res.status).toBe(200);
+    expect((await json(res)).data.name).toBe("Jane Doe");
+
+    const integration = await json(await request(ctx.ibase, { as: ctx.owner.as }));
+    expect(integration.routerUrl).toBe(`http://${slug}.localhost:5188/${ctx.integration.id}/api/router`);
+    const connection = await json(await request(`/api/teams/${ctx.team.id}/connections/${ctx.connection.id}`, { as: ctx.owner.as }));
+    expect(connection.callbackUrl).toBe(`http://127.0.0.1:5188/${ctx.team.id}/${ctx.connection.id}/api/callback`);
+
+    const host = `gw${n}.acme.com`;
+    const domain = await json(await request(ctx.base, { method: "POST", as: ctx.owner.as, json: { hostname: host } }));
+    fakeSaas.activate(host);
+    await request(`${ctx.base}/${domain.id}/check`, { method: "POST", as: ctx.owner.as });
+    await request(`${ctx.base}/${domain.id}/primary`, { method: "POST", as: ctx.owner.as });
+    expect((await request(path, { ...auth, host })).status).toBe(200);
+    expect((await json(await request(ctx.ibase, { as: ctx.owner.as }))).routerUrl).toBe(`http://${host}:5188/${ctx.integration.id}/api/router`);
+
+    // The old apigate.dev path form keeps working.
+    expect((await request(`/${ctx.team.id}${path}`, auth)).status).toBe(200);
+  });
+
+  it("serves nothing else on team hosts and rejects other teams' keys and unknown labels", async () => {
+    const ctx = await connected();
+    const other = await connected();
+    const { slug } = await ctx.view();
+    const host = `${slug}.localhost`;
+    const path = `/${ctx.integration.id}/api/router/me`;
+
+    for (const p of ["/", "/api/me", "/app", `/${ctx.team.id}${path}`]) {
+      const res = await request(p, { host, as: ctx.owner.as });
+      expect(res.status).toBe(404);
+      expect(await json(res)).toEqual({ error: { code: "not_found", message: "Not found" } });
+    }
+    expect((await request(path, { host, headers: { authorization: `Bearer ${other.key}` } })).status).toBe(401);
+    expect((await request(`/${other.integration.id}/api/router/me`, { host, headers: { authorization: `Bearer ${other.key}` } })).status).toBe(401);
+    expect((await request(path, { host: "nobody-here.localhost", headers: { authorization: `Bearer ${ctx.key}` } })).status).toBe(404);
+  });
+
+  it("stops answering on the old team domain after a change", async () => {
+    const ctx = await connected();
+    const { slug: old } = await ctx.view();
+    const auth = { headers: { authorization: `Bearer ${ctx.key}` } };
+    const path = `/${ctx.integration.id}/api/router/me`;
+    await request(`${ctx.base}/slug`, { method: "PATCH", as: ctx.owner.as, json: { slug: `renamed-${n}` } });
+    expect((await request(path, { ...auth, host: `${old}.localhost` })).status).toBe(404);
+    expect((await request(path, { ...auth, host: `renamed-${n}.localhost` })).status).toBe(200);
+  });
+});
+
+describe("multiple gateways", () => {
+  it("shares records, filters routes, preserves the old URL and isolates custom domains", async () => {
+    const ctx = await connected();
+    const as = ctx.owner.as;
+    const root = `/api/teams/${ctx.team.id}`;
+    const base = root + "/gateways";
+    const [original] = await json(await request(base, { as }));
+    const endpointId = ctx.integration.id;
+    const [keyId] = original.keyIds;
+    expect(original).toMatchObject({ isDefault: true, endpointIds: [endpointId] });
+    const create = (name: string) => request(base, { method: "POST", as, json: { name } });
+    const secondary = await json(await create("Staging"));
+    expect(secondary).toMatchObject({ isDefault: false, keyIds: [], endpointIds: [] });
+    expect((await create("staging")).status).toBe(409);
+    const call = async (host: string, path = `/${endpointId}/api/router/me`, key = ctx.key) =>
+      (await request(path, { host, headers: { authorization: `Bearer ${key}` } })).status;
+    expect(await call(secondary.host)).toBe(401);
+    const patch = (path: string, body: unknown) => request(path, { method: "PATCH", as, json: body });
+    expect((await patch(base + "/" + secondary.id, { name: "Partner", endpointIds: [endpointId], keyIds: [keyId] })).status).toBe(200);
+    expect((await patch(ctx.ibase, { routePath: "/shared" })).status).toBe(200);
+    expect(await call(secondary.host, "/shared/me")).toBe(200);
+    expect(await call(original.host)).toBe(200);
+    const scope = "?gatewayId=" + secondary.id;
+    const host = `partner${n}.acme.com`;
+    const post = (path: string) => request(ctx.base + path + scope, { method: "POST", as });
+    const domain = await json(await request(ctx.base + scope, { method: "POST", as, json: { hostname: host } }));
+    fakeSaas.activate(host);
+    expect((await post("/" + domain.id + "/check")).status).toBe(200);
+    expect((await post("/" + domain.id + "/primary")).status).toBe(200);
+    expect((await ctx.view()).customDomains).toEqual([]);
+    expect((await request(ctx.base + "/" + domain.id, { method: "DELETE", as })).status).toBe(404);
+    expect((await patch(ctx.base + "/slug" + scope, { slug: original.slug })).status).toBe(409);
+    expect(await call(host)).toBe(200);
+    const network = await json(await request(base + "/network" + scope, { as }));
+    expect(network.gateways).toHaveLength(1);
+    expect(network.auth).toEqual([{ id: ctx.connection.id, name: "Acme" }]);
+    expect(JSON.stringify(network)).not.toMatch(/secret456|sgw_|keyHash|keyEnc/);
+    expect((await patch(root + "/keys/" + keyId + "/gateways", { gatewayIds: [original.id] })).status).toBe(200);
+    expect(await call(host)).toBe(401);
+    expect(await call(original.host)).toBe(200);
+    expect((await patch(base + "/" + secondary.id, { keyIds: [keyId] })).status).toBe(200);
+    expect((await patch(ctx.ibase + "/gateways", { gatewayIds: [original.id] })).status).toBe(200);
+    expect(await call(host)).toBe(404);
+    expect(await call(host, "/shared/me")).toBe(404);
+    expect(await call(original.host, "/shared/me")).toBe(200);
+    expect((await request(ctx.base + "/" + domain.id + scope, { method: "DELETE", as })).status).toBe(200);
+  });
+
+  it("rolls back conflicting and foreign assignments and allows identical paths on disjoint gateways", async () => {
+    const ctx = await connected();
+    const other = await connected();
+    const as = ctx.owner.as;
+    const root = `/api/teams/${ctx.team.id}`;
+    const base = root + "/gateways";
+    const [original] = await json(await request(base, { as }));
+    const [foreign] = await json(await request(`/api/teams/${other.team.id}/gateways`, { as: other.owner.as }));
+    const id = ctx.integration.id;
+    const change = async (path: string, body: unknown) => (await request(path, { method: "PATCH", as, json: body })).status;
+    const add = (data: object) => request(base, { method: "POST", as, json: { name: "New", ...data } });
+    expect((await add({ endpointIds: foreign.endpointIds })).status).toBe(400);
+    expect((await add({ keyIds: foreign.keyIds })).status).toBe(400);
+    expect(await change(ctx.ibase + "/gateways", { gatewayIds: [foreign.id] })).toBe(400);
+    expect(await change(base + "/" + foreign.id, { name: "X" })).toBe(404);
+    for (const path of ["/domains", "/analytics", "/gateways/network", "/logs", "/apis"]) {
+      expect((await request(root + path + "?gatewayId=" + foreign.id, { as })).status).toBe(404);
+    }
+    expect(await change(ctx.ibase, { routePath: "/same" })).toBe(200);
+    const second = await json(await add({ endpointIds: [id], keyIds: original.keyIds }));
+    expect(await change(ctx.ibase + "/gateways", { gatewayIds: [second.id] })).toBe(200);
+    expect((await json(await request(ctx.ibase, {as}))).routerUrl).toContain(second.host);
+    const created = await json(await request(root + "/integrations", { method: "POST", as, json: { upstreamUrl: ACME.apiBaseUrl, routePath: "/same", routeMethod: "GET" } }));
+    expect(created.id).toBeTruthy();
+    expect(await change(base + "/" + second.id, { name: "Bad", endpointIds: [id, created.id] })).toBe(409);
+    const list = await json(await request(base, { as }));
+    expect(list).toHaveLength(2);
+    expect(list[1]).toMatchObject({ name: "New", endpointIds: [id] });
+    expect(list[0].endpointIds).toEqual([created.id]);
+
+    const scoped = await json(await request(root + "/keys", {
+      method: "POST", as, json: { name: "Scoped", integrationId: id, expiresAt: now() + DAY },
+    }));
+    expect(await change(root + "/keys/" + scoped.record.id + "/gateways", { gatewayIds: [original.id, second.id] })).toBe(200);
+    const call = (host: string) => request("/same/me", { host, headers: { authorization: "Bearer " + scoped.key } });
+    expect((await call(original.host)).status).toBe(401);
+    expect((await call(second.host)).status).toBe(200);
+    await db().update(gatewayKeys).set({expiresAt: now() - 1}).where(eq(gatewayKeys.id, scoped.record.id));
+    expect((await call(second.host)).status).toBe(401);
+  });
+});
