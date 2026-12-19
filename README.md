@@ -10,7 +10,7 @@
 **Give each caller a scoped key, keep upstream credentials at the gateway and see which requests got through.** APIGate is a lightweight API gateway with built-in analytics, a full API and a CLI.
 
 [![Apache 2.0 license](.github/assets/badge-license.svg)](LICENSE)
-[![TypeScript](.github/assets/badge-typescript.svg)](backend)
+[![TypeScript](.github/assets/badge-typescript.svg)](backend/)
 [![API reference](.github/assets/badge-api.svg)](https://apigate.dev/docs/api-reference)
 [![CLI reference](.github/assets/badge-cli.svg)](https://apigate.dev/docs/cli/commands/)
 [![Runs on Cloudflare](.github/assets/badge-cloudflare.svg)](https://apigate.dev/docs)

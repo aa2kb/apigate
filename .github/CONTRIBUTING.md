@@ -37,12 +37,12 @@ The demo signs in with a temporary identity, creates a reader key for one invent
 
 | Path | What it holds |
 | --- | --- |
-| `backend/` | The Worker package: the gateway and management API (`worker/`), the database schema and migrations (`db/`), scheduled jobs, token storage and request middleware |
-| `cli/` | The command line package: `src/` and its build script |
-| `docs/` | The docs site package: guide and CLI pages in `docs/content/`, the OpenAPI snapshot in `docs/openapi/`, and Markdown notes in `docs/reference/` ([API and CLI](../docs/reference/api-cli.md), [console setup](../docs/reference/console.md), [database schema](../docs/reference/database-schema.md)) |
-| `frontend/` | The compiled console, published by each production release |
+| `backend/` | The gateway and management API (`backend/worker/`), scheduled jobs, token storage and request middleware; the database schema and migrations in `backend/db/` |
+| `frontend/` | The compiled console, written by each production release, never edited by hand |
+| `cli/` | The `apigate` command-line tool: `src/` and its build script |
+| `docs/` | The docs site; pages in `docs/content/`, the OpenAPI snapshot in `docs/openapi/`, and Markdown notes in `docs/reference/` ([API and CLI](../docs/reference/api-cli.md), [console setup](../docs/reference/console.md), [database schema](../docs/reference/database-schema.md)) |
 | `scripts/` | Repo-wide tools: build, demo, root check and public-file check |
-| `.github/` | Workflows, templates, community files and README assets |
+| `.github/` | Workflows, issue forms, README assets and these community files |
 
 ## Project checks
 

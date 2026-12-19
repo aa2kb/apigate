@@ -1,6 +1,6 @@
 {
   ".github/CODE_OF_CONDUCT.md": "0f63e51e3f19ca59d03759035232c3e2aac1be937876c55d1d91cb670a64e17f",
-  ".github/CONTRIBUTING.md": "f58a4f46433c2378554ad02cdf861c374f93a8f751aca98c5cb90a591ebba523",
+  ".github/CONTRIBUTING.md": "1a33edb10229442450a839f3f4fde4e75c4dbbca79483cf53db59e092df92d24",
   ".github/ISSUE_TEMPLATE/1-bug.yml": "de7adaf8ecb5f8094719b9742960fca58976b453d0ca88c0967adc382be52c73",
   ".github/ISSUE_TEMPLATE/2-feature.yml": "f939aba6bf7d1924475a44722cbeb1e06df195d76cd413b13b3b33a8b961a217",
   ".github/ISSUE_TEMPLATE/3-question.yml": "ba78167f63818b1a4c009a57b6a21c8134b87bfdf0e16aea4f666c01943c6fc0",
@@ -28,7 +28,7 @@
   ".gitignore": "35d9537e6ff09a1105ec28f22f54943b9c3aa7ce8648c70bbd77812dd1e54dee",
   "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
   "NOTICE": "daa998015e549719f6bd28ffebf5957a674c7ce9dd2e29783fcd7afcf6562ebf",
-  "README.md": "164258ed827e5e149f05f90144eb342cfe17cb98bc3676fb7daf441294a6d795",
+  "README.md": "18f6cbf76a15baf04be804ebeb80d9ea1c0b4757459ffbbdbd978b67e4eff31d",
   "backend/crons/hourly.ts": "945fc3a3ca4e48415749451e6f0fa16a72ad750dbdcf217cb6f36fc80faab132",
   "backend/db/client.ts": "825d0999a60e4ec421db1f0cd2cd212384aad7f1d889868ca44be40de17f66f1",
   "backend/db/migrations/0000_init.sql": "f23d6353e4de21f10f03baa560e3b9d6026c1c509ccb2b369ea4c380412cfd0c",
