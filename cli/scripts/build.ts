@@ -3,10 +3,12 @@
  * (docs/cli.md). The file is generated and gitignored; install.sh next to it is committed.
  */
 import { build } from "esbuild";
+import { existsSync } from "node:fs";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
-const PUBLIC_DIR = process.env.APIGATE_PUBLIC_DIR ?? path.join(ROOT, "backend/public");
+/** Generated assets go to the Worker's public folder: backend/public here, public/ at the top of the hosted build (there `void.config.ts` sits at the root). */
+const PUBLIC_DIR = process.env.APIGATE_PUBLIC_DIR ?? path.join(ROOT, existsSync(path.join(ROOT, "void.config.ts")) ? "public" : "backend/public");
 export const CLI_OUT = path.join(PUBLIC_DIR, "cli/apigate.mjs");
 
 export async function buildCli(outfile = CLI_OUT): Promise<void> {

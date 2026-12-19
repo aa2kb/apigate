@@ -9,8 +9,8 @@ import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const SITE = path.join(ROOT, "docs");
-/** Generated assets go to the Worker's public folder: backend/public here, the build root's public/ in the hosted build. */
-export const PUBLIC_DIR = process.env.APIGATE_PUBLIC_DIR ?? path.join(ROOT, "backend/public");
+/** Generated assets go to the Worker's public folder: backend/public here, public/ at the top of the hosted build (there `void.config.ts` sits at the root). */
+export const PUBLIC_DIR = process.env.APIGATE_PUBLIC_DIR ?? path.join(ROOT, existsSync(path.join(ROOT, "void.config.ts")) ? "public" : "backend/public");
 export const DOCS_OUT = path.join(PUBLIC_DIR, "docs");
 
 export function docsSiteBuilt(outDir = DOCS_OUT): boolean {

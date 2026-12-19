@@ -18,10 +18,12 @@
     "check:root": "node scripts/check-root.ts"
   },
   "devDependencies": {
+    "@scalar/api-reference": "1.87.0",
     "@types/node": "^26.6.11",
     "esbuild": "0.28.2",
     "oxlint": "^1.94.0",
     "typescript": "~7.0.2",
+    "vite": "^8.4.0",
     "vitest": "^5.1.2"
   },
   "engines": {

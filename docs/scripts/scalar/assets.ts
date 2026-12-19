@@ -6,7 +6,8 @@ import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
-const PUBLIC_DIR = process.env.APIGATE_PUBLIC_DIR ?? path.join(ROOT, "backend/public");
+/** Generated assets go to the Worker's public folder: backend/public here, public/ at the top of the hosted build (there `void.config.ts` sits at the root). */
+const PUBLIC_DIR = process.env.APIGATE_PUBLIC_DIR ?? path.join(ROOT, existsSync(path.join(ROOT, "void.config.ts")) ? "public" : "backend/public");
 export const SCALAR_OUT_DIR = path.join(PUBLIC_DIR, "assets/scalar");
 
 /** One file to copy: absolute source, path relative to the output folder. */
@@ -17,7 +18,7 @@ export function isShippedBundleFile(relativePath: string): boolean {
   return relativePath.endsWith(".js") && (relativePath === "standalone.esm.js" || relativePath.startsWith("chunks/"));
 }
 
-/** The workspace root's copy wins (the hosted build), then the docs package's own (this repo). */
+/** The workspace root's copy wins (both repos list it at the root), then the docs package's own. */
 function packageDir(name: string): string {
   return [path.join(ROOT, "node_modules", name), path.join(ROOT, "docs/node_modules", name)].find((dir) => existsSync(dir)) ?? path.join(ROOT, "node_modules", name);
 }

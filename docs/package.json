@@ -15,7 +15,6 @@
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@fontsource-variable/geist": "^5.3.1",
-    "@scalar/api-reference": "1.87.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/mdx": "^2.0.14",
     "@types/node": "^26.6.12",
@@ -32,8 +31,5 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2"
   },
-  "packageManager": "pnpm@12.29.0",
-  "devDependencies": {
-    "vite": "^8.4.0"
-  }
+  "packageManager": "pnpm@12.29.0"
 }
