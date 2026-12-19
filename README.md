@@ -1,30 +1,57 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/flow-dark.svg">
-  <img src=".github/assets/flow-light.svg" width="100%" alt="APIGate routes client requests through one gateway to multiple upstream APIs.">
-</picture>
+<a href="https://apigate.dev">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/flow-dark.svg">
+    <img alt="Requests from three clients pass through one APIGate gateway to three upstream services." src=".github/assets/flow-light.svg" width="100%">
+  </picture>
+</a>
 
 # APIGate
 
-Give each caller a scoped key, keep upstream credentials at the gateway and see which requests got through.
+**Give each caller a scoped key, keep upstream credentials at the gateway and see which requests got through.** APIGate is a lightweight API gateway with built-in analytics, a full API and a CLI.
 
-[![Apache 2.0](.github/assets/apache.svg)](LICENSE)
-[![TypeScript](.github/assets/typescript.svg)](worker)
-[![82 commands](.github/assets/82.svg)](docs/api-cli.md)
+[![Apache 2.0 license](.github/assets/badge-license.svg)](LICENSE)
+[![TypeScript](.github/assets/badge-typescript.svg)](worker)
+[![API reference](.github/assets/badge-api.svg)](https://apigate.dev/docs/api-reference)
+[![CLI reference](.github/assets/badge-cli.svg)](https://apigate.dev/docs/cli/commands/)
+[![Runs on Cloudflare](.github/assets/badge-cloudflare.svg)](https://apigate.dev/docs)
 
-[Logo SVG](docs-site/public/apigate.svg) · [Website](https://apigate.dev) · [Guides](https://apigate.dev/docs/) · [API reference](https://apigate.dev/docs/api-reference/) · [CLI commands](https://apigate.dev/docs/cli/commands/)
+[Website](https://apigate.dev) · [Docs](https://apigate.dev/docs) · [CLI reference](https://apigate.dev/docs/cli/commands/) · [API reference](https://apigate.dev/docs/api-reference) · [Console](https://app.apigate.dev)
 
-## One key, two requests
+## Demo
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/inventory.png">
-  <img src=".github/assets/inventory.gif" width="100%" alt="The CLI gets a 200 for item 42, revokes the reader key and gets a 401. Only the first request reaches inventory.">
+  <img alt="The CLI gets a 200 for item 42, revokes the reader key and gets a 401. Only the first request reaches inventory." src=".github/assets/inventory.gif" width="100%">
 </picture>
 
-[Static transcript image](.github/assets/inventory.png) · [VHS recording script](.github/assets/inventory.tape) · [Test scenario](worker/cli/cli.test.ts)
+Recorded with [VHS](https://github.com/charmbracelet/vhs) from [`.github/assets/inventory.tape`](.github/assets/inventory.tape).
 
-## Run it locally
+## Features
 
-Use Node 24.22.x or 26.12+ and pnpm 12.29.0. No account or API key required.
+- **Endpoints.** Add the URL of an API once and call it through one gateway address. Set a rate limit and timeout per endpoint, restrict allowed origins and log requests. [Guide](https://apigate.dev/docs/guides/endpoints/)
+- **Gateway keys.** Give each caller a key scoped to one endpoint, with an optional expiry date. Revoke a lost key and the next request returns 401, without interrupting other callers. [Guide](https://apigate.dev/docs/guides/gateway-keys/)
+- **OAuth connections.** Share one provider connection across endpoints. APIGate adds the provider token as it forwards each call, so callers keep the same URL and never see a refresh token. [Guide](https://apigate.dev/docs/guides/authentication/)
+- **Request and response rules.** Change headers or body fields on the way through. The local demo adds `x-region: west` and forwards `/items/42` as `/v1/items/42`. [Guide](https://apigate.dev/docs/guides/customize-requests/)
+- **Traffic analytics and logs.** Switch between request volume, errors and average latency to see when failures started, then filter the request log by endpoint, method or status. [CLI reference](https://apigate.dev/docs/cli/commands/analytics/)
+- **Path groups.** Fold paths that differ only by an ID into one route, so a slow route does not hide among thousands of item rows. Preview a rule against recent requests before you save it. [Guide](https://apigate.dev/docs/guides/path-groups/)
+- **User profiles.** Map verified identifiers from a trusted service to user profiles and see who used an endpoint. Access decisions stay separate from analytics. [Guide](https://apigate.dev/docs/guides/users/)
+- **Multiple gateways.** Assign partner and internal endpoints and keys to different gateways on the same team, and compare their traffic on the dashboard. [Guide](https://apigate.dev/docs/guides/multiple-gateways/)
+- **Custom domains.** Point your own hostname at a gateway, and check its DNS and certificate status before you switch clients. [Guide](https://apigate.dev/docs/guides/domains/)
+- **Teams and roles.** Invite people to a team and give each one a role that limits what they and their tokens can do. [Guide](https://apigate.dev/docs/guides/teams-and-roles/)
+
+## Get started
+
+You need Node 24 or newer. To use the hosted service, create an API token in the console under **Profile**, then **API tokens**. To try APIGate without an account, run the local demo.
+
+### CLI
+
+```sh
+curl -fsSL https://apigate.dev/cli/install.sh | sh
+apigate login --token apt_YOUR_TOKEN   # saves the token for your user only
+apigate teams list                     # shows the teams you can manage
+```
+
+To see a request pass and then fail with no account, run the local demo. It needs pnpm 12.29.0 and Node 24.22.x or 26.12 or newer.
 
 ```sh
 git clone https://github.com/aa2kb/apigate.git
@@ -33,41 +60,61 @@ pnpm install --frozen-lockfile
 pnpm demo
 ```
 
-The demo signs in with a temporary identity and creates a reader key for a single inventory endpoint. It runs the CLI, gateway, API and database migrations locally. The upstream, email and identity issuer are simulated.
-
 ```text
 GET /items/42    200 OK            upstream 1
 Access revoked   Test reader
 GET /items/42    401 Unauthorized  upstream 1
 ```
 
-Notice the last number stays at one. The gateway rejects the revoked key before forwarding the second request.
+The demo signs in with a temporary identity and creates a reader key for one inventory endpoint. The upstream count stays at 1 because the gateway rejects the revoked key before it forwards the second request.
 
-## Self-host the console
-
-[Set up the console](docs/console.md) with your API and Clerk instance. Each successful hosted release publishes the compiled web app to `console/`. Serve that folder at the root of your own origin. Configure `config.json` at runtime and route `/api/*` to your gateway management server.
-
-## What you can build
-
-| Goal | Where to start |
-| --- | --- |
-| Route requests and customize headers or bodies | [Gateway](worker/gateway) |
-| Scope access and refresh OAuth credentials | [API and CLI examples](docs/api-cli.md) |
-| Identify callers, group routes and measure traffic | [Guides](docs-site/release/guides) |
-| Automate team and endpoint management | [OpenAPI contract](worker/openapi.snapshot.json) and [CLI](cli) |
-
-## Build and verify
+### API
 
 ```sh
-pnpm run check:public
-pnpm run lint
-pnpm test
-pnpm run build
-node public/cli/apigate.mjs --version
+curl -fsS https://apigate.dev/api/teams \
+  -H "Authorization: Bearer $APIGATE_TOKEN"
 ```
 
-The build creates server and proxy Worker bundles in `dist/`, a Node CLI in `public/cli/` and static guides, CLI reference and Scalar API reference under `public/docs/`. CLI help reads the selected server's OpenAPI document. Use `--version` offline. After building, record the example with `vhs .github/assets/inventory.tape`.
+## How it works
 
-The demo is temporary. To operate a service, provision your own Worker bindings, database, identity provider, encryption keys, storage, email, DNS and analytics. Review [the local configuration](worker/wrangler.local.jsonc) and extend [the example domain reservations](worker/lib/zone.json) before serving traffic. These samples simulate domain verification. Console source, the landing site and hosted guide sources are maintained separately.
+```mermaid
+flowchart LR
+  caller["Caller with a gateway key"] --> gateway["APIGate gateway"]
+  gateway --> upstream["Upstream API"]
+  gateway --> analytics["Analytics and logs"]
+```
 
-[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Third-party notices](NOTICE.md)
+The gateway checks the key, applies the endpoint rules and forwards the request. A revoked key is rejected before the upstream sees anything. Every request is counted for analytics.
+
+## Self-hosting
+
+APIGate runs on Cloudflare. A deployment needs:
+
+| Piece | Used for |
+| --- | --- |
+| Workers | The gateway, the management API and the proxy |
+| D1 | Teams, endpoints, keys and settings |
+| Durable Objects | Storing provider tokens for OAuth connections |
+| Analytics Engine | Request counts and latency |
+| R2 | Profile pictures |
+| Email | Invitations |
+
+You also need an identity provider (Clerk), encryption keys and DNS for your domains.
+
+The compiled console is in [`console/`](console/), published by every production release: serve those files as they are, under the [console terms](NOTICE.md). Follow the [console setup guide](docs/console.md) for the runtime configuration and the reverse proxy.
+
+## Documentation
+
+| Guide | What you find |
+| --- | --- |
+| [Docs](https://apigate.dev/docs) | Getting started, setup, guides and troubleshooting |
+| [CLI reference](https://apigate.dev/docs/cli/commands/) | Every command and flag, with examples |
+| [API reference](https://apigate.dev/docs/api-reference) | Every endpoint, with a matching CLI example |
+
+## Contributing
+
+Bug reports, ideas and fixes are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get set up, and follow our [Code of Conduct](CODE_OF_CONDUCT.md). For help, see [SUPPORT.md](SUPPORT.md). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+[Apache 2.0](LICENSE). Third-party notices and the console terms are in [NOTICE.md](NOTICE.md).
