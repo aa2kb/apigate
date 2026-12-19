@@ -6,6 +6,7 @@ jobs:
   paid-ui:
     name: Paid UI exclusion
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -15,11 +16,12 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-        run: git diff --exit-code "$BASE" HEAD -- scripts/check-public.py scripts/check-console.py scripts/check-root.ts frontend/ .github/blocked.sha256 .github/workflows/
+        run: git diff --exit-code "$BASE" HEAD -- scripts/check-public.py scripts/check-console.py scripts/check-root.ts scripts/check-timeouts.ts frontend/ .github/blocked.sha256 .github/workflows/
       - run: python3 scripts/check-public.py
   build:
     needs: paid-ui
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       WRANGLER_SEND_METRICS: "false"
@@ -35,6 +37,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm audit --prod --audit-level=high
       - run: pnpm run check:root
+      - run: pnpm run check:timeouts
       - run: pnpm run lint
       - run: pnpm run typecheck
       - run: pnpm --dir docs run typecheck

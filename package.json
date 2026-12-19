@@ -15,7 +15,8 @@
     "build": "pnpm run typecheck && node scripts/build.ts",
     "lint": "oxlint backend/worker backend/db backend/scripts backend/middleware backend/crons backend/durable-objects cli docs/scripts scripts",
     "check:public": "python3 scripts/check-public.py",
-    "check:root": "node scripts/check-root.ts"
+    "check:root": "node scripts/check-root.ts",
+    "check:timeouts": "node scripts/check-timeouts.ts"
   },
   "devDependencies": {
     "@scalar/api-reference": "1.87.0",
