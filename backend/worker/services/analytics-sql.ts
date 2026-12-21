@@ -101,6 +101,7 @@ export function logsSql(scope: Scope, range: AnalyticsRange, filter: LogFilter, 
     "blob5 AS key_id",
     "blob7 AS request_id",
     "blob8 AS code",
+    "_sample_interval AS calls",
   ];
   return `SELECT ${select.join(", ")} FROM ${DATASET} ${whereSql(scope, range, filter)} ORDER BY timestamp DESC LIMIT ${Math.trunc(limit)} FORMAT JSON`;
 }

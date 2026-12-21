@@ -72,6 +72,7 @@ export const RequestLogsSchema = z
         keyId: z.string().nullable(),
         requestId: z.string().nullable(),
         code: z.string().nullable(),
+        calls: z.number().int().min(1).openapi({ description: "Calls this entry stands for. Analytics Engine can keep one sampled row for several calls, so the volume can exceed the entries" }),
       }),
     ),
   })

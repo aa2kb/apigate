@@ -33,5 +33,6 @@ describe("analytics SQL", () => {
   it("ranks APIs by method + path and lists logs newest first", () => {
     expect(apiStatsSql({ teamId: TEAM }, "24h")).toMatch(/quantileExactWeighted\(0\.95\).*GROUP BY method, path ORDER BY requests DESC LIMIT 200/);
     expect(logsSql({ teamId: TEAM }, "1h", {}, 50)).toMatch(/ORDER BY timestamp DESC LIMIT 50 FORMAT JSON$/);
+    expect(logsSql({ teamId: TEAM }, "1h", {})).toContain("_sample_interval AS calls");
   });
 });

@@ -12,6 +12,8 @@ export type LogEntry = {
   requestId: string | null;
   /** Gateway error code when the gateway answered itself. */
   code: string | null;
+  /** Calls this row stands for: Analytics Engine samples adaptively and can keep one row for several calls (docs/streaming.md). */
+  calls: number;
 };
 export type RequestLogs = { range: AnalyticsRange; available: boolean; volume: AnalyticsBucket[]; entries: LogEntry[] };
 
@@ -25,6 +27,7 @@ type LogRow = {
   key_id: string;
   request_id: string;
   code: string;
+  calls?: number | string;
 };
 
 export function toLogEntry(r: LogRow): LogEntry {
@@ -38,6 +41,7 @@ export function toLogEntry(r: LogRow): LogEntry {
     keyId: r.key_id || null,
     requestId: r.request_id || null,
     code: r.code || null,
+    calls: Math.max(1, Math.round(Number(r.calls)) || 1),
   };
 }
 

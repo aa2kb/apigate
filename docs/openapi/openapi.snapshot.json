@@ -2947,6 +2947,11 @@
                     "string",
                     "null"
                   ]
+                },
+                "calls": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Calls this entry stands for. Analytics Engine can keep one sampled row for several calls, so the volume can exceed the entries"
                 }
               },
               "required": [
@@ -2958,7 +2963,8 @@
                 "durationMs",
                 "keyId",
                 "requestId",
-                "code"
+                "code",
+                "calls"
               ]
             }
           }
