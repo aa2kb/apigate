@@ -4,9 +4,10 @@
  *   GitHub's default is 6 hours, so a stuck job would burn minutes for hours. A job that needs longer is made faster
  *   (split into parallel jobs, cached, or limited to the affected checks), never given more time.
  *   A job that calls a reusable workflow (`uses:`) cannot set it; the called workflow sets it on its own jobs.
- * - With `--private` (private repos): no job runs on a GitHub-hosted `ubuntu-*` runner; Linux jobs use Sengi Premium.
+ * - Every job runs on one GitHub-hosted runner label (`ubuntu-latest` for Linux; `windows-*` and `macos-*` as needed).
+ *   Third-party and self-hosted runners (`sengi-*`, `self-hosted`, label lists or expressions) fail, in every repo.
  *
- * Usage: node scripts/check-workflows.ts [--private] [workflow folder ...]   (default: .github/workflows)
+ * Usage: node scripts/check-workflows.ts [workflow folder ...]   (default: .github/workflows)
  * Reads plain block-style YAML, which is how every workflow here is written; anything it cannot read fails the check.
  */
 import { readdirSync, readFileSync } from "node:fs";
@@ -50,21 +51,21 @@ function jobsOf(text: string): Job[] | string {
   return jobs.length > 0 ? jobs : "no jobs found";
 }
 
-function problemsOf(file: string, job: Job, privateRepo: boolean): string[] {
+const GITHUB_HOSTED = /^["']?(ubuntu|windows|macos)-[\w.-]+["']?$/;
+
+function problemsOf(file: string, job: Job): string[] {
   const problems: string[] = [];
   const timeout = job.keys.get("timeout-minutes");
   if (timeout === undefined) problems.push(`${file}: job "${job.name}" has no timeout-minutes (use ${LIMIT})`);
   else if (!/^\d+$/.test(timeout)) problems.push(`${file}: job "${job.name}" timeout-minutes must be a whole number`);
   else if (Number(timeout) > LIMIT) problems.push(`${file}: job "${job.name}" sets timeout-minutes above ${LIMIT}; make the job faster instead`);
   const runner = job.keys.get("runs-on") ?? "";
-  if (privateRepo && /(^|[\s,['"])ubuntu-/.test(runner))
-    problems.push(`${file}: job "${job.name}" runs on ${runner}; private repos use sengi-premium-2-ubuntu-2404`);
+  if (!GITHUB_HOSTED.test(runner))
+    problems.push(`${file}: job "${job.name}" runs on ${runner || "nothing"}; use a GitHub-hosted runner such as ubuntu-latest`);
   return problems;
 }
 
-const args = process.argv.slice(2);
-const privateRepo = args.includes("--private");
-const dirs = args.filter((arg) => arg !== "--private");
+const dirs = process.argv.slice(2);
 const problems: string[] = [];
 let checked = 0;
 for (const dir of dirs.length > 0 ? dirs : [".github/workflows"]) {
@@ -77,7 +78,7 @@ for (const dir of dirs.length > 0 ? dirs : [".github/workflows"]) {
     }
     for (const job of jobs.filter((each) => each.keys.has("runs-on"))) {
       checked++;
-      problems.push(...problemsOf(file, job, privateRepo));
+      problems.push(...problemsOf(file, job));
     }
   }
 }
@@ -85,4 +86,4 @@ if (problems.length > 0) {
   console.error(problems.join("\n"));
   process.exit(1);
 }
-console.log(`Workflow check passed: ${checked} jobs set timeout-minutes of at most ${LIMIT}${privateRepo ? " and use no GitHub-hosted Linux runner" : ""}`);
+console.log(`Workflow check passed: ${checked} jobs set timeout-minutes of at most ${LIMIT} and run on GitHub-hosted runners`);

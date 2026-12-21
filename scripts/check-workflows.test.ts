@@ -63,10 +63,10 @@ it("fails any limit above 5, even with a reason, and a non-numeric limit", () =>
   expect(result.output).toContain('job "b" timeout-minutes must be a whole number');
 });
 
-it("fails GitHub-hosted Linux runners only in private mode", () => {
-  const workflow = `jobs:
+it("accepts GitHub-hosted runners and fails Sengi, self-hosted and other labels in every repo", () => {
+  const result = check(`jobs:
   a:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 5
   b:
     runs-on: sengi-premium-2-ubuntu-2404
@@ -77,14 +77,33 @@ it("fails GitHub-hosted Linux runners only in private mode", () => {
   d:
     runs-on: [self-hosted, ubuntu-latest]
     timeout-minutes: 5
-`;
-  expect(check(workflow).ok).toBe(true);
-  const result = check(workflow, "--private");
+  e:
+    runs-on: windows-2025
+    timeout-minutes: 5
+  f:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+  g:
+    runs-on: self-hosted
+    timeout-minutes: 5
+`);
   expect(result.ok).toBe(false);
-  expect(result.output).toContain('job "a" runs on ubuntu-24.04');
-  expect(result.output).not.toContain('job "b"');
+  expect(result.output).not.toContain('job "a"');
+  expect(result.output).toContain('job "b" runs on sengi-premium-2-ubuntu-2404; use a GitHub-hosted runner');
   expect(result.output).not.toContain('job "c"');
   expect(result.output).toContain('job "d" runs on [self-hosted, ubuntu-latest]');
+  expect(result.output).not.toContain('job "e"');
+  expect(result.output).not.toContain('job "f"');
+  expect(result.output).toContain('job "g" runs on self-hosted');
+});
+
+it("has no private-repo mode any more", () => {
+  const result = check(`jobs:
+  a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+`, "--private");
+  expect(result.ok).toBe(false);
 });
 
 it("fails a workflow it cannot read", () => {

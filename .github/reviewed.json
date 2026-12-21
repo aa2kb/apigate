@@ -323,8 +323,8 @@
   "scripts/check-console.py": "ab7527db293363fc35021169f5b9ff4bd165316965d7df8df7a1ca484a4fd199",
   "scripts/check-public.py": "d316790814c972b2de0ce2cda0d2efc999be0ed085d46bae6d5471e07cfe4b90",
   "scripts/check-root.ts": "9e0884b50b7ee5c4783d4163a418623b6194944d60bb71a62b7d85cef2013dd8",
-  "scripts/check-workflows.test.ts": "9c0e7deb7d06c7f92039eef6183b818115c69759bc5401e113d0bb9cf90243e1",
-  "scripts/check-workflows.ts": "4282111ac8e27af5404e597cdc9f79741f4778e8dc42da29f6880484b728338b",
+  "scripts/check-workflows.test.ts": "acb2d981c54e2d0d0800014e8020d7369a9632ff7d739732e491acfbcd801c83",
+  "scripts/check-workflows.ts": "4156e5d67020186e66470c9af970d55767cfc9af32cfc8a42a2987ead3737357",
   "scripts/demo.mjs": "5b44ee23c5d5b55c76e5ab4294682e73e3dd64a2b27cba7615ed15340d0e8bab",
   "tsconfig.base.json": "8472f65a9443fc626e7f1da363a95bc4f46e44b49b9dc3fe31aaf90983876d8b"
 }
