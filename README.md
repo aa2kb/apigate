@@ -13,7 +13,7 @@
 [![TypeScript](.github/assets/badge-typescript.svg)](backend/)
 [![API reference](.github/assets/badge-api.svg)](https://apigate.dev/docs/api-reference)
 [![CLI reference](.github/assets/badge-cli.svg)](https://apigate.dev/docs/cli/commands/)
-[![Runs on Cloudflare](.github/assets/badge-cloudflare.svg)](https://apigate.dev/docs)
+[![Runs on Cloudflare](.github/assets/badge-cloudflare.svg)](https://apigate.dev/docs/guides/self-hosting)
 
 [Website](https://apigate.dev) · [Docs](https://apigate.dev/docs) · [CLI reference](https://apigate.dev/docs/cli/commands/) · [API reference](https://apigate.dev/docs/api-reference) · [Console](https://app.apigate.dev)
 
@@ -101,7 +101,7 @@ APIGate runs on Cloudflare. A deployment needs:
 
 You also need an identity provider (Clerk), encryption keys and DNS for your domains.
 
-The compiled console is in [`frontend/`](frontend/), published by every production release: serve those files as they are, under the [console terms](NOTICE). Follow the [console setup guide](docs/reference/console.md) for the runtime configuration and the reverse proxy.
+The compiled console is in [`frontend/`](frontend/), published by every production release: serve those files as they are, under the [console terms](NOTICE). Follow the [self-hosting guide](https://apigate.dev/docs/guides/self-hosting) for bindings, secrets, variables and the reverse proxy.
 
 ## Documentation
 

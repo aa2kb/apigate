@@ -28,7 +28,7 @@
   ".gitignore": "35d9537e6ff09a1105ec28f22f54943b9c3aa7ce8648c70bbd77812dd1e54dee",
   "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
   "NOTICE": "daa998015e549719f6bd28ffebf5957a674c7ce9dd2e29783fcd7afcf6562ebf",
-  "README.md": "18f6cbf76a15baf04be804ebeb80d9ea1c0b4757459ffbbdbd978b67e4eff31d",
+  "README.md": "b63e3d7b12698f07146d482486723cca67c69d71f48f1637f8a581cd3cd2d75e",
   "backend/crons/hourly.ts": "945fc3a3ca4e48415749451e6f0fa16a72ad750dbdcf217cb6f36fc80faab132",
   "backend/db/client.ts": "825d0999a60e4ec421db1f0cd2cd212384aad7f1d889868ca44be40de17f66f1",
   "backend/db/migrations/0000_init.sql": "f23d6353e4de21f10f03baa560e3b9d6026c1c509ccb2b369ea4c380412cfd0c",
