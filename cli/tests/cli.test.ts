@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { operations, sample, type OpenApiLike } from "../src/model";
-import { runCli, type Config, type Io } from "../src/run";
+import { LOCAL_COMMANDS, runCli, type Config, type Io, type Store } from "../src/run";
 import { request, TEST_ORIGIN } from "../../backend/worker/test/request";
 import { teamWithRoles } from "../../backend/worker/test/team";
 import { signIn } from "../../backend/worker/test/sign-in";
@@ -11,13 +11,15 @@ vi.mock("../../backend/worker/email/send", async () => (await import("../../back
 const json = async (res: Response) => (await res.json()) as any;
 
 /** The CLI wired to the real app: same code path as production, no network. */
-function cli(env: Record<string, string> = {}, files: Record<string, Uint8Array> = {}, stdin = "") {
+function cli(env: Record<string, string> = {}, files: Record<string, Uint8Array> = {}, stdin = "", folder?: string) {
   let out = "";
   let err = "";
-  let config: Config = {};
+  let store: Store = { workspaces: {} };
+  let requests = 0;
   const written: Record<string, Uint8Array> = {};
   const io: Io = {
     fetch: async (input, init) => {
+      requests++;
       const url = new URL(String(input));
       const headers = Object.fromEntries(new Headers(init?.headers as HeadersInit | undefined));
       return request(`${url.pathname}${url.search}`, { method: init?.method, headers, body: init?.body as BodyInit | undefined });
@@ -25,8 +27,9 @@ function cli(env: Record<string, string> = {}, files: Record<string, Uint8Array>
     env: { APIGATE_URL: TEST_ORIGIN, ...env },
     out: (t) => void (out += t),
     err: (t) => void (err += t),
-    readConfig: async () => config,
-    writeConfig: async (c) => void (config = c),
+    readConfig: async () => store,
+    writeConfig: async (s) => void (store = s),
+    readFolderFile: async () => folder,
     readFile: async (p) => files[p],
     writeFile: async (p, d) => void (written[p] = d),
     readStdin: async () => stdin,
@@ -38,7 +41,12 @@ function cli(env: Record<string, string> = {}, files: Record<string, Uint8Array>
       const code = await runCli(argv, io);
       return { code, out, err, json: () => JSON.parse(out) as any };
     },
-    config: () => config,
+    /** The saved sign-in of the default workspace. */
+    config: (): Config => store.workspaces[store.defaultWorkspace ?? "default"] ?? {},
+    store: () => store,
+    setStore: (s: Store) => void (store = s),
+    setFolder: (text: string | undefined) => void (folder = text),
+    requests: () => requests,
     written,
   };
 }
@@ -219,6 +227,129 @@ describe("the CLI against the real app", () => {
     expect(res.err).toContain("HTTP 404");
     const noKey = await owner.run("call", "in_aaaaaaaaaaaaaaaa", "v1/me", "--team", t.teamId);
     expect(noKey.code).toBe(2);
+  });
+});
+
+describe("workspaces: several saved sign-ins side by side", () => {
+  it("keeps API commands clear of the local command words and the --workspace flag", async () => {
+    const doc = (await json(await request("/api/openapi.json"))) as OpenApiLike;
+    for (const op of operations(doc)) {
+      expect(LOCAL_COMMANDS, op.command.join(" ")).not.toContain(op.command[0]);
+      expect([...op.query, ...op.body].map((f) => f.flag), op.command.join(" ")).not.toContain("workspace");
+    }
+  });
+
+  it("runs each workspace as its own person and team, chosen by flag, environment, folder file or default", async () => {
+    const ana = await signIn("ws-ana@example.com", "Ana", "Ws");
+    const bo = await signIn("ws-bo@example.com", "Bo", "Ws");
+    await request("/api/onboarding", { method: "POST", as: ana.as });
+    await request("/api/onboarding", { method: "POST", as: bo.as });
+    const anaToken = await newToken(ana.as);
+    const boToken = await newToken(bo.as);
+    const anaTeams = await json(await request("/api/teams", { as: ana.as }));
+    const boTeams = await json(await request("/api/teams", { as: bo.as }));
+    const c = cli();
+
+    expect((await c.run("login", "--workspace", "acme", "--token", anaToken)).out).toBe("Signed in as ws-ana@example.com\n");
+    expect((await c.run("login", "--workspace", "beta", "--token", boToken)).code).toBe(0);
+    // The first saved workspace becomes the default; later ones do not change it.
+    expect(c.store().defaultWorkspace).toBe("acme");
+    expect(Object.keys(c.store().workspaces).sort()).toEqual(["acme", "beta"]);
+
+    expect((await c.run("teams", "list", "--workspace", "acme")).json()).toEqual(anaTeams);
+    expect((await c.run("teams", "list", "--workspace", "beta")).json()).toEqual(boTeams);
+    expect((await c.run("teams", "list")).json()).toEqual(anaTeams);
+
+    // Precedence: flag, then APIGATE_WORKSPACE, then the folder file, then the default.
+    c.setFolder("workspace: beta\n");
+    expect((await c.run("me", "show")).json().user.email).toBe("ws-bo@example.com");
+    expect((await c.run("me", "show", "--workspace", "acme")).json().user.email).toBe("ws-ana@example.com");
+    const env = cli({ APIGATE_WORKSPACE: "acme" }, {}, "", "workspace: beta");
+    env.setStore(c.store());
+    expect((await env.run("me", "show")).json().user.email).toBe("ws-ana@example.com");
+    expect((await env.run("me", "show", "--workspace", "beta")).json().user.email).toBe("ws-bo@example.com");
+    // An explicit token still wins over any saved one.
+    expect((await c.run("me", "show", "--token", anaToken)).json().user.email).toBe("ws-ana@example.com");
+
+    // Each workspace keeps its own default team.
+    c.setFolder(undefined);
+    expect((await c.run("use", anaTeams[0].name, "--workspace", "acme")).code).toBe(0);
+    expect(c.store().workspaces.acme.team).toBe(anaTeams[0].id);
+    expect(c.store().workspaces.beta.team).toBeUndefined();
+    expect((await c.run("teams", "show", "--workspace", "acme")).json().id).toBe(anaTeams[0].id);
+
+    const current = (await c.run("workspaces", "current", "--workspace", "beta")).json();
+    expect(current).toEqual({ workspace: "beta", source: "flag", url: TEST_ORIGIN, team: null, token: `${boToken.slice(0, 8)}…`, tokenSource: "workspace" });
+    const list = (await c.run("workspaces", "list")).json();
+    expect(list.map((w: any) => [w.name, w.default])).toEqual([["acme", true], ["beta", false]]);
+    expect(JSON.stringify(list)).not.toContain(anaToken);
+    expect(JSON.stringify(list)).not.toContain(boToken);
+
+    expect((await c.run("workspaces", "use", "beta")).out).toBe("Default workspace: beta\n");
+    expect((await c.run("me", "show")).json().user.email).toBe("ws-bo@example.com");
+    expect((await c.run("logout", "--workspace", "acme")).code).toBe(0);
+    expect(c.store().workspaces.acme.token).toBeUndefined();
+    expect(c.store().workspaces.beta.token).toBe(boToken);
+    expect((await c.run("me", "show", "--workspace", "acme")).code).toBe(2);
+    expect((await c.run("workspaces", "remove", "beta")).code).toBe(0);
+    expect(c.store().defaultWorkspace).toBeUndefined();
+    expect(Object.keys(c.store().workspaces)).toEqual(["acme"]);
+  });
+
+  it("stops before sending anything when the choice is unknown, broken or contradicts itself", async () => {
+    const ana = await signIn("ws-cy@example.com", "Cy", "Ws");
+    await request("/api/onboarding", { method: "POST", as: ana.as });
+    const token = await newToken(ana.as);
+    const teams = await json(await request("/api/teams", { as: ana.as }));
+    const c = cli();
+    await c.run("login", "--workspace", "acme", "--token", token);
+    await c.run("use", teams[0].id, "--workspace", "acme");
+    const before = c.requests();
+
+    const unknown = await c.run("teams", "list", "--workspace", "nope");
+    expect(unknown.code).toBe(1);
+    expect(unknown.err).toContain('No workspace "nope". Saved workspaces: acme.');
+    expect((await cli({ APIGATE_WORKSPACE: "nope" }).run("teams", "list")).err).toContain('No workspace "nope"');
+    expect((await c.run("teams", "list", "--workspace")).err).toContain("--workspace needs a name");
+    expect((await c.run("teams", "list", "--workspace", "../x")).err).toContain("not a valid workspace name");
+
+    c.setFolder("workspace: nope\n");
+    expect((await c.run("teams", "list")).err).toContain('No workspace "nope"');
+    for (const broken of ["profile: acme\n", "workspace: acme\ntoken: apt_x\n", "workspace:\n  - acme\n", "\tworkspace: acme"]) {
+      c.setFolder(broken);
+      const res = await c.run("teams", "list");
+      expect(res.code, broken).toBe(1);
+      expect(res.err, broken).toContain(".apigate in this folder");
+    }
+    c.setFolder(undefined);
+
+    const conflict = await c.run("teams", "show", "--workspace", "acme", "--team", "tm_bbbbbbbbbbbbbbbb");
+    expect(conflict.code).toBe(1);
+    expect(conflict.err).toContain(`uses team ${teams[0].id}`);
+    const otherServer = await c.run("teams", "list", "--workspace", "acme", "--url", "https://other.example");
+    expect(otherServer.err).toContain("is saved for");
+    expect(c.requests()).toBe(before);
+
+    // The same team still works.
+    expect((await c.run("teams", "show", "--workspace", "acme", "--team", teams[0].id)).code).toBe(0);
+  });
+
+  it("keeps each workspace's gateway key to itself", async () => {
+    const t = await teamWithRoles("ws-call");
+    const ownerToken = await newToken(t.owner.as);
+    const owner = cli({ APIGATE_TOKEN: ownerToken });
+    const key = (await owner.run("keys", "create", "--name", "r", "--team", t.teamId)).json().key;
+    const c = cli();
+    expect((await c.run("login", "--workspace", "gw", "--token", ownerToken, "--gateway-key", key)).code).toBe(0);
+    expect((await c.run("login", "--workspace", "plain", "--token", ownerToken)).code).toBe(0);
+    expect(c.store().workspaces.gw.gatewayKey).toBe(key);
+    const withKey = await c.run("call", "in_aaaaaaaaaaaaaaaa", "v1/me", "--team", t.teamId, "--workspace", "gw");
+    expect(withKey.err).toContain("HTTP 404"); // the key was accepted; there is no such endpoint
+    const withoutKey = await c.run("call", "in_aaaaaaaaaaaaaaaa", "v1/me", "--team", t.teamId, "--workspace", "plain");
+    expect(withoutKey.code).toBe(2);
+    expect(withoutKey.err).toContain("No gateway key");
+    expect((await c.run("login", "--workspace", "plain", "--gateway-key", key)).out).toBe("Saved the gateway key.\n");
+    expect(c.store().workspaces.plain).toMatchObject({ token: ownerToken, gatewayKey: key });
   });
 });
 

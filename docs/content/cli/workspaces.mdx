@@ -1,0 +1,15 @@
+---
+title: Use several workspaces
+description: Keep several sign-ins on one computer and pick one per command or per folder.
+---
+
+A workspace is one saved sign-in: a server, a personal token, a default team and, optionally, a gateway key. All of them live in one private file, `~/.apigate/config.yaml` (set `APIGATE_HOME` to move the folder).
+
+```sh
+node public/cli/apigate.mjs login --workspace staging --url https://staging.example.test --stdin < token.txt
+node public/cli/apigate.mjs teams list --workspace staging
+```
+
+The CLI chooses the workspace from `--workspace`, then `APIGATE_WORKSPACE`, then a `.apigate` file in the current folder (`workspace: staging`), then the default. An unknown workspace, a broken `.apigate` file, a `--team` that differs from the workspace's team or a `--url` for another server stops the command before anything is sent.
+
+`workspaces list`, `workspaces current`, `workspaces use <name>` and `workspaces remove <name>` manage the file. An older `~/.config/apigate/config.json` login appears as the workspace `default` and is left unchanged.

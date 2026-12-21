@@ -1,28 +1,28 @@
 #!/usr/bin/env node
 /** Node entry of the `apigate` CLI (bundled to public/cli/apigate.mjs by cli/scripts/build.ts). */
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { runCli, type Config, type Io } from "./run.ts";
+import { configPaths, readStoreFile, writeStoreFile } from "./files.ts";
+import { runCli, type Io } from "./run.ts";
 
-const configFile = path.join(process.env.XDG_CONFIG_HOME ?? path.join(homedir(), ".config"), "apigate", "config.json");
+const paths = configPaths(process.env, homedir());
 
 const io: Io = {
   fetch: (input, init) => fetch(input, init),
   env: process.env,
   out: (text) => void process.stdout.write(text),
   err: (text) => void process.stderr.write(text),
-  async readConfig() {
+  readConfig: async () => readStoreFile(paths, { readFileSync }),
+  writeConfig: async (store) => writeStoreFile(paths, store, { mkdirSync, writeFileSync, renameSync, chmodSync }),
+  async readFolderFile() {
     try {
-      return JSON.parse(readFileSync(configFile, "utf8")) as Config;
-    } catch {
-      return {};
+      return readFileSync(path.join(process.cwd(), ".apigate"), "utf8");
+    } catch (error) {
+      // No file, or `.apigate` is a folder (as in the home folder, which holds ~/.apigate/): no folder selection.
+      if (["ENOENT", "EISDIR", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return undefined;
+      throw error;
     }
-  },
-  async writeConfig(config) {
-    mkdirSync(path.dirname(configFile), { recursive: true, mode: 0o700 });
-    writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
-    chmodSync(configFile, 0o600);
   },
   async readFile(file) {
     return new Uint8Array(readFileSync(file));

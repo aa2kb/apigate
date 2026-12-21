@@ -4,19 +4,23 @@
  * the same code against the real app (docs/cli.md).
  */
 import { operations, parseValue, usage, type Field, type Operation, type OpenApiLike } from "./model.ts";
+import { LEGACY_WORKSPACE, mask, parseFolderFile, validName, type Config, type Store } from "./store.ts";
+
+export type { Config, Store } from "./store.ts";
 
 export const CLI_VERSION = "1.0.0";
 export const DEFAULT_URL = "https://apigate.dev";
-
-export type Config = { url?: string; token?: string; team?: string; gatewayKey?: string };
 
 export type Io = {
   fetch: typeof fetch;
   env: Record<string, string | undefined>;
   out(text: string): void;
   err(text: string): void;
-  readConfig(): Promise<Config>;
-  writeConfig(config: Config): Promise<void>;
+  /** All saved workspaces (`~/.apigate/config.yaml`, or the older single login when that file does not exist yet). */
+  readConfig(): Promise<Store>;
+  writeConfig(store: Store): Promise<void>;
+  /** The current folder's `.apigate` file, when there is one. Only this folder is read, never its parents. */
+  readFolderFile(): Promise<string | undefined>;
   readFile(path: string): Promise<Uint8Array>;
   writeFile(path: string, data: Uint8Array): Promise<void>;
   readStdin(): Promise<string>;
@@ -98,9 +102,15 @@ function rootHelp(ops: Operation[], version: string): string {
     "Usage: apigate <command> [arguments] [flags]",
     "",
     "Sign in:",
-    "  login                 Save an API token (apigate login --token apt_…, or --stdin)",
+    "  login                 Save an API token (apigate login --token apt_…, or --stdin); --gateway-key saves a gateway key",
     "  logout                Forget the saved token",
     "  use <team>            Choose the default team (id or name)",
+    "",
+    "Workspaces (saved sign-ins in ~/.apigate/config.yaml):",
+    "  workspaces list       Saved workspaces, secrets masked",
+    "  workspaces current    The workspace, server, team and token this command would use, and where each comes from",
+    "  workspaces use <name> Choose the default workspace",
+    "  workspaces remove <name>  Forget a workspace on this computer",
     "",
   ];
   for (const [tag, list] of groups) {
@@ -112,6 +122,7 @@ function rootHelp(ops: Operation[], version: string): string {
     "Global flags:",
     "  --url <origin>        Server (APIGATE_URL, default https://apigate.dev)",
     "  --token <apt_…>       API token (APIGATE_TOKEN)",
+    "  --workspace <name>    Saved workspace (APIGATE_WORKSPACE, a .apigate file in this folder, or the default)",
     "  --team <teamId>       Team for team commands (APIGATE_TEAM, or `apigate use`)",
     "  --output json|table   How lists print (default json)",
     "  --json <json|@file>   The whole request body instead of single flags",
@@ -157,7 +168,7 @@ async function apiError(res: Response): Promise<CliError> {
   return new CliError(message, res.status === 401 ? 2 : res.status === 403 ? 3 : 1);
 }
 
-type Context = { io: Io; base: string; config: Config; flags: Map<string, string | true> };
+type Context = { io: Io; base: string; config: Config; flags: Map<string, string | true>; save(config: Config): Promise<void> };
 
 function bearer(ctx: Context, op: Operation): string | null {
   const { io, config, flags } = ctx;
@@ -285,6 +296,12 @@ async function login(ctx: Context): Promise<number> {
   const { io, flags, base } = ctx;
   let token = flagText(flags, "token");
   if (!token && flags.get("stdin")) token = (await io.readStdin()).trim();
+  const gatewayKeyOnly = flagText(flags, "gateway-key");
+  if (!token && gatewayKeyOnly) {
+    await ctx.save({ ...ctx.config, gatewayKey: gatewayKeyOnly, url: base });
+    io.out("Saved the gateway key.\n");
+    return 0;
+  }
   if (!token) {
     io.out(`Create a token in the console (${base.replace("https://apigate.dev", "https://app.apigate.dev")}/app/profile, API tokens), then run:\n  apigate login --token apt_…\nor pipe it:  echo "$TOKEN" | apigate login --stdin\n`);
     return 1;
@@ -292,7 +309,8 @@ async function login(ctx: Context): Promise<number> {
   const res = await io.fetch(`${base}/api/me`, { headers: { authorization: `Bearer ${token}` }, redirect: "error" });
   if (!res.ok) throw await apiError(res);
   const me = (await res.json()) as { user: { email: string } };
-  await io.writeConfig({ ...ctx.config, token, url: base });
+  const gatewayKey = flagText(flags, "gateway-key");
+  await ctx.save({ ...ctx.config, token, url: base, ...(gatewayKey ? { gatewayKey } : {}) });
   io.out(`Signed in as ${me.user.email}\n`);
   return 0;
 }
@@ -310,7 +328,7 @@ async function switchTeam(ctx: Context, name: string | undefined): Promise<numbe
   const teams = (await res.json()) as { id: string; name: string }[];
   const team = teams.find((t) => t.id === name) ?? teams.find((t) => t.name.toLowerCase() === name.toLowerCase());
   if (!team) throw new CliError(`No team "${name}". Your teams: ${teams.map((t) => `${t.name} (${t.id})`).join(", ") || "none"}`);
-  await io.writeConfig({ ...config, team: team.id, url: base });
+  await ctx.save({ ...config, team: team.id, url: base });
   io.out(`Default team: ${team.name} (${team.id})\n`);
   return 0;
 }
@@ -328,29 +346,126 @@ function serverOrigin(value: string): string {
   return url.origin;
 }
 
+/** First words the CLI handles itself; no API command may start with one (tested). */
+export const LOCAL_COMMANDS = ["login", "logout", "use", "workspaces", "version", "help"];
+
+type Selection = { name: string; source: "flag" | "environment" | "folder" | "default" | "new" };
+
+/** Which saved workspace a command uses: --workspace, then APIGATE_WORKSPACE, then this folder's .apigate file, then the default. */
+async function selectWorkspace(io: Io, store: Store, flags: Map<string, string | true>): Promise<Selection | undefined> {
+  const flag = flags.get("workspace");
+  if (flag === true) throw new CliError("--workspace needs a name.");
+  let chosen: Selection | undefined;
+  if (flag !== undefined) chosen = { name: flag, source: "flag" };
+  else if (io.env.APIGATE_WORKSPACE) chosen = { name: io.env.APIGATE_WORKSPACE, source: "environment" };
+  else {
+    const folder = await io.readFolderFile();
+    if (folder !== undefined) {
+      try {
+        chosen = { name: parseFolderFile(folder), source: "folder" };
+      } catch (error) {
+        throw new CliError((error as Error).message);
+      }
+    } else if (store.defaultWorkspace) chosen = { name: store.defaultWorkspace, source: "default" };
+  }
+  if (chosen && !validName(chosen.name)) throw new CliError(`"${chosen.name}" is not a valid workspace name (letters, digits, ".", "-" and "_").`);
+  return chosen;
+}
+
+function unknownWorkspace(store: Store, name: string): CliError {
+  const names = Object.keys(store.workspaces).sort();
+  return new CliError(`No workspace "${name}". ${names.length ? `Saved workspaces: ${names.join(", ")}.` : "No workspaces are saved yet."} Save one with \`apigate login --workspace ${name} --token apt_…\`.`);
+}
+
+const sameOrigin = (a: string | undefined, b: string) => !!a && URL.canParse(a) && new URL(a).origin === b;
+
+/** `apigate workspaces list|current|use|remove`: local commands on the saved file. Nothing here calls the server. */
+async function workspaces(io: Io, store: Store, args: string[], flags: Map<string, string | true>, current: { selection?: Selection; base?: string; config: Config }): Promise<number> {
+  const [action, name, ...extra] = args;
+  const output = flagText(flags, "output");
+  if (action === "list" && !name) {
+    const rows = Object.keys(store.workspaces).sort().map((n) => {
+      const c = store.workspaces[n];
+      return { name: n, default: n === store.defaultWorkspace, url: c.url ?? null, team: c.team ?? null, token: mask(c.token), gatewayKey: mask(c.gatewayKey) };
+    });
+    show(io, rows, output);
+    return 0;
+  }
+  if (action === "current" && !name) {
+    const { selection, base, config } = current;
+    const token = flagText(flags, "token") ? "flag" : io.env.APIGATE_TOKEN ? "environment" : config.token ? "workspace" : null;
+    show(io, {
+      workspace: selection?.name ?? null,
+      source: selection?.source ?? null,
+      url: base ?? null,
+      team: flagText(flags, "team") ?? io.env.APIGATE_TEAM ?? config.team ?? null,
+      token: token === "flag" ? mask(flagText(flags, "token")) : token === "environment" ? mask(io.env.APIGATE_TOKEN) : mask(config.token),
+      tokenSource: token,
+    }, output);
+    return 0;
+  }
+  if ((action === "use" || action === "remove") && name && !extra.length) {
+    if (!store.workspaces[name]) throw unknownWorkspace(store, name);
+    if (action === "use") {
+      await io.writeConfig({ ...store, defaultWorkspace: name });
+      io.out(`Default workspace: ${name}\n`);
+    } else {
+      const { [name]: _removed, ...rest } = store.workspaces;
+      await io.writeConfig({ workspaces: rest, ...(store.defaultWorkspace && store.defaultWorkspace !== name ? { defaultWorkspace: store.defaultWorkspace } : {}) });
+      io.out(`Removed workspace ${name} from this computer. Its token still works until you delete it (apigate tokens delete).\n`);
+    }
+    return 0;
+  }
+  throw new CliError("Usage: apigate workspaces list | current | use <name> | remove <name>");
+}
+
 /** Runs the CLI with `argv` (without the node and script names). Returns the exit code. */
 export async function runCli(argv: string[], io: Io): Promise<number> {
   try {
     const lead: string[] = [];
     while (lead.length < argv.length && !argv[lead.length].startsWith("--")) lead.push(argv[lead.length]);
-    const saved = await io.readConfig();
     const early = parseRest(argv.slice(lead.length), GLOBAL_BOOLEANS).flags;
     if (lead[0] === "version" || early.get("version")) {
       io.out(`apigate ${CLI_VERSION}\n`);
       return 0;
     }
+    const store = await io.readConfig();
+    const selection = await selectWorkspace(io, store, early);
+    // A named workspace must exist, except when `login` saves it for the first time. Nothing is sent before this check.
+    if (selection && !store.workspaces[selection.name] && lead[0] !== "login" && !(lead[0] === "workspaces" && selection.source === "default"))
+      throw unknownWorkspace(store, selection.name);
+    const name = selection?.name ?? LEGACY_WORKSPACE;
+    const saved = store.workspaces[name] ?? {};
+    const explicit = !!selection && selection.source !== "default";
+    const save = async (config: Config) => {
+      const next: Store = { ...store, workspaces: { ...store.workspaces, [name]: config } };
+      if (!next.defaultWorkspace) next.defaultWorkspace = name;
+      await io.writeConfig(next);
+    };
     if (lead[0] === "logout") {
-      await io.writeConfig({ ...saved, token: undefined });
+      if (!store.workspaces[name]) {
+        io.out("Signed out.\n");
+        return 0;
+      }
+      await save({ ...saved, token: undefined });
       io.out("Signed out.\n");
       return 0;
     }
-    const base = serverOrigin(flagText(early, "url") ?? io.env.APIGATE_URL ?? saved.url ?? DEFAULT_URL);
+    const given = flagText(early, "url") ?? io.env.APIGATE_URL;
+    const base = serverOrigin(given ?? saved.url ?? DEFAULT_URL);
     // Never carry a saved token, gateway key or team into another installation.
-    const sameServer = saved.url && URL.canParse(saved.url) && new URL(saved.url).origin === base;
+    const sameServer = sameOrigin(saved.url, base);
+    if (explicit && saved.url && !sameServer && lead[0] !== "login")
+      throw new CliError(`Workspace "${name}" is saved for ${new URL(saved.url).origin}, not ${base}. Drop --url and APIGATE_URL, or choose another workspace.`);
     const config = sameServer ? saved : {};
+    if (lead[0] === "workspaces") return await workspaces(io, store, lead.slice(1), early, { selection, base, config });
     if (lead[0] === "use" && lead[1] && !sameServer && (saved.token || saved.gatewayKey || saved.team)) throw new CliError("Sign in to this server before saving a default team.", 2);
-    if (lead[0] === "login") return await login({ io, base, config, flags: early });
-    if (lead[0] === "use") return await switchTeam({ io, base, config, flags: early }, lead[1]);
+    if (lead[0] === "login") return await login({ io, base, config, flags: early, save });
+    if (lead[0] === "use") return await switchTeam({ io, base, config, flags: early, save }, lead[1]);
+    // A team flag that contradicts the chosen workspace's team stops here instead of acting on the other team.
+    const team = flagText(early, "team") ?? io.env.APIGATE_TEAM;
+    if (explicit && team && config.team && team !== config.team)
+      throw new CliError(`Workspace "${name}" uses team ${config.team}, but --team or APIGATE_TEAM says ${team}. Drop one of them, or run \`apigate use <team> --workspace ${name}\`.`);
 
     const doc = await loadDocument(io, base);
     const ops = operations(doc);
@@ -374,7 +489,7 @@ export async function runCli(argv: string[], io: Io): Promise<number> {
       io.out(commandHelp(op));
       return 0;
     }
-    return await runOperation({ io, base, config, flags: parsed.flags }, op, parsed.positionals);
+    return await runOperation({ io, base, config, flags: parsed.flags, save }, op, parsed.positionals);
   } catch (error) {
     if (error instanceof CliError) {
       io.err(`error: ${error.message}\n`);
