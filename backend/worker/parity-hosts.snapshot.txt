@@ -1,5 +1,6 @@
 GET / | app: page | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found
 GET /app/teams/x/dashboard | app: page | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found
+GET /teams/x/dashboard | app: page | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found
 GET /sign-in | app: page | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found
 GET /favicon.ico | app: page | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found
 GET /assets/app.js | app: page | team domain: 404 not_found | custom domain: 404 not_found | unknown: 404 not_found
