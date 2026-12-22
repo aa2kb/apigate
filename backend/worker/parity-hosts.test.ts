@@ -45,6 +45,7 @@ async function answer(res: Response): Promise<string> {
 const REQUESTS = () => [
   "GET /",
   "GET /app/teams/x/dashboard",
+  "GET /teams/x/dashboard",
   "GET /sign-in",
   "GET /favicon.ico",
   "GET /assets/app.js",

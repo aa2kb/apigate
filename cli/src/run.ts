@@ -303,7 +303,7 @@ async function login(ctx: Context): Promise<number> {
     return 0;
   }
   if (!token) {
-    io.out(`Create a token in the console (${base.replace("https://apigate.dev", "https://app.apigate.dev")}/app/profile, API tokens), then run:\n  apigate login --token apt_…\nor pipe it:  echo "$TOKEN" | apigate login --stdin\n`);
+    io.out(`Create a token in the console (${base.replace("https://apigate.dev", "https://app.apigate.dev")}, Profile, API tokens), then run:\n  apigate login --token apt_…\nor pipe it:  echo "$TOKEN" | apigate login --stdin\n`);
     return 1;
   }
   const res = await io.fetch(`${base}/api/me`, { headers: { authorization: `Bearer ${token}` }, redirect: "error" });

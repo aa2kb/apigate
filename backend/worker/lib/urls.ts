@@ -30,10 +30,10 @@ export function hostRouterUrl(origin: string, integrationId: string): string {
   return `${publicOrigin(origin)}/${integrationId}/api/router`;
 }
 
-/** App page of an integration (where the OAuth callback sends the browser back). */
+/** App page of an integration (where the OAuth callback sends the browser back), at the root of the app host (no /app prefix). */
 export function integrationPageUrl(appUrl: string, teamId: string, integrationId: string, params: Record<string, string> = {}): string {
   const query = new URLSearchParams(params).toString();
-  return `${publicOrigin(appUrl)}/app/teams/${teamId}/endpoints/${integrationId}${query ? `?${query}` : ""}`;
+  return `${publicOrigin(appUrl)}/teams/${teamId}/endpoints/${integrationId}${query ? `?${query}` : ""}`;
 }
 
 /** Public page the OAuth callback ends on. It says only "waiting" or "connected": nothing about the account or integration. */
