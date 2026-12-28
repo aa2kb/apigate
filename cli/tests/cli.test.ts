@@ -209,7 +209,10 @@ describe("the CLI against the real app", () => {
     const other = created.json();
     expect(other.keyIds).toEqual([key.id]);
     expect((await run("gateways", "update", other.id, "--name", "External")).json().keyIds).toEqual([key.id]);
-    expect((await run("domains", "list", "--gateway-id", other.id)).json().slug).toBe(other.slug);
+    const { slug, gatewayOrigin, ...custom } = (await run("domains", "list", "--gateway-id", other.id)).json();
+    expect(slug).toBe(other.slug);
+    expect((await run("domains", "address", "--gateway-id", other.id)).json()).toEqual({ slug, gatewayOrigin, teamHost: custom.teamHost });
+    expect((await run("domains", "custom", "--gateway-id", other.id)).json()).toEqual(custom);
     expect((await run("keys", "gateways", key.id, "--gateway-ids", JSON.stringify([primary.id]))).code).toBe(0);
     const member = await runAs(t.member.as);
     expect((await member("gateways", "network", "--gateway-id", other.id)).json().gateways).toMatchObject([{name:"External",keyIds:[]}]);
@@ -353,10 +356,11 @@ describe("workspaces: several saved sign-ins side by side", () => {
   });
 });
 
-const fixture = vi.hoisted(() => ({ endpoint: "" }));
+const fixture = vi.hoisted(() => ({ endpoint: "", unavailable: false }));
 vi.mock("../../backend/worker/services/analytics", async (original) => {
   const actual = await original<typeof import("../../backend/worker/services/analytics")>();
   return { ...actual, runSql: (env: Parameters<typeof actual.runSql>[0], sql:string) => {
+    if (fixture.unavailable) throw new Error("Analytics unavailable");
     if (!fixture.endpoint || !sql.includes("AS successes")) return actual.runSql(env,sql);
     return {available:true, rows:[{endpoint:fixture.endpoint, gateway:"", t:"2026-12-17 00:00:00", path:"/inbox/send", method:"POST", requests:10, successes:7, errors:2, timed:8, duration_sum:640}]};
   }};
@@ -384,8 +388,14 @@ it("discovery CLI reads the same metrics, assigns only ungrouped routes and resp
     expect((await owner.run("discovery","set","--enabled=false")).code).toBe(0);
     const after = (await member.run("discovery","list")).json();
     expect(after).toEqual(await json(await request(base+"/discovery",{as:t.member.as})));
+    const { enabled, review, ...groups } = after;
+    expect((await member.run("discovery","settings")).json()).toEqual({ enabled, review });
+    expect((await member.run("discovery","groups","--integration-id",id,"--limit","1")).json()).toEqual({ ...groups, nextCursor: null });
     expect(after).toMatchObject({enabled:false,endpoints:[{groups:[{requests:10,successRate:70,errorRate:20,avgMs:80,apis:[{source:"Manual"}]}]}]});
-  } finally { fixture.endpoint=""; }
+    fixture.unavailable = true;
+    expect((await member.run("discovery","groups")).code).toBe(1);
+    expect((await member.run("discovery","settings")).json()).toEqual({ enabled, review });
+  } finally { fixture.endpoint=""; fixture.unavailable = false; }
 });
 
 it("manages endpoint identity and user profiles through the same permissions and HTTP contract", async () => {

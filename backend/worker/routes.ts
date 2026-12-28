@@ -13,6 +13,7 @@ import { createRoute, z, type RouteConfig } from "@hono/zod-openapi";
 import { gatewayKeyAuth, sessionAuth } from "./docs/security";
 import { signedIn } from "./middleware/signed-in";
 import { teamAccess } from "./middleware/team-access";
+import { timing } from "hono/timing";
 import * as w from "./schemas-gateways";
 import * as s from "./schemas";
 import * as a from "./schemas-activity";
@@ -32,6 +33,7 @@ const session = [401, 403] as const;
 /** Route auth: the middleware that enforces it plus the OpenAPI security it shows in the docs. */
 const user = () => ({ middleware: [signedIn()], security: sessionAuth });
 const member = () => ({ middleware: [signedIn(), teamAccess("member")], security: sessionAuth });
+const timedMember = () => ({ middleware: [timing(), ...member().middleware], security: sessionAuth });
 const admin = () => ({ middleware: [signedIn(), teamAccess("admin")], security: sessionAuth });
 const owner = () => ({ middleware: [signedIn(), teamAccess("owner")], security: sessionAuth });
 
@@ -495,6 +497,22 @@ export const listActivity = createRoute({
 
 // ── Domains (team domain {slug}.apigate.dev + custom domains) ───────────────
 
+export const domainAddress = createRoute({
+  method: "get", path: "/api/teams/{teamId}/domains/address", tags: ["Domains"],
+  summary: "Default gateway address and current router origin",
+  ...timedMember(),
+  request: { params: s.TeamParams, query: s.GatewayQuery },
+  responses: { 200: json(d.AddressSchema, "Success"), ...errors(400, ...session, 404) },
+});
+
+export const customDomains = createRoute({
+  method: "get", path: "/api/teams/{teamId}/domains/custom", tags: ["Domains"],
+  summary: "Custom domains, primary host and gateway limit",
+  ...timedMember(),
+  request: { params: s.TeamParams, query: s.GatewayQuery },
+  responses: { 200: json(d.CustomDomainsSchema, "Success"), ...errors(400, ...session, 404) },
+});
+
 export const listDomains = createRoute({
   method: "get", path: "/api/teams/{teamId}/domains", tags: ["Domains"],
   summary: "Team domain, primary host and custom domains with their status",
@@ -632,6 +650,22 @@ export const identityPreview = createRoute({
   ...admin(),
   request: { params: s.IntegrationParams, ...body(identity.preview) },
   responses: { 200: json(identity.sample, "Success"), ...errors(400, ...session, 404, 409) },
+});
+
+export const discoverySettings = createRoute({
+  method: "get", path: "/api/teams/{teamId}/discovery/settings", tags: ["API discovery"],
+  summary: "Team automatic grouping and last review without traffic metrics",
+  ...timedMember(),
+  request: { params: s.TeamParams },
+  responses: { 200: json(discovery.grouping, "Success"), ...errors(400, ...session, 404) },
+});
+
+export const discoveryGroups = createRoute({
+  method: "get", path: "/api/teams/{teamId}/discovery/groups", tags: ["API discovery"],
+  summary: "Endpoint groups and API metrics for the last 24 hours, 25 endpoints per page",
+  ...timedMember(),
+  request: { params: s.TeamParams, query: discovery.page },
+  responses: { 200: json(discovery.groups, "Success"), ...errors(400, ...session, 404) },
 });
 
 export const listDiscovery = createRoute({

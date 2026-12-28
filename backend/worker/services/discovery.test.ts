@@ -86,6 +86,25 @@ describe("endpoint discovery", () => {
     await expect(save(db, stale)).rejects.toThrow("Refresh");
     expect(await (await request(url, { as })).json()).toMatchObject({ enabled: false, endpoints: [{ groups: [{ name: "Billing", requests: 0 }] }] });
   });
+  it("reads the switch without analytics and pages the endpoint list independently", async () => {
+    const ctx = await setupEndpoint("sections@example.com");
+    const as = ctx.owner.as;
+    const url = "/api/teams/" + ctx.team.id + "/discovery";
+    const ids = [];
+    for (const name of ["First", "Second"]) ids.push((await addEndpoint(ctx, { connectionId: null, name })).integration.id);
+    ids.sort();
+    const settings = await request(url + "/settings", { as });
+    expect(settings.headers.get("Server-Timing")).toContain("total");
+    expect(await settings.json()).toEqual({ enabled: true, review: initial().review });
+    const read = async (query: string) => (await request(url + "/groups?" + query, { as })).json();
+    expect(await read("limit=1")).toMatchObject({ endpoints: [{ id: ids[0] }], nextCursor: ids[0] });
+    expect(await read("limit=1&cursor=" + ids[0])).toMatchObject({ endpoints: [{ id: ids[1] }], nextCursor: null });
+    expect(await read("cursor=" + ids[1])).toMatchObject({ endpoints: [], nextCursor: null });
+    for (const query of ["limit=0", "limit=101", "cursor=invalid"])
+      expect((await request(url + "/groups?" + query, { as })).status).toBe(400);
+    expect((await request(url + "/groups?integrationId=in_0000000000000000", { as })).status).toBe(404);
+  });
+
   it("claims once, caps, redacts, defers excess, preserves manual edits and skips unchanged work", async () => {
     const ctx = await setupEndpoint("review@example.com");
     const { integration } = await addEndpoint(ctx, { connectionId: null });

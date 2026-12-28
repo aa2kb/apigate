@@ -27,9 +27,8 @@ const current = (c: Context<AppEnv>) => getGateway(c.var.db, c.var.team.id, c.re
 
 async function domainsView(c: Context<AppEnv>) {
   const { db, team } = c.var;
-  const gateway = await current(c);
+  const [gateway, all] = await Promise.all([current(c), domains.listDomains(db, team.id)]);
   const host = teamHost(gateway.slug, c.env.GATEWAY_BASE_DOMAIN);
-  const all = await domains.listDomains(db, team.id);
   const owned = all.filter((d) => d.gatewayId === gateway.id);
   const primaryHost = owned.find((d) => d.isPrimary && d.status === "active")?.hostname ?? host;
   return {
@@ -42,6 +41,18 @@ async function domainsView(c: Context<AppEnv>) {
 
 const audit = (c: Context<AppEnv>, action: string, targetId: string, metadata: Record<string, unknown>) =>
   recordAudit(c.var.db, { teamId: c.var.team.id, actorUserId: c.var.user.id, action, targetId, metadata });
+
+export const domainAddress: RouteHandler<typeof routes.domainAddress, AppEnv> = async (c) => {
+  const { db, team } = c.var;
+  const [gateway, primary] = await Promise.all([current(c), domains.primaryDomain(db, team.id, c.req.valid("query").gatewayId)]);
+  const host = teamHost(gateway.slug, c.env.GATEWAY_BASE_DOMAIN);
+  return c.json({ gatewayOrigin: hostOrigin(c.env.PUBLIC_URL, primary?.hostname ?? host), slug: gateway.slug, teamHost: host }, 200);
+};
+
+export const customDomains: RouteHandler<typeof routes.customDomains, AppEnv> = async (c) => {
+  const { teamHost, primaryHost, cnameTarget, maxCustomDomains, customDomains } = await domainsView(c);
+  return c.json({ teamHost, primaryHost, cnameTarget, maxCustomDomains, customDomains }, 200);
+};
 
 export const listDomains: RouteHandler<typeof routes.listDomains, AppEnv> = async (c) => c.json(await domainsView(c), 200);
 

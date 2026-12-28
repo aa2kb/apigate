@@ -110,6 +110,8 @@ export function createApp(options: { bridge?: boolean } = {}) {
   app.openapi(routes.identitySet, identity.identitySet);
   app.openapi(routes.identityPreview, identity.identityPreview);
   app.openapi(routes.listDiscovery, discovery.listDiscovery);
+  app.openapi(routes.discoverySettings, discovery.discoverySettings);
+  app.openapi(routes.discoveryGroups, discovery.discoveryGroups);
   app.openapi(routes.setDiscovery, discovery.setDiscovery);
   app.openapi(routes.createFamily, discovery.createFamily);
   app.openapi(routes.assignApis, discovery.assignApis);
@@ -120,6 +122,8 @@ export function createApp(options: { bridge?: boolean } = {}) {
   app.openapi(routes.suggestGroup, groups.suggestGroup);
   app.openapi(routes.listLogs, analytics.listLogs);
   app.openapi(routes.listDomains, domains.listDomains);
+  app.openapi(routes.domainAddress, domains.domainAddress);
+  app.openapi(routes.customDomains, domains.customDomains);
   app.openapi(routes.checkSlug, domains.checkSlug);
   app.openapi(routes.changeSlug, domains.changeSlug);
   app.openapi(routes.addDomain, domains.addDomain);

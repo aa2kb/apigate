@@ -61,6 +61,8 @@ PUT /api/teams/{teamId}/integrations/{integrationId}/identity | anonymous 401 | 
 POST /api/teams/{teamId}/integrations/{integrationId}/identity/preview | anonymous 401 | outsider 404 | member 403 | admin 400 | owner 400
 GET /api/teams/{teamId}/discovery | anonymous 401 | outsider 404 | member 200 | admin 200 | owner 200
 PATCH /api/teams/{teamId}/discovery | anonymous 401 | outsider 404 | member 403 | admin 400 | owner 400
+GET /api/teams/{teamId}/discovery/settings | anonymous 401 | outsider 404 | member 200 | admin 200 | owner 200
+GET /api/teams/{teamId}/discovery/groups | anonymous 401 | outsider 404 | member 200 | admin 200 | owner 200
 POST /api/teams/{teamId}/discovery/groups | anonymous 401 | outsider 404 | member 403 | admin 400 | owner 400
 POST /api/teams/{teamId}/discovery/assign | anonymous 401 | outsider 404 | member 403 | admin 400 | owner 400
 GET /api/teams/{teamId}/groups | anonymous 401 | outsider 404 | member 200 | admin 200 | owner 200
@@ -71,6 +73,8 @@ POST /api/teams/{teamId}/groups/suggest | anonymous 401 | outsider 404 | member 
 GET /api/teams/{teamId}/logs | anonymous 401 | outsider 404 | member 200 | admin 200 | owner 200
 GET /api/teams/{teamId}/domains | anonymous 401 | outsider 404 | member 200 | admin 200 | owner 200
 POST /api/teams/{teamId}/domains | anonymous 401 | outsider 404 | member 403 | admin 400 | owner 400
+GET /api/teams/{teamId}/domains/address | anonymous 401 | outsider 404 | member 200 | admin 200 | owner 200
+GET /api/teams/{teamId}/domains/custom | anonymous 401 | outsider 404 | member 200 | admin 200 | owner 200
 GET /api/teams/{teamId}/domains/slug-check | anonymous 401 | outsider 404 | member 403 | admin 400 | owner 400
 PATCH /api/teams/{teamId}/domains/slug | anonymous 401 | outsider 404 | member 403 | admin 400 | owner 400
 POST /api/teams/{teamId}/domains/{domainId}/check | anonymous 401 | outsider 404 | member 403 | admin 400 | owner 400

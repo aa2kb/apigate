@@ -32,6 +32,13 @@ export const TeamDomainsSchema = z
   })
   .openapi("TeamDomains");
 
+export const AddressSchema = z.object({
+  ...TeamDomainsSchema.pick({ gatewayOrigin: true, slug: true, teamHost: true }).shape,
+}).openapi("GatewayAddress");
+export const CustomDomainsSchema = z.object({
+  ...TeamDomainsSchema.pick({ teamHost: true, primaryHost: true, cnameTarget: true, maxCustomDomains: true, customDomains: true }).shape,
+}).openapi("GatewayCustomDomains");
+
 export const SlugBody = z.object({ slug: z.string().trim().min(1).max(63) }).openapi("TeamSlug");
 export const SlugQuery = z.object({ slug: z.string().trim().min(1).max(63) });
 export const SlugCheckSchema = z

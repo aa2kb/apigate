@@ -2,8 +2,14 @@ import type { Context } from "hono";
 import type { RouteHandler } from "@hono/zod-openapi";
 import type * as routes from "../routes";
 import { recordAudit } from "../services/audit";
-import { load, observe, update, type Edit } from "../services/discovery";
+import { groupingSettings, groupPage, load, observe, update, type Edit } from "../services/discovery";
 import type { AppEnv } from "../types";
+
+export const discoverySettings: RouteHandler<typeof routes.discoverySettings, AppEnv> = async (c) =>
+  c.json(await groupingSettings(c.var.db, c.var.team.id), 200);
+
+export const discoveryGroups: RouteHandler<typeof routes.discoveryGroups, AppEnv> = async (c) =>
+  c.json(await groupPage(c.var.db, c.env, c.var.team.id, c.req.valid("query")), 200);
 
 export const listDiscovery: RouteHandler<typeof routes.listDiscovery, AppEnv> = async (c) => {
   const { db, team } = c.var;

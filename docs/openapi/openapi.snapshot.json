@@ -2448,6 +2448,283 @@
           "apis"
         ]
       },
+      "DiscoverySettings": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "review": {
+            "type": "object",
+            "properties": {
+              "at": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string"
+              },
+              "reviewed": {
+                "type": "number"
+              },
+              "assigned": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "at",
+              "status",
+              "reviewed",
+              "assigned"
+            ]
+          }
+        },
+        "required": [
+          "enabled",
+          "review"
+        ]
+      },
+      "DiscoveryGroups": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "endpoints": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "ungrouped": {
+                  "type": "object",
+                  "properties": {
+                    "requests": {
+                      "type": "number"
+                    },
+                    "successRate": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "errorRate": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "avgMs": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "apis": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "requests": {
+                            "type": "number"
+                          },
+                          "successRate": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "errorRate": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "avgMs": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "method": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "Pattern",
+                              "Manual",
+                              "AI",
+                              "Ungrouped"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "requests",
+                          "successRate",
+                          "errorRate",
+                          "avgMs",
+                          "id",
+                          "method",
+                          "path",
+                          "source"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "requests",
+                    "successRate",
+                    "errorRate",
+                    "avgMs",
+                    "apis"
+                  ]
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "requests": {
+                        "type": "number"
+                      },
+                      "successRate": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "errorRate": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "avgMs": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "apis": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "requests": {
+                              "type": "number"
+                            },
+                            "successRate": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "errorRate": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "avgMs": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "method": {
+                              "type": "string"
+                            },
+                            "path": {
+                              "type": "string"
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "Pattern",
+                                "Manual",
+                                "AI",
+                                "Ungrouped"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "requests",
+                            "successRate",
+                            "errorRate",
+                            "avgMs",
+                            "id",
+                            "method",
+                            "path",
+                            "source"
+                          ]
+                        }
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "prefix": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "requests",
+                      "successRate",
+                      "errorRate",
+                      "avgMs",
+                      "apis",
+                      "id",
+                      "name",
+                      "prefix"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "ungrouped",
+                "groups"
+              ]
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^in_[a-z0-9]{16}$"
+          }
+        },
+        "required": [
+          "available",
+          "truncated",
+          "endpoints",
+          "nextCursor"
+        ]
+      },
       "PathGroupList": {
         "type": "object",
         "properties": {
@@ -2897,6 +3174,61 @@
           "isPrimary",
           "createdAt",
           "checkedAt"
+        ]
+      },
+      "GatewayAddress": {
+        "type": "object",
+        "properties": {
+          "gatewayOrigin": {
+            "type": "string",
+            "example": "https://k3j9x2ab.apigate.dev"
+          },
+          "slug": {
+            "type": "string",
+            "example": "k3j9x2ab"
+          },
+          "teamHost": {
+            "type": "string",
+            "example": "k3j9x2ab.apigate.dev"
+          }
+        },
+        "required": [
+          "gatewayOrigin",
+          "slug",
+          "teamHost"
+        ]
+      },
+      "GatewayCustomDomains": {
+        "type": "object",
+        "properties": {
+          "teamHost": {
+            "type": "string",
+            "example": "k3j9x2ab.apigate.dev"
+          },
+          "primaryHost": {
+            "type": "string",
+            "description": "Host used in router URLs"
+          },
+          "cnameTarget": {
+            "type": "string",
+            "example": "edge.apigate.dev"
+          },
+          "maxCustomDomains": {
+            "type": "integer"
+          },
+          "customDomains": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomDomain"
+            }
+          }
+        },
+        "required": [
+          "teamHost",
+          "primaryHost",
+          "cnameTarget",
+          "maxCustomDomains",
+          "customDomains"
         ]
       },
       "TeamSlugCheck": {
@@ -10680,7 +11012,227 @@
         ]
       }
     },
+    "/api/teams/{teamId}/discovery/settings": {
+      "get": {
+        "tags": [
+          "API discovery"
+        ],
+        "summary": "Team automatic grouping and last review without traffic metrics",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^tm_[0-9a-z]{16}$",
+              "example": "tm_8f2k3j9d0s1a7q4w"
+            },
+            "required": true,
+            "name": "teamId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoverySettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "discoverySettings",
+        "x-cli": {
+          "command": "discovery settings"
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "CLI",
+            "source": "apigate discovery settings --team tm_8f2k3j9d0s1a7q4w"
+          }
+        ]
+      }
+    },
     "/api/teams/{teamId}/discovery/groups": {
+      "get": {
+        "tags": [
+          "API discovery"
+        ],
+        "summary": "Endpoint groups and API metrics for the last 24 hours, 25 endpoints per page",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^tm_[0-9a-z]{16}$",
+              "example": "tm_8f2k3j9d0s1a7q4w"
+            },
+            "required": true,
+            "name": "teamId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^gw_[a-z0-9]{16}$"
+            },
+            "required": false,
+            "name": "gatewayId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^in_[a-z0-9]{16}$"
+            },
+            "required": false,
+            "name": "integrationId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^in_[a-z0-9]{16}$",
+              "description": "Last endpoint ID from the previous page"
+            },
+            "required": false,
+            "description": "Last endpoint ID from the previous page",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoveryGroups"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "discoveryGroups",
+        "x-cli": {
+          "command": "discovery groups"
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "CLI",
+            "source": "apigate discovery groups --team tm_8f2k3j9d0s1a7q4w"
+          }
+        ]
+      },
       "post": {
         "tags": [
           "API discovery"
@@ -11962,6 +12514,206 @@
             "lang": "Shell",
             "label": "CLI",
             "source": "apigate domains add --team tm_8f2k3j9d0s1a7q4w --hostname api.acme.com"
+          }
+        ]
+      }
+    },
+    "/api/teams/{teamId}/domains/address": {
+      "get": {
+        "tags": [
+          "Domains"
+        ],
+        "summary": "Default gateway address and current router origin",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^tm_[0-9a-z]{16}$",
+              "example": "tm_8f2k3j9d0s1a7q4w"
+            },
+            "required": true,
+            "name": "teamId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^gw_[a-z0-9]{16}$"
+            },
+            "required": false,
+            "name": "gatewayId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayAddress"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "domainsAddress",
+        "x-cli": {
+          "command": "domains address"
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "CLI",
+            "source": "apigate domains address --team tm_8f2k3j9d0s1a7q4w"
+          }
+        ]
+      }
+    },
+    "/api/teams/{teamId}/domains/custom": {
+      "get": {
+        "tags": [
+          "Domains"
+        ],
+        "summary": "Custom domains, primary host and gateway limit",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^tm_[0-9a-z]{16}$",
+              "example": "tm_8f2k3j9d0s1a7q4w"
+            },
+            "required": true,
+            "name": "teamId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^gw_[a-z0-9]{16}$"
+            },
+            "required": false,
+            "name": "gatewayId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayCustomDomains"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "domainsCustom",
+        "x-cli": {
+          "command": "domains custom"
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "CLI",
+            "source": "apigate domains custom --team tm_8f2k3j9d0s1a7q4w"
           }
         ]
       }

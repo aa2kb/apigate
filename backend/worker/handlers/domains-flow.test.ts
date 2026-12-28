@@ -269,6 +269,12 @@ describe("multiple gateways", () => {
     expect((await ctx.view()).customDomains).toEqual([]);
     expect((await request(ctx.base + "/" + domain.id, { method: "DELETE", as })).status).toBe(404);
     expect((await patch(ctx.base + "/slug" + scope, { slug: original.slug })).status).toBe(409);
+    const { slug, gatewayOrigin, ...custom } = await json(await request(ctx.base + scope, { as }));
+    expect(custom).toMatchObject({ primaryHost: host, teamHost: secondary.host, customDomains: [{ isPrimary: true, hostname: host }] });
+    expect(await json(await request(ctx.base + "/custom" + scope, { as }))).toEqual(custom);
+    expect(await json(await request(ctx.base + "/address" + scope, { as }))).toEqual({ slug, teamHost: secondary.host, gatewayOrigin });
+    expect(gatewayOrigin).toBe("http://" + host + ":5188");
+    expect(await json(await request(ctx.base + "/custom", { as }))).toMatchObject({ maxCustomDomains: 4, customDomains: [] });
     expect(await call(host)).toBe(200);
     const network = await json(await request(base + "/network" + scope, { as }));
     expect(network.gateways).toHaveLength(1);
@@ -300,7 +306,7 @@ describe("multiple gateways", () => {
     expect((await add({ keyIds: foreign.keyIds })).status).toBe(400);
     expect(await change(ctx.ibase + "/gateways", { gatewayIds: [foreign.id] })).toBe(400);
     expect(await change(base + "/" + foreign.id, { name: "X" })).toBe(404);
-    for (const path of ["/domains", "/analytics", "/gateways/network", "/logs", "/apis"]) {
+    for (const path of ["/domains", "/domains/address", "/domains/custom", "/discovery/groups", "/analytics", "/gateways/network", "/logs", "/apis"]) {
       expect((await request(root + path + "?gatewayId=" + foreign.id, { as })).status).toBe(404);
     }
     expect(await change(ctx.ibase, { routePath: "/same" })).toBe(200);

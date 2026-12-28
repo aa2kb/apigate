@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import type { Db } from "../../db/client";
 import { discovery, integrations } from "../../db/schema";
 import { badRequest, conflict, notFound, HttpError } from "../lib/errors";
@@ -7,6 +7,17 @@ import { runSql } from "./analytics";
 import { getGateway } from "./gateways";
 import { listPathGroups, toRule } from "./path-groups";
 import { discoverySql, hierarchy, initial, matches, remember, ROW_LIMIT, type Decisions, type Row, type Tree } from "./discovery-model";
+
+// Keep endpoint decisions in D1 when the switch only needs two properties.
+export async function groupingSettings(db: Db, teamId: string) {
+  const [row] = await db.select({
+    enabled: sql<number>`json_extract(${discovery.state}, '$.enabled')`,
+    review: sql<string>`json_extract(${discovery.state}, '$.review')`,
+  }).from(discovery).where(eq(discovery.teamId, teamId));
+  if (row) return { enabled: Boolean(row.enabled), review: JSON.parse(row.review) as Decisions["review"] };
+  const { enabled, review } = initial();
+  return { enabled, review };
+}
 
 export async function load(db: Db, teamId: string) {
   const row = await db.query.discovery.findFirst({ where: eq(discovery.teamId, teamId) });
@@ -33,24 +44,56 @@ export async function save(db: Db, snapshot: Snapshot) {
   snapshot.revision++;
 }
 
+type Scope = { integrationId?: string; gatewayId?: string };
+type Page = { limit: number; cursor?: string };
+
+async function readEndpoints(db: Db, teamId: string, scope: Scope & Partial<Page>) {
+  const query = db.select({ id: integrations.id, name: integrations.name }).from(integrations)
+    .where(and(eq(integrations.teamId, teamId), scope.integrationId ? eq(integrations.id, scope.integrationId) : undefined,
+      scope.cursor && !scope.integrationId ? gt(integrations.id, scope.cursor) : undefined));
+  return scope.limit ? query.orderBy(integrations.id).limit(scope.limit + 1) : query;
+}
+
 export async function observe(
   db: Db,
   env: Pick<Bindings, "CF_ACCOUNT_ID" | "CF_ANALYTICS_TOKEN" | "OPENAI_API_KEY">,
   snapshot: Snapshot,
-  scope: { integrationId?: string; gatewayId?: string } = {},
+  scope: Scope = {},
 ) {
   const { teamId, state } = snapshot;
-  if (scope.gatewayId) await getGateway(db, teamId, scope.gatewayId);
-  const endpoints = await db
-    .select({ id: integrations.id, name: integrations.name })
-    .from(integrations)
-    .where(and(eq(integrations.teamId, teamId), scope.integrationId ? eq(integrations.id, scope.integrationId) : undefined));
+  const [endpoints, pathGroups] = await Promise.all([
+    readEndpoints(db, teamId, scope), listPathGroups(db, teamId),
+    scope.gatewayId && getGateway(db, teamId, scope.gatewayId),
+  ]);
   if (scope.integrationId && !endpoints.length) throw notFound("Endpoint");
-  const rules = (await listPathGroups(db, teamId)).map(toRule);
+  const rules = pathGroups.map(toRule);
+  const groups = await groupMetrics(env, snapshot, scope, endpoints, rules);
+  return { enabled: state.enabled, review: state.review, ...groups };
+}
+
+export async function groupPage(db: Db, env: Bindings, teamId: string, query: Scope & Page) {
+  const [snapshot, endpoints, pathGroups] = await Promise.all([
+    load(db, teamId), readEndpoints(db, teamId, query), listPathGroups(db, teamId),
+    query.gatewayId && getGateway(db, teamId, query.gatewayId),
+  ]);
+  if (query.integrationId && !endpoints.length) throw notFound("Endpoint");
+  if (query.integrationId && query.cursor && query.integrationId <= query.cursor) endpoints.length = 0;
+  const nextCursor = endpoints.length > query.limit ? endpoints[query.limit - 1].id : null;
+  const groups = await groupMetrics(env, snapshot, query, endpoints.slice(0, query.limit), pathGroups.map(toRule));
+  return { ...groups, nextCursor };
+}
+
+async function groupMetrics(
+  env: Pick<Bindings, "CF_ACCOUNT_ID" | "CF_ANALYTICS_TOKEN">,
+  { teamId, state }: Snapshot,
+  scope: Scope,
+  endpoints: Awaited<ReturnType<typeof readEndpoints>>,
+  rules: ReturnType<typeof toRule>[],
+) {
   const history = rules.some((r) => r.appliesFrom > Date.now() - 86400000);
   const { available, rows } = await runSql<Row>(env, discoverySql({ teamId, integrationId: scope.integrationId }, history));
   const tree = await hierarchy(teamId, endpoints, rows.slice(0, ROW_LIMIT), rules, state, scope.gatewayId);
-  return { enabled: state.enabled, review: state.review, available, truncated: rows.length > ROW_LIMIT, endpoints: tree };
+  return { available, truncated: rows.length > ROW_LIMIT, endpoints: tree };
 }
 
 export type Edit =

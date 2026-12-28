@@ -52,4 +52,11 @@ export const report = settings.extend({
     }),
   ),
 });
+export const grouping = report.pick({ enabled: true, review: true }).openapi("DiscoverySettings");
+export const page = scope.extend({
+  cursor: endpoint.optional().openapi({ description: "Last endpoint ID from the previous page" }),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+export const groups = report.pick({ available: true, truncated: true, endpoints: true })
+  .extend({ nextCursor: endpoint.nullable() }).openapi("DiscoveryGroups");
 export type Report = z.infer<typeof report>;
