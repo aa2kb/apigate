@@ -92,8 +92,8 @@ export function toTeamAnalytics(range: AnalyticsRange, rows: IntegrationRow[], n
   return { ...toAnalytics(range, rows, now, available), integrations: integrations.sort((a, b) => b.total - a.total) };
 }
 
-export async function teamAnalytics(env: AnalyticsEnv, teamId: string, range: AnalyticsRange, now = Date.now(), fetcher: Fetcher = fetch, gatewayId?: string) {
-  const { available, rows } = await runSql<IntegrationRow>(env, seriesSql({ teamId, gatewayId }, range, "serving"), fetcher);
+export async function teamAnalytics(env: AnalyticsEnv, teamId: string, range: AnalyticsRange, now = Date.now(), fetcher: Fetcher = fetch, gatewayId?: string, group: "serving" | "gateway" = "serving") {
+  const { available, rows } = await runSql<IntegrationRow>(env, seriesSql({ teamId, gatewayId }, range, group), fetcher);
   const groups = new Map<string, IntegrationRow[]>();
   for (const row of rows) {
     const id = row.gateway_id || defaultGatewayId(teamId);
@@ -105,5 +105,18 @@ export async function teamAnalytics(env: AnalyticsEnv, teamId: string, range: An
     const requests = fillBuckets(range, list, now).map((b) => b.requests);
     return { gatewayId: id, requests, total: requests.reduce((a, b) => a + b, 0) };
   });
-  return { ...toTeamAnalytics(range, rows, now, available), gateways };
+  return { ...(group === "gateway" ? { ...toAnalytics(range, rows, now, available), integrations: [] } : toTeamAnalytics(range, rows, now, available)), gateways };
+}
+
+export async function teamSection(env: AnalyticsEnv, scope: Scope, range: AnalyticsRange, section: "totals" | "buckets" | "integrations" | "gateways") {
+  if (section === "gateways") {
+    const { available, gateways, buckets } = await teamAnalytics(env, scope.teamId, range, Date.now(), fetch, scope.gatewayId, "gateway");
+    return { range, available, gateways, buckets };
+  }
+  if (section === "integrations") {
+    const { available, rows } = await runSql<IntegrationRow>(env, seriesSql(scope, range, "integration"));
+    return { range, available, integrations: toTeamAnalytics(range, rows, Date.now(), available).integrations };
+  }
+  const data = await trafficAnalytics(env, scope, range);
+  return section === "totals" ? { range, available: data.available, totals: data.totals } : { range, available: data.available, buckets: data.buckets };
 }

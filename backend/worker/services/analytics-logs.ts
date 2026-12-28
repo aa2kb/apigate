@@ -45,6 +45,15 @@ export function toLogEntry(r: LogRow): LogEntry {
   };
 }
 
+export async function logSection(env: AnalyticsEnv, scope: Scope, range: AnalyticsRange, filter: LogFilter, section: "entries" | "volume", limit = 25) {
+  if (section === "entries") {
+    const { available, rows } = await runSql<LogRow>(env, logsSql(scope, range, filter, limit));
+    return { range, available, entries: rows.map(toLogEntry) };
+  }
+  const { available, rows } = await runSql<MetricRow>(env, seriesSql(scope, range, "none", filter));
+  return { range, available, volume: fillBuckets(range, rows, Date.now()) };
+}
+
 /** Newest calls plus a volume histogram, both with the same filters. */
 export async function requestLogs(
   env: AnalyticsEnv,

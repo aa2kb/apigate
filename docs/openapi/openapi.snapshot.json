@@ -2171,72 +2171,6 @@
           "key"
         ]
       },
-      "TeamAnalytics": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/IntegrationAnalytics"
-          },
-          {
-            "type": "object",
-            "properties": {
-              "gateways": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "gatewayId": {
-                      "type": "string"
-                    },
-                    "requests": {
-                      "type": "array",
-                      "items": {
-                        "type": "number"
-                      }
-                    },
-                    "total": {
-                      "type": "number"
-                    }
-                  },
-                  "required": [
-                    "gatewayId",
-                    "requests",
-                    "total"
-                  ]
-                }
-              },
-              "integrations": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "integrationId": {
-                      "type": "string"
-                    },
-                    "requests": {
-                      "type": "array",
-                      "items": {
-                        "type": "number"
-                      }
-                    },
-                    "total": {
-                      "type": "number"
-                    }
-                  },
-                  "required": [
-                    "integrationId",
-                    "requests",
-                    "total"
-                  ]
-                }
-              }
-            },
-            "required": [
-              "gateways",
-              "integrations"
-            ]
-          }
-        ]
-      },
       "NetworkMap": {
         "type": "object",
         "properties": {
@@ -2862,119 +2796,6 @@
             "example": "recipe pages by name"
           }
         }
-      },
-      "RequestLogs": {
-        "type": "object",
-        "properties": {
-          "range": {
-            "type": "string",
-            "enum": [
-              "1h",
-              "24h",
-              "7d",
-              "30d"
-            ]
-          },
-          "available": {
-            "type": "boolean",
-            "description": "False when analytics aren't configured (local dev)"
-          },
-          "volume": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "start": {
-                  "type": "integer",
-                  "description": "Epoch milliseconds"
-                },
-                "requests": {
-                  "type": "number"
-                },
-                "errors": {
-                  "type": "number"
-                },
-                "avgMs": {
-                  "type": "number"
-                }
-              },
-              "required": [
-                "start",
-                "requests",
-                "errors",
-                "avgMs"
-              ]
-            }
-          },
-          "entries": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "at": {
-                  "type": "integer",
-                  "description": "Epoch milliseconds"
-                },
-                "integrationId": {
-                  "type": "string"
-                },
-                "method": {
-                  "type": "string"
-                },
-                "path": {
-                  "type": "string"
-                },
-                "status": {
-                  "type": "integer"
-                },
-                "durationMs": {
-                  "type": "number"
-                },
-                "keyId": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "requestId": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "code": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "calls": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "Calls this entry stands for. Analytics Engine can keep one sampled row for several calls, so the volume can exceed the entries"
-                }
-              },
-              "required": [
-                "at",
-                "integrationId",
-                "method",
-                "path",
-                "status",
-                "durationMs",
-                "keyId",
-                "requestId",
-                "code",
-                "calls"
-              ]
-            }
-          }
-        },
-        "required": [
-          "range",
-          "available",
-          "volume",
-          "entries"
-        ]
       },
       "TeamDomains": {
         "type": "object",
@@ -8042,15 +7863,158 @@
             "required": false,
             "name": "gatewayId",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "totals",
+                "buckets",
+                "gateways",
+                "integrations"
+              ]
+            },
+            "required": false,
+            "name": "section",
+            "in": "query"
           }
         ],
         "responses": {
           "200": {
-            "description": "Analytics",
+            "description": "Selected series or complete analytics when section is omitted",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TeamAnalytics"
+                  "type": "object",
+                  "properties": {
+                    "range": {
+                      "type": "string",
+                      "enum": [
+                        "1h",
+                        "24h",
+                        "7d",
+                        "30d"
+                      ]
+                    },
+                    "available": {
+                      "type": "boolean",
+                      "description": "False when analytics aren't configured (local dev)"
+                    },
+                    "buckets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "start": {
+                            "type": "integer",
+                            "description": "Epoch milliseconds"
+                          },
+                          "requests": {
+                            "type": "number"
+                          },
+                          "errors": {
+                            "type": "number"
+                          },
+                          "avgMs": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "start",
+                          "requests",
+                          "errors",
+                          "avgMs"
+                        ]
+                      }
+                    },
+                    "totals": {
+                      "type": "object",
+                      "properties": {
+                        "requests": {
+                          "type": "number"
+                        },
+                        "errors": {
+                          "type": "number"
+                        },
+                        "avgMs": {
+                          "type": "number"
+                        },
+                        "successRate": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "requests",
+                        "errors",
+                        "avgMs",
+                        "successRate"
+                      ]
+                    },
+                    "gateways": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "gatewayId": {
+                            "type": "string"
+                          },
+                          "requests": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            }
+                          },
+                          "total": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "gatewayId",
+                          "requests",
+                          "total"
+                        ]
+                      }
+                    },
+                    "integrations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "integrationId": {
+                            "type": "string"
+                          },
+                          "requests": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            }
+                          },
+                          "total": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "integrationId",
+                          "requests",
+                          "total"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "range",
+                    "available"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -8716,7 +8680,7 @@
         "tags": [
           "Users"
         ],
-        "summary": "Profile and usage. Errors only filters the latest 100 matching requests.",
+        "summary": "Profile and usage. Activity pages have 25 requests. Omit section for the complete profile with the latest 100 matching requests.",
         "security": [
           {
             "session": []
@@ -8749,6 +8713,33 @@
             "schema": {
               "type": "string",
               "enum": [
+                "profile",
+                "totals",
+                "trend",
+                "activity"
+              ]
+            },
+            "required": false,
+            "name": "section",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "required": false,
+            "name": "offset",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
                 "24h",
                 "7d"
               ]
@@ -8772,7 +8763,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Selected profile data or complete detail",
             "content": {
               "application/json": {
                 "schema": {
@@ -8957,17 +8948,16 @@
                           "ms"
                         ]
                       }
+                    },
+                    "next": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
-                    "user",
-                    "days",
-                    "requests",
-                    "errorRate",
-                    "average",
-                    "endpoints",
-                    "trend",
-                    "activity"
+                    "days"
                   ]
                 }
               }
@@ -11526,6 +11516,18 @@
             "schema": {
               "type": "string",
               "enum": [
+                "entries",
+                "volume"
+              ]
+            },
+            "required": false,
+            "name": "section",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
                 "2xx",
                 "3xx",
                 "4xx",
@@ -11566,8 +11568,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 500,
-              "default": 200
+              "maximum": 500
             },
             "required": false,
             "name": "limit",
@@ -11576,11 +11577,119 @@
         ],
         "responses": {
           "200": {
-            "description": "Logs",
+            "description": "Selected log data or both when section is omitted",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RequestLogs"
+                  "type": "object",
+                  "properties": {
+                    "range": {
+                      "type": "string",
+                      "enum": [
+                        "1h",
+                        "24h",
+                        "7d",
+                        "30d"
+                      ]
+                    },
+                    "available": {
+                      "type": "boolean",
+                      "description": "False when analytics aren't configured (local dev)"
+                    },
+                    "volume": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "start": {
+                            "type": "integer",
+                            "description": "Epoch milliseconds"
+                          },
+                          "requests": {
+                            "type": "number"
+                          },
+                          "errors": {
+                            "type": "number"
+                          },
+                          "avgMs": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "start",
+                          "requests",
+                          "errors",
+                          "avgMs"
+                        ]
+                      }
+                    },
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "at": {
+                            "type": "integer",
+                            "description": "Epoch milliseconds"
+                          },
+                          "integrationId": {
+                            "type": "string"
+                          },
+                          "method": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "integer"
+                          },
+                          "durationMs": {
+                            "type": "number"
+                          },
+                          "keyId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "requestId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "code": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "calls": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "Calls this entry stands for. Analytics Engine can keep one sampled row for several calls, so the volume can exceed the entries"
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "integrationId",
+                          "method",
+                          "path",
+                          "status",
+                          "durationMs",
+                          "keyId",
+                          "requestId",
+                          "code",
+                          "calls"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "range",
+                    "available"
+                  ]
                 }
               }
             }

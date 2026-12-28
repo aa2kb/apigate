@@ -62,7 +62,10 @@ export const listQuery = GatewayQuery.extend({
   offset: z.coerce.number().int().min(0).max(1000000).optional(),
 });
 export const params = TeamParams.extend({ profileId: text.regex(/^usr_[0-9a-f]{64}$/) });
-export const filters = z.object({ range: z.enum(["24h", "7d"]).optional(), errorsOnly: z.enum(["true", "false"]).optional() });
+export const filters = z.object({
+  section: z.enum(["profile", "totals", "trend", "activity"]).optional(),
+  offset: z.coerce.number().int().min(0).max(1000000).optional(),
+  range: z.enum(["24h", "7d"]).optional(), errorsOnly: z.enum(["true", "false"]).optional() });
 export const retention = z.object({ days: z.union([z.literal(1), z.literal(7)]) });
 const scope = z.object({ gatewayId: text, gateway: text, endpointId: text, endpoint: text });
 const profile = z.object({

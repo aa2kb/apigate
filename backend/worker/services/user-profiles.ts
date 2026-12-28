@@ -93,32 +93,41 @@ export async function listUsers(
     .where(where)
     .groupBy(events.profileId)
     .orderBy(desc(sql`max(${events.at})`), asc(events.profileId))
-    .limit(31)
+    .limit(26)
     .offset(offset);
   const users = await hydrate(
     db,
     cipher,
     teamId,
-    rows.slice(0, 30).map((r) => r.id),
+    rows.slice(0, 25).map((r) => r.id),
     since,
   );
   return {
     users: users.filter((p) => !q || [p.id, p.firstName + " " + p.lastName, p.email, p.displayName].some((v) => v.toLowerCase().includes(q))),
-    next: rows.length > 30 ? offset + 30 : null,
+    next: rows.length > 25 ? offset + 25 : null,
     days,
   };
 }
+type Filters = { range?: string; errorsOnly?: string; offset?: number; section?: "profile" | "totals" | "trend" | "activity" };
+type Projection = Partial<Detail> & { days: number; next?: number | null };
+export function userDetail(db: Db, cipher: Cipher, teamId: string, profileId: string, filters: Filters & { section?: undefined }, time?: number): Promise<Detail>;
+export function userDetail(db: Db, cipher: Cipher, teamId: string, profileId: string, filters: Filters, time?: number): Promise<Projection>;
 export async function userDetail(
   db: Db,
   cipher: Cipher,
   teamId: string,
   profileId: string,
-  filters: { range?: string; errorsOnly?: string },
+  filters: Filters,
   time = Date.now(),
-): Promise<Detail> {
+): Promise<Projection> {
   const days = await retention(db, teamId);
-  const [user] = await hydrate(db, cipher, teamId, [profileId], time - days * DAY);
-  if (!user) throw notFound("User profile");
+  const { section, offset = 0 } = filters;
+  const since = time - days * DAY;
+  if (section === "profile") {
+    const [user] = await hydrate(db, cipher, teamId, [profileId], since);
+    if (!user) throw notFound("User profile");
+    return { days, user };
+  }
   const duration = (filters.range === "24h" ? 1 : 7) * DAY;
   const start = time - duration;
   const size = duration === DAY ? 24 : 7;
@@ -130,8 +139,7 @@ export async function userDetail(
     lt(events.at, time + 1),
   );
   const bucket = sql<number>`cast((${events.at}-${start}) / ${width} as integer)`;
-  const [[stats], points, activity] = await db.batch([
-    db
+  const totalsQuery = db
       .select({
         requests: sql<number>`count(*)`,
         errorRate: sql<number>`coalesce(round(avg(${events.status}>=400)*100,2),0)`,
@@ -139,28 +147,55 @@ export async function userDetail(
         endpoints: sql<number>`count(distinct ${events.endpointId})`,
       })
       .from(events)
-      .where(where),
-    db
+      .where(where);
+  const trendQuery = db
       .select({ bucket, errors: sql<number>`sum(${events.status}>=400)`, count: sql<number>`count(*)` })
       .from(events)
       .where(where)
-      .groupBy(bucket),
-    db
+      .groupBy(bucket);
+  const pageQuery = db
       .select({ ...scope, route: events.route, status: events.status, ms: events.ms, at: events.at })
       .from(events)
       .innerJoin(integrations, endpointJoin)
       .leftJoin(gateways, gatewayJoin)
       .where(and(where, filters.errorsOnly === "true" ? gte(events.status, 400) : undefined))
-      .orderBy(desc(events.at))
-      .limit(100),
+      .orderBy(desc(events.at), desc(events.requestId))
+      .limit(section ? 26 : 100)
+      .offset(offset);
+  // Check retained identity without reading encrypted fields for the traffic views.
+  const exists = db.select({ id: fields.profileId }).from(fields)
+    .where(and(eq(fields.teamId, teamId), eq(fields.profileId, profileId), eq(fields.field, "id"), gte(fields.at, since))).limit(1);
+  if (section === "activity") {
+    const [found, rows] = await db.batch([exists, pageQuery]);
+    if (!found.length) throw notFound("User profile");
+    return { days, activity: rows.slice(0, 25), next: rows.length > 25 ? offset + 25 : null };
+  }
+  if (section === "totals") {
+    const [found, [stats]] = await db.batch([exists, totalsQuery]);
+    if (!found.length) throw notFound("User profile");
+    return { days, ...stats };
+  }
+  if (section === "trend") {
+    const [found, points] = await db.batch([exists, trendQuery]);
+    if (!found.length) throw notFound("User profile");
+    return { days, trend: makeTrend(points, start, size, width) };
+  }
+  const [[user], [[stats], points, activity]] = await Promise.all([
+    hydrate(db, cipher, teamId, [profileId], since),
+    db.batch([totalsQuery, trendQuery, pageQuery]),
   ]);
+  if (!user) throw notFound("User profile");
+  return { user, days, ...stats, trend: makeTrend(points, start, size, width), activity };
+}
+
+function makeTrend(points: { bucket: number; count: number; errors: number }[], start: number, size: number, width: number) {
   const trend = Array.from({ length: size }, (_, i) => ({ at: start + width * i, count: 0, errors: 0 }));
   for (const p of points) {
     const b = trend[Math.min(size - 1, p.bucket)];
     b.count += p.count;
     b.errors += p.errors;
   }
-  return { user, days, ...stats, trend, activity };
+  return trend;
 }
 export async function erase(db: Db, teamId: string, actorUserId: string, id: string) {
   const [removed] = await db.batch([

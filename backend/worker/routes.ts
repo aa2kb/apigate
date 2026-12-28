@@ -419,8 +419,8 @@ export const deleteKey = createRoute({
 export const teamAnalytics = createRoute({
   method: "get", path: "/api/teams/{teamId}/analytics", tags: ["Analytics"], summary: "Team router traffic, with a series per integration",
   ...member(),
-  request: { params: s.TeamParams, query: s.GatewayAnalyticsQuery },
-  responses: { 200: json(s.TeamAnalyticsSchema, "Analytics"), ...errors(...session, 404) },
+  request: { params: s.TeamParams, query: s.TeamTrafficQuery },
+  responses: { 200: json(s.TeamAnalyticsSchema.partial({ buckets: true, totals: true, integrations: true, gateways: true }), "Selected series or complete analytics when section is omitted"), ...errors(400, ...session, 404) },
 });
 
 export const networkMap = createRoute({
@@ -442,7 +442,7 @@ export const listLogs = createRoute({
   method: "get", path: "/api/teams/{teamId}/logs", tags: ["Analytics"], summary: "Router calls, newest first, with a volume histogram",
   ...member(),
   request: { params: s.TeamParams, query: s.LogsQuery },
-  responses: { 200: json(s.RequestLogsSchema, "Logs"), ...errors(400, ...session, 404) },
+  responses: { 200: json(s.RequestLogsSchema.partial({ entries: true, volume: true }), "Selected log data or both when section is omitted"), ...errors(400, ...session, 404) },
 });
 
 // ── Path groups ──────────────────────────────────────────────────────────────
@@ -593,10 +593,10 @@ export const usersList = createRoute({
 });
 
 export const usersGet = createRoute({
-  method: "get", path: "/api/teams/{teamId}/users/{profileId}", tags: ["Users"], summary: "Profile and usage. Errors only filters the latest 100 matching requests.",
+  method: "get", path: "/api/teams/{teamId}/users/{profileId}", tags: ["Users"], summary: "Profile and usage. Activity pages have 25 requests. Omit section for the complete profile with the latest 100 matching requests.",
   ...member(),
   request: { params: identity.params, query: identity.filters },
-  responses: { 200: json(identity.detail, "Success"), ...errors(400, ...session, 404, 409) },
+  responses: { 200: json(identity.detail.partial().extend({ days: z.number(), next: z.number().nullable().optional() }), "Selected profile data or complete detail"), ...errors(400, ...session, 404, 409) },
 });
 
 export const usersDelete = createRoute({

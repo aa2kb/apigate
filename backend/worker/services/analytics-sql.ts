@@ -62,6 +62,7 @@ const METRICS = [
 
 const GROUPS = {
   none: [],
+  gateway: ["blob10 AS gateway_id"],
   serving: ["blob2 AS integration_id", "blob10 AS gateway_id"],
   integration: ["blob2 AS integration_id"],
   api: ["blob3 AS method", "blob6 AS path"],

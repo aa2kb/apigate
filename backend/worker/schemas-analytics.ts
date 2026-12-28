@@ -10,13 +10,17 @@ const Available = z.boolean().openapi({ description: "False when analytics aren'
 export const AnalyticsQuery = z.object({ range: Range.default("24h") });
 export const GatewayQuery = z.object({ gatewayId: z.string().regex(/^gw_[a-z0-9]{16}$/).optional() });
 export const GatewayAnalyticsQuery = AnalyticsQuery.extend(GatewayQuery.shape);
+export const TeamTrafficQuery = GatewayAnalyticsQuery.extend({
+  section: z.enum(["totals", "buckets", "gateways", "integrations"]).optional(),
+});
 export const ScopedAnalyticsQuery = GatewayAnalyticsQuery.extend({ integrationId: IntegrationId.optional() });
 export const LogsQuery = ScopedAnalyticsQuery.extend({
+  section: z.enum(["entries", "volume"]).optional(),
   range: Range.default("1h"),
   status: z.enum(STATUS_CLASSES).optional(),
   method: z.enum(METHODS).optional(),
   q: z.string().regex(PATH_SEARCH, "Letters, digits and / _ - . ~ : @ { } only").optional(),
-  limit: z.coerce.number().int().min(1).max(500).default(200),
+  limit: z.coerce.number().int().min(1).max(500).optional(),
 });
 
 const Bucket = z.object({ start: Time, requests: z.number(), errors: z.number(), avgMs: z.number() });

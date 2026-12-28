@@ -2,15 +2,16 @@ import type { RouteHandler } from "@hono/zod-openapi";
 import type * as routes from "../routes";
 import { getGateway } from "../services/gateways";
 import { apiStats } from "../services/analytics-apis";
-import { requestLogs } from "../services/analytics-logs";
+import { logSection, requestLogs } from "../services/analytics-logs";
 import * as analytics from "../services/analytics";
 import { listPathGroups, toRule } from "../services/path-groups";
 import { networkMap as loadNetworkMap } from "../services/network-map";
 import type { AppEnv } from "../types";
 
 export const teamAnalytics: RouteHandler<typeof routes.teamAnalytics, AppEnv> = async (c) => {
-  const { range, gatewayId } = c.req.valid("query");
+  const { range, gatewayId, section } = c.req.valid("query");
   if (gatewayId) await getGateway(c.var.db, c.var.team.id, gatewayId);
+  if (section) return c.json(await analytics.teamSection(c.env, { teamId: c.var.team.id, gatewayId }, range, section), 200);
   return c.json(await analytics.teamAnalytics(c.env, c.var.team.id, range, Date.now(), fetch, gatewayId), 200);
 };
 
@@ -27,7 +28,8 @@ export const listApis: RouteHandler<typeof routes.listApis, AppEnv> = async (c) 
 };
 
 export const listLogs: RouteHandler<typeof routes.listLogs, AppEnv> = async (c) => {
-  const { range, gatewayId, integrationId, status, method, q, limit } = c.req.valid("query");
+  const { range, gatewayId, integrationId, status, method, q, limit, section } = c.req.valid("query");
   if (gatewayId) await getGateway(c.var.db, c.var.team.id, gatewayId);
+  if (section) return c.json(await logSection(c.env, { teamId: c.var.team.id, gatewayId, integrationId }, range, { status, method, q }, section, limit), 200);
   return c.json(await requestLogs(c.env, { teamId: c.var.team.id, gatewayId, integrationId }, range, { status, method, q }, limit), 200);
 };

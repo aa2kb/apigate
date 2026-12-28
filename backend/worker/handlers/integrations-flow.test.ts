@@ -76,6 +76,12 @@ describe("connections", () => {
     const logs = await json(await request(`${team}/logs?status=5xx&method=GET&q=/cases`, { as: ctx.owner.as }));
     expect(logs).toMatchObject({ range: "1h", available: false, entries: [] });
     expect(logs.volume).toHaveLength(30);
+    for (const section of ["totals", "buckets", "gateways", "integrations", "volume", "entries"]) {
+      const resource = ["volume", "entries"].includes(section) ? "logs" : "analytics";
+      const answer = await json(await request(team + "/" + resource + "?section=" + section, { as: ctx.owner.as }));
+      expect(Object.keys(answer).sort()).toEqual(["range", "available", section, ...(section === "gateways" ? ["buckets"] : [])].sort());
+    }
+    expect((await request(team + "/analytics?section=other", { as: ctx.owner.as })).status).toBe(400);
     expect((await request(`${team}/logs?q=${encodeURIComponent("x' OR 1=1")}`, { as: ctx.owner.as })).status).toBe(400);
     expect((await request(`${team}/logs?status=600`, { as: ctx.owner.as })).status).toBe(400);
   });

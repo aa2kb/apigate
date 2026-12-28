@@ -420,6 +420,14 @@ it("manages endpoint identity and user profiles through the same permissions and
     const data = (await member.run("users", "list", "--integration-id", id)).json();
     expect(data).toEqual(await json(await request(base + "/users", { as: t.member.as })));
     const p = data.users[0].profileId;
+    for (const section of ["profile", "totals", "trend", "activity"]) {
+      const part = (await member.run("users", "get", p, "--section", section, "--offset", "0")).json();
+      expect(part).toHaveProperty(section === "profile" ? "user" : section === "totals" ? "requests" : section);
+      if (section !== "profile") expect(part).not.toHaveProperty("user");
+      expect((await request(base + "/users/" + p + "?section=" + section, { as: t.outsider.as })).status).toBe(404);
+    }
+    expect((await member.run("analytics", "show", "--section", "totals")).json()).toHaveProperty("totals");
+    expect((await member.run("analytics", "logs", "--section", "entries")).json()).not.toHaveProperty("volume");
     expect((await member.run("users", "get", p, "--range", "24h", "--errors-only", "true")).json()).toMatchObject({ requests: 1, activity: [] });
     expect((await request(base + "/users/" + p, { as: t.outsider.as })).status).toBe(404);
     expect((await member.run("users", "delete", p)).code).toBe(3);
