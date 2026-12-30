@@ -21,6 +21,8 @@ const GROUPS: Record<string, { title: string; about: string }> = {
   members: { title: "members", about: "People in a team, their roles and invitations." },
   invitations: { title: "invitations", about: "Invitations you received." },
   gateways: { title: "gateways", about: "Create gateways, attach shared endpoints and keys, and inspect upstream relationships." },
+  branding: { title: "branding", about: "Set the workspace logo, public header and colours. Use --public-header=false to hide the header and --custom-colors=false to use stock colours." },
+  sharing: { title: "sharing", about: "Look up creators and team members who can see a list entry. This does not grant access." },
   domains: { title: "domains", about: "Default addresses and custom domains for each gateway." },
   analytics: { title: "analytics", about: "Traffic and logs of a team's gateway." },
   users: { title: "users", about: "List and inspect team users. Admins can erase profiles and set retention. See [Users](/guides/users)." },
@@ -54,7 +56,9 @@ function flagRows(op: Operation): string[] {
   for (const f of op.positional) add(`<${f.name}>`, "argument", true, f.description ?? "");
   if (op.teamScoped) add("--team", "team id", false, "Team to act on. Defaults to `APIGATE_TEAM`, then the team chosen with `apigate use`, then your only team.");
   for (const f of [...op.query, ...op.body]) add(`--${f.flag}`, type(f) + (f.nullable ? " or null" : ""), f.required, f.description ?? "");
-  if (op.rawBody) add("--file", "path", true, `File to send (${op.rawBody}).`);
+  if (op.path === "/api/logos/{file}") add("--out", "path", true, "Save the image here.");
+  if (op.path.endsWith("/branding/logo") && op.rawBody) add("--file", "path", true, "Static SVG, PNG or WebP under 512 KB.");
+  else if (op.rawBody) add("--file", "path", true, `File to send (${op.rawBody}).`);
   if (op.auth === "gatewayKey") for (const [name, type, required, text] of ROUTER_FLAGS) add(name, type, required, text);
   return rows;
 }

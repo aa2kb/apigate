@@ -553,6 +553,219 @@
           "createdAt"
         ]
       },
+      "TeamBranding": {
+        "type": "object",
+        "properties": {
+          "publicHeader": {
+            "type": "boolean"
+          },
+          "customColors": {
+            "type": "boolean"
+          },
+          "accentColor": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "example": "#2563eb"
+          },
+          "headerBackground": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "example": "#171717"
+          },
+          "headerText": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "example": "#ffffff"
+          },
+          "logoUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "can": {
+            "type": "object",
+            "properties": {
+              "edit": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "edit"
+            ]
+          }
+        },
+        "required": [
+          "publicHeader",
+          "customColors",
+          "accentColor",
+          "headerBackground",
+          "headerText",
+          "logoUrl",
+          "can"
+        ]
+      },
+      "TeamThemeInput": {
+        "type": "object",
+        "properties": {
+          "publicHeader": {
+            "type": "boolean"
+          },
+          "accentColor": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "example": "#2563eb"
+          },
+          "headerBackground": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "example": "#171717"
+          },
+          "headerText": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "example": "#ffffff"
+          },
+          "customColors": {
+            "type": "boolean",
+            "description": "Set false for stock colours. Defaults to true on save."
+          }
+        },
+        "required": [
+          "publicHeader",
+          "accentColor",
+          "headerBackground",
+          "headerText"
+        ],
+        "additionalProperties": false
+      },
+      "PublicTheme": {
+        "type": "object",
+        "properties": {
+          "publicHeader": {
+            "type": "boolean"
+          },
+          "customColors": {
+            "type": "boolean"
+          },
+          "accentColor": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "example": "#2563eb"
+          },
+          "headerBackground": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "example": "#171717"
+          },
+          "headerText": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "example": "#ffffff"
+          },
+          "logoUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "publicHeader",
+          "customColors",
+          "accentColor",
+          "headerBackground",
+          "headerText",
+          "logoUrl"
+        ]
+      },
+      "ResourceSharing": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "shared"
+            ]
+          },
+          "memberCount": {
+            "type": "integer"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "imageUrl": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "userId",
+                "name",
+                "imageUrl"
+              ]
+            },
+            "maxItems": 5
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "owner": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "userId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "imageUrl": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "name",
+                    "imageUrl"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "owner"
+              ]
+            }
+          }
+        },
+        "required": [
+          "scope",
+          "memberCount",
+          "members",
+          "items"
+        ]
+      },
       "Member": {
         "type": "object",
         "properties": {
@@ -3077,6 +3290,13 @@
       "TeamDomains": {
         "type": "object",
         "properties": {
+          "nextAllowedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Earliest permitted rename in epoch milliseconds, null if available now"
+          },
           "slug": {
             "type": "string",
             "example": "k3j9x2ab"
@@ -3108,6 +3328,7 @@
           }
         },
         "required": [
+          "nextAllowedAt",
           "slug",
           "teamHost",
           "primaryHost",
@@ -3179,6 +3400,13 @@
       "GatewayAddress": {
         "type": "object",
         "properties": {
+          "nextAllowedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Earliest permitted rename in epoch milliseconds, null if available now"
+          },
           "gatewayOrigin": {
             "type": "string",
             "example": "https://k3j9x2ab.apigate.dev"
@@ -3193,6 +3421,7 @@
           }
         },
         "required": [
+          "nextAllowedAt",
           "gatewayOrigin",
           "slug",
           "teamHost"
@@ -3251,6 +3480,37 @@
           "slug",
           "available",
           "reason"
+        ]
+      },
+      "AddressCooldown": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "slug_cooldown"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "nextAllowedAt": {
+                "type": "integer",
+                "description": "Epoch milliseconds"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "nextAllowedAt"
+            ]
+          }
+        },
+        "required": [
+          "error"
         ]
       },
       "TeamSlug": {
@@ -4631,6 +4891,736 @@
             "lang": "Shell",
             "label": "CLI",
             "source": "apigate activity list --team tm_8f2k3j9d0s1a7q4w"
+          }
+        ]
+      }
+    },
+    "/api/teams/{teamId}/branding": {
+      "get": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Read the workspace theme and editing permission",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^tm_[0-9a-z]{16}$",
+              "example": "tm_8f2k3j9d0s1a7q4w"
+            },
+            "required": true,
+            "name": "teamId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current theme",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamBranding"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "brandingShow",
+        "x-cli": {
+          "command": "branding show"
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "CLI",
+            "source": "apigate branding show --team tm_8f2k3j9d0s1a7q4w"
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Save header visibility and colours with 4.5:1 header contrast (admin)",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^tm_[0-9a-z]{16}$",
+              "example": "tm_8f2k3j9d0s1a7q4w"
+            },
+            "required": true,
+            "name": "teamId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamThemeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated theme",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamBranding"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "brandingSet",
+        "x-cli": {
+          "command": "branding set"
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "CLI",
+            "source": "apigate branding set --team tm_8f2k3j9d0s1a7q4w --public-header --accent-color '#2563eb' --header-background '#171717' --header-text '#ffffff'"
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Restore stock theme and remove the logo (admin)",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^tm_[0-9a-z]{16}$",
+              "example": "tm_8f2k3j9d0s1a7q4w"
+            },
+            "required": true,
+            "name": "teamId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stock theme",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamBranding"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "brandingReset",
+        "x-cli": {
+          "command": "branding reset"
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "CLI",
+            "source": "apigate branding reset --team tm_8f2k3j9d0s1a7q4w"
+          }
+        ]
+      }
+    },
+    "/api/teams/{teamId}/branding/logo": {
+      "put": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Upload a static SVG or a transparent PNG or WebP (240 × 64 recommended, under 512 KB, admin)",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^tm_[0-9a-z]{16}$",
+              "example": "tm_8f2k3j9d0s1a7q4w"
+            },
+            "required": true,
+            "name": "teamId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/svg+xml": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Theme with new logo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamBranding"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "brandingLogoSet",
+        "x-cli": {
+          "command": "branding logo set"
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "CLI",
+            "source": "apigate branding logo set --team tm_8f2k3j9d0s1a7q4w --file ./photo.webp"
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Remove the workspace logo (admin)",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^tm_[0-9a-z]{16}$",
+              "example": "tm_8f2k3j9d0s1a7q4w"
+            },
+            "required": true,
+            "name": "teamId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Theme without logo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamBranding"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "brandingLogoDelete",
+        "x-cli": {
+          "command": "branding logo delete"
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "CLI",
+            "source": "apigate branding logo delete --team tm_8f2k3j9d0s1a7q4w"
+          }
+        ]
+      }
+    },
+    "/api/branding/{brandId}": {
+      "get": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Public colours and optional header for a branded link",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]{32}$"
+            },
+            "required": true,
+            "name": "brandId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Public theme only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicTheme"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "brandingPublic",
+        "x-cli": {
+          "command": "branding public"
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "CLI",
+            "source": "apigate branding public <brandId>"
+          }
+        ]
+      }
+    },
+    "/api/teams/{teamId}/sharing": {
+      "get": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Creators and current team viewers for up to 100 list entries",
+        "description": "Reports list visibility only. Key secrets and editing still require admin access. A former creator has no avatar.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^tm_[0-9a-z]{16}$",
+              "example": "tm_8f2k3j9d0s1a7q4w"
+            },
+            "required": true,
+            "name": "teamId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "integrations",
+                "connections",
+                "groups",
+                "keys",
+                "gateways"
+              ],
+              "example": "integrations"
+            },
+            "required": true,
+            "name": "kind",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 1999,
+              "pattern": "^[a-z]{2}_[a-z0-9]{16}(,[a-z]{2}_[a-z0-9]{16}){0,99}$",
+              "description": "1 to 100 comma-separated resource ids of the same kind",
+              "example": "in_3jd9s0a8f7g6h5k4"
+            },
+            "required": true,
+            "description": "1 to 100 comma-separated resource ids of the same kind",
+            "name": "ids",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owners and up to five viewers with the full count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceSharing"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "sharingShow",
+        "x-cli": {
+          "command": "sharing show"
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "CLI",
+            "source": "apigate sharing show --team tm_8f2k3j9d0s1a7q4w --kind integrations --ids in_3jd9s0a8f7g6h5k4"
+          }
+        ]
+      }
+    },
+    "/api/logos/{file}": {
+      "get": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Read an active workspace logo by its public file name",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]{32}\\.(png|webp|svg)$"
+            },
+            "required": true,
+            "name": "file",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Logo image",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "brandingLogoGet",
+        "x-cli": {
+          "command": "branding logo get"
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "CLI",
+            "source": "apigate branding logo get <file> --out ./logo.png"
           }
         ]
       }
@@ -12524,6 +13514,7 @@
           "Domains"
         ],
         "summary": "Default gateway address and current router origin",
+        "description": "nextAllowedAt is the first time this address can change, in epoch milliseconds, or null when editable.",
         "security": [
           {
             "session": []
@@ -12723,7 +13714,7 @@
         "tags": [
           "Domains"
         ],
-        "summary": "Whether a team domain label is valid and free",
+        "summary": "Check syntax, reserved names and availability of a gateway address",
         "security": [
           {
             "session": []
@@ -12833,7 +13824,8 @@
         "tags": [
           "Domains"
         ],
-        "summary": "Change the team domain label; the old team domain stops working at once",
+        "summary": "Change the address once per 24 hours. The old host stops working immediately.",
+        "description": "Check the old and new hosts first. A blocked change returns 429 with Retry-After in seconds and error.nextAllowedAt in epoch milliseconds.",
         "security": [
           {
             "session": []
@@ -12930,6 +13922,24 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Address changed in the last 24 hours",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the address can change",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressCooldown"
                 }
               }
             }

@@ -5,6 +5,7 @@ import { isEmailAllowed, toEmailPolicy } from "../lib/email-policy";
 import { badRequest, forbidden } from "../lib/errors";
 import { appOrigin } from "../lib/urls";
 import type * as routes from "../routes";
+import { brandedLink, getBrand, theme } from "../services/branding";
 import { recordAudit } from "../services/audit";
 import * as invitations from "../services/invitations";
 import * as members from "../services/members";
@@ -48,13 +49,15 @@ export const inviteMember: RouteHandler<typeof routes.inviteMember, AppEnv> = as
   const { db, user, team } = c.var;
   const { email, role } = c.req.valid("json");
   if (!isEmailAllowed(email, toEmailPolicy(c.env))) throw badRequest("This email can't sign in to the gateway");
+  const brand = await getBrand(db, team.id);
   const invitation = await invitations.createInvitation(db, { teamId: team.id, email, role, invitedBy: user.id });
   sendEmailLater(c.env, (p) => c.executionCtx.waitUntil(p), invitationEmail({
     to: invitation.email,
     teamName: team.name,
     inviterName: displayName(user),
     role,
-    signInUrl: `${appOrigin(c.env)}/sign-in?email=${encodeURIComponent(invitation.email)}`,
+    signInUrl: brandedLink(`${appOrigin(c.env)}/sign-in?email=${encodeURIComponent(invitation.email)}`, brand?.publicId),
+    branding: theme(brand),
   }));
   await recordAudit(db, { teamId: team.id, actorUserId: user.id, action: "member.invited", targetId: invitation.id, metadata: { email: invitation.email, role } });
   const [view] = (await invitations.listTeamInvitations(db, team.id)).filter((i) => i.id === invitation.id);

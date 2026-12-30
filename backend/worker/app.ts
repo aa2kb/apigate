@@ -1,4 +1,6 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
+import { timing } from "hono/timing";
+import * as workspace from "./handlers/workspace";
 import { mountDocs } from "./docs/mount";
 import { handleCallback } from "./gateway/callback";
 import { handleRouter } from "./gateway/router";
@@ -65,6 +67,15 @@ export function createApp(options: { bridge?: boolean } = {}) {
   app.openapi(routes.renameTeam, teams.renameTeam);
   app.openapi(routes.deleteTeam, teams.deleteTeam);
   app.openapi(routes.listActivity, activity.listActivity);
+  app.openapi(routes.getBranding, workspace.getBranding);
+  app.openapi(routes.setBranding, workspace.setBranding);
+  app.openapi(routes.resetBranding, workspace.resetBranding);
+  app.openapi(routes.uploadLogo, workspace.uploadLogo);
+  app.openapi(routes.deleteLogo, workspace.deleteLogo);
+  app.openapi(routes.publicBranding, workspace.publicBranding);
+  app.openapi(routes.resourceSharing, workspace.resourceSharing);
+  app.openAPIRegistry.registerPath(routes.logoDoc);
+  app.get("/api/logos/:file", timing(), workspace.logo);
   app.openapi(routes.listMembers, members.listMembers);
   app.openapi(routes.changeMemberRole, members.changeMemberRole);
   app.openapi(routes.removeMember, members.removeMember);

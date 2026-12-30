@@ -17,14 +17,14 @@ export const gatewayNetwork: RouteHandler<typeof routes.gatewayNetwork, AppEnv> 
 
 export const createGateway: RouteHandler<typeof routes.createGateway, AppEnv> = async (c) => {
   const input = c.req.valid("json");
-  const id = await service.saveGateway(c.var.db, c.var.team.id, input);
+  const id = await service.saveGateway(c.var.db, c.var.team.id, input, c.var.user.id);
   await audit(c, "gateway.created", id, input);
   return c.json((await list(c, id))[0], 201);
 };
 
 export const updateGateway: RouteHandler<typeof routes.updateGateway, AppEnv> = async (c) => {
   const input = c.req.valid("json");
-  const id = await service.saveGateway(c.var.db, c.var.team.id, input, c.req.valid("param").gatewayId);
+  const id = await service.saveGateway(c.var.db, c.var.team.id, input, c.var.user.id, c.req.valid("param").gatewayId);
   await audit(c, "gateway.updated", id, input);
   return c.json((await list(c, id))[0], 200);
 };

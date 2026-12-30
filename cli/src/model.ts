@@ -153,6 +153,7 @@ export function usage(op: Operation): string {
   for (const f of op.query) parts.push(f.required ? `--${f.flag} ${placeholder(f)}` : `[--${f.flag} ${placeholder(f)}]`);
   for (const f of op.body) parts.push(f.kind === "boolean" ? `${f.required ? "" : "["}--${f.flag}${f.required ? "" : "]"}` : f.required ? `--${f.flag} ${placeholder(f)}` : `[--${f.flag} ${placeholder(f)}]`);
   if (op.rawBody) parts.push("--file <path>");
+  if (op.path === "/api/logos/{file}") parts.push("--out <path>");
   return parts.join(" ");
 }
 
@@ -163,6 +164,7 @@ export function sample(op: Operation): string {
   if (op.teamScoped) parts.push("--team", op.teamExample);
   for (const f of [...op.query, ...op.body].filter((f) => f.required)) parts.push(f.kind === "boolean" ? `--${f.flag}` : `--${f.flag} ${sampleValue(f)}`);
   if (op.rawBody) parts.push("--file", "./photo.webp");
+  if (op.path === "/api/logos/{file}") parts.push("--out", "./logo.png");
   return parts.join(" ");
 }
 

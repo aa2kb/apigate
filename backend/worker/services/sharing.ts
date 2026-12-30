@@ -1,0 +1,40 @@
+import { and, asc, count, eq, sql } from "drizzle-orm";
+import type { z } from "zod";
+import type { Db } from "../../db/client";
+import { connections, gatewayKeys, gateways, integrations, pathGroups, teamMembers, users, type Team } from "../../db/schema";
+import type { SharingQuery } from "../schemas-workspace";
+import { notFound } from "../lib/errors";
+import { defaultGatewayId } from "../lib/ids";
+
+const resources = { integrations, connections, keys: gatewayKeys, groups: pathGroups, gateways };
+const person = {
+  userId: teamMembers.userId, imageUrl: users.imageUrl,
+  name: sql<string>`coalesce(nullif(trim(${users.firstName} || ' ' || ${users.lastName}), ''), 'Team member')`,
+};
+
+/** Visibility of the list entry is team-wide. Never select private fields, even for admins. */
+export async function sharing(db: Db, team: Team, query: z.infer<typeof SharingQuery>) {
+  const table = resources[query.kind];
+  const ids = [...new Set(query.ids.split(","))];
+  const owner = query.kind === "gateways"
+    ? sql`case when ${gateways.id} = ${defaultGatewayId(team.id)} then ${team.createdBy} else ${gateways.createdBy} end`
+    : table.createdBy;
+  const inTeam = eq(teamMembers.teamId, team.id);
+  // json_each costs one binding even for the full batch of 100.
+  const [rows, members, [total]] = await db.batch([
+    db.select({ id: table.id, ...person }).from(table)
+      .leftJoin(teamMembers, and(inTeam, eq(teamMembers.userId, owner)))
+      .leftJoin(users, eq(users.id, teamMembers.userId))
+      .where(and(eq(table.teamId, team.id), sql`${table.id} in (select value from json_each(${JSON.stringify(ids)}))`)),
+    db.select(person).from(teamMembers).innerJoin(users, eq(users.id, teamMembers.userId))
+      .where(inTeam).orderBy(asc(teamMembers.joinedAt), asc(teamMembers.userId)).limit(5),
+    db.select({ n: count() }).from(teamMembers).where(inTeam),
+  ]);
+  if (rows.length !== ids.length) throw notFound("Resource");
+  const owners = new Map(rows.map(({ id, userId, name, imageUrl }) => [id, userId ? { userId, name, imageUrl } : null]));
+  return {
+    scope: total.n > 1 ? "shared" as const : "personal" as const,
+    memberCount: total.n, members,
+    items: ids.map((id) => ({ id, owner: owners.get(id) ?? null })),
+  };
+}

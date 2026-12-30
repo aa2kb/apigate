@@ -52,9 +52,23 @@ export const gateways = sqliteTable("gateways", {
   id: text("id").primaryKey(),
   teamId: text("team_id").notNull().references(() => teams.id, { onDelete: "cascade" }),
   slug: text("slug").notNull().unique(),
+  slugChangedAt: integer("slug_changed_at"),
+  createdBy: text("created_by").references(() => users.id),
   name: text("name").notNull(),
   createdAt: integer("created_at").notNull(),
 }, (t) => [uniqueIndex("gateways_name_idx").on(t.teamId, sql`lower(${t.name})`)]);
+
+/** Only the opaque public identifier and theme are used outside the console. */
+export const teamBranding = sqliteTable("team_branding", {
+  teamId: text("team_id").primaryKey().references(() => teams.id, { onDelete: "cascade" }),
+  publicId: text("public_id").notNull().unique(),
+  customColors: integer("custom_colors", { mode: "boolean" }).notNull().default(false),
+  publicHeader: integer("public_header", { mode: "boolean" }).notNull().default(false),
+  accentColor: text("accent_color").notNull().default("#2563eb"),
+  headerBackground: text("header_background").notNull().default("#171717"),
+  headerText: text("header_text").notNull().default("#ffffff"),
+  logoFile: text("logo_file").unique(),
+});
 
 /** Custom domains of a team (Cloudflare for SaaS custom hostnames). docs/team-domains.md */
 export const teamDomains = sqliteTable(

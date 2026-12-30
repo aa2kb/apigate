@@ -22,6 +22,7 @@ erDiagram
     integrations ||--o{ gateway_keys : "integration_id (optional)"
     users ||--o{ gateway_keys : "created_by"
     teams ||--o{ gateways : "team_id"
+    users ||--o{ gateways : "created_by (optional)"
     identity_rules ||--o{ identity_hints : "endpoint_id"
     integrations ||--o{ identity_rules : "endpoint_id"
     teams ||--o{ identity_rules : "team_id"
@@ -36,6 +37,7 @@ erDiagram
     users ||--o{ path_groups : "created_by"
     teams ||--o{ profile_fields : "team_id"
     integrations ||--o{ profile_fields : "endpoint_id"
+    teams ||--o{ team_branding : "team_id"
     teams ||--o{ team_domains : "team_id"
     gateways ||--o{ team_domains : "gateway_id (optional)"
     teams ||--o{ team_invitations : "team_id"
@@ -137,6 +139,8 @@ erDiagram
         text id PK
         text team_id FK
         text slug UK
+        integer slug_changed_at "nullable"
+        text created_by FK "nullable"
         text name
         integer created_at
     }
@@ -227,6 +231,16 @@ erDiagram
         text source
         text value_enc
         integer at
+    }
+    team_branding {
+        text team_id PK, FK
+        text public_id UK
+        integer custom_colors
+        integer public_header
+        text accent_color
+        text header_background
+        text header_text
+        text logo_file UK "nullable"
     }
     team_domains {
         text id PK

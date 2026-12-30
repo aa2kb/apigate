@@ -37,6 +37,7 @@ Recorded with [VHS](https://github.com/charmbracelet/vhs) from [`.github/assets/
 - **User profiles.** Map verified identifiers from a trusted service to user profiles and see who used an endpoint. Access decisions stay separate from analytics. [Guide](https://apigate.dev/docs/guides/users/)
 - **Multiple gateways.** Assign partner and internal endpoints and keys to different gateways on the same team, and compare their traffic on the dashboard. [Guide](https://apigate.dev/docs/guides/multiple-gateways/)
 - **Custom domains.** Point your own hostname at a gateway, and check its DNS and certificate status before you switch clients. [Guide](https://apigate.dev/docs/guides/domains/)
+- **Workspace settings.** Check a gateway address before changing it, set a logo and colours, and see the creators and viewers of a batch of resources. [CLI reference](https://apigate.dev/docs/cli/commands/branding/)
 - **Teams and roles.** Invite people to a team and give each one a role that limits what they and their tokens can do. [Guide](https://apigate.dev/docs/guides/teams-and-roles/)
 
 ## Get started

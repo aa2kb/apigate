@@ -15,6 +15,14 @@ POST /api/teams | anonymous 401 | outsider 400 | member 400 | admin 400 | owner 
 GET /api/teams/{teamId} | anonymous 401 | outsider 404 | member 200 | admin 200 | owner 200
 PATCH /api/teams/{teamId} | anonymous 401 | outsider 404 | member 403 | admin 400 | owner 400
 GET /api/teams/{teamId}/activity | anonymous 401 | outsider 404 | member 200 | admin 200 | owner 200
+GET /api/teams/{teamId}/branding | anonymous 401 | outsider 404 | member 200 | admin 200 | owner 200
+PUT /api/teams/{teamId}/branding | anonymous 401 | outsider 404 | member 403 | admin 400 | owner 400
+DELETE /api/teams/{teamId}/branding | anonymous 401 | outsider 404 | member 403 | admin 200 | owner 200
+PUT /api/teams/{teamId}/branding/logo | anonymous 401 | outsider 404 | member 403 | admin 400 | owner 400
+DELETE /api/teams/{teamId}/branding/logo | anonymous 401 | outsider 404 | member 403 | admin 200 | owner 200
+GET /api/branding/{brandId} | anonymous 400 | outsider 400 | member 400 | admin 400 | owner 400
+GET /api/teams/{teamId}/sharing | anonymous 401 | outsider 404 | member 400 | admin 400 | owner 400
+GET /api/logos/{file} | anonymous 404 | outsider 404 | member 404 | admin 404 | owner 404
 GET /api/teams/{teamId}/members | anonymous 401 | outsider 404 | member 200 | admin 200 | owner 200
 PATCH /api/teams/{teamId}/members/{userId} | anonymous 401 | outsider 404 | member 403 | admin 403 | owner 400
 DELETE /api/teams/{teamId}/members/{userId} | anonymous 401 | outsider 404 | member 403 | admin 404 | owner 404

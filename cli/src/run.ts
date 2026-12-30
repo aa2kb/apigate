@@ -36,7 +36,7 @@ class CliError extends Error {
 }
 
 const GLOBAL_BOOLEANS = new Set(["help", "stdin", "version"]);
-const MIME: Record<string, string> = { webp: "image/webp", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" };
+const MIME: Record<string, string> = { svg: "image/svg+xml", webp: "image/webp", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" };
 
 type Parsed = { positionals: string[]; flags: Map<string, string | true> };
 
@@ -56,7 +56,8 @@ function parseRest(tokens: string[], booleans: Set<string>): Parsed {
     }
     const name = t.slice(2);
     const next = tokens[i + 1];
-    if (booleans.has(name) || next === undefined || next.startsWith("--")) flags.set(name, true);
+    if (booleans.has(name) && (next === "true" || next === "false")) { flags.set(name, next); i++; }
+    else if (booleans.has(name) || next === undefined || next.startsWith("--")) flags.set(name, true);
     else {
       flags.set(name, next);
       i++;
@@ -160,8 +161,11 @@ async function apiError(res: Response): Promise<CliError> {
   const text = await res.text();
   let message = `HTTP ${res.status}`;
   try {
-    const e = (JSON.parse(text) as { error?: { code?: string; message?: string } }).error;
+    const e = (JSON.parse(text) as { error?: { code?: string; message?: string; nextAllowedAt?: number } }).error;
     if (e?.message) message = e.code ? `${e.message} (${e.code})` : e.message;
+    if (res.status === 429 && e?.code === "slug_cooldown" && typeof e.nextAllowedAt === "number") {
+      message += " Next change " + new Date(e.nextAllowedAt).toISOString() + " (" + res.headers.get("retry-after") + " seconds).";
+    }
   } catch {
     if (text) message = `${message}: ${text.slice(0, 200)}`;
   }

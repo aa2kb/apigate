@@ -14,6 +14,7 @@ import { gatewayKeyAuth, sessionAuth } from "./docs/security";
 import { signedIn } from "./middleware/signed-in";
 import { teamAccess } from "./middleware/team-access";
 import { timing } from "hono/timing";
+import * as workspace from "./schemas-workspace";
 import * as w from "./schemas-gateways";
 import * as s from "./schemas";
 import * as a from "./schemas-activity";
@@ -35,6 +36,7 @@ const user = () => ({ middleware: [signedIn()], security: sessionAuth });
 const member = () => ({ middleware: [signedIn(), teamAccess("member")], security: sessionAuth });
 const timedMember = () => ({ middleware: [timing(), ...member().middleware], security: sessionAuth });
 const admin = () => ({ middleware: [signedIn(), teamAccess("admin")], security: sessionAuth });
+const timedAdmin = () => ({ middleware: [timing(), ...admin().middleware], security: sessionAuth });
 const owner = () => ({ middleware: [signedIn(), teamAccess("owner")], security: sessionAuth });
 
 // ── Health ───────────────────────────────────────────────────────────────────
@@ -156,6 +158,51 @@ export const deleteTeam = createRoute({
 });
 
 // ── Members ──────────────────────────────────────────────────────────────────
+
+export const getBranding = createRoute({
+  method: "get", path: "/api/teams/{teamId}/branding", tags: ["Teams"], summary: "Read the workspace theme and editing permission",
+  ...timedMember(), request: { params: s.TeamParams },
+  responses: { 200: json(workspace.Branding, "Current theme"), ...errors(400, ...session, 404) },
+});
+export const setBranding = createRoute({
+  method: "put", path: "/api/teams/{teamId}/branding", tags: ["Teams"], summary: "Save header visibility and colours with 4.5:1 header contrast (admin)",
+  ...timedAdmin(), request: { params: s.TeamParams, ...body(workspace.ThemeInput) },
+  responses: { 200: json(workspace.Branding, "Updated theme"), ...errors(400, ...session, 404) },
+});
+export const resetBranding = createRoute({
+  method: "delete", path: "/api/teams/{teamId}/branding", tags: ["Teams"], summary: "Restore stock theme and remove the logo (admin)",
+  ...timedAdmin(), request: { params: s.TeamParams },
+  responses: { 200: json(workspace.Branding, "Stock theme"), ...errors(400, ...session, 404) },
+});
+const binary = { schema: z.string().openapi({ format: "binary" }) };
+const images = { "image/png": binary, "image/webp": binary, "image/svg+xml": binary };
+export const uploadLogo = createRoute({
+  method: "put", path: "/api/teams/{teamId}/branding/logo", tags: ["Teams"],
+  summary: "Upload a static SVG or a transparent PNG or WebP (240 × 64 recommended, under 512 KB, admin)",
+  ...timedAdmin(), request: { params: s.TeamParams, body: { content: images, required: true } },
+  responses: { 200: json(workspace.Branding, "Theme with new logo"), ...errors(400, ...session, 404) },
+});
+export const deleteLogo = createRoute({
+  method: "delete", path: "/api/teams/{teamId}/branding/logo", tags: ["Teams"], summary: "Remove the workspace logo (admin)",
+  ...timedAdmin(), request: { params: s.TeamParams },
+  responses: { 200: json(workspace.Branding, "Theme without logo"), ...errors(400, ...session, 404) },
+});
+export const publicBranding = createRoute({
+  method: "get", path: "/api/branding/{brandId}", tags: ["Teams"], summary: "Public colours and optional header for a branded link",
+  middleware: [timing()], request: { params: workspace.BrandParams },
+  responses: { 200: json(workspace.PublicTheme, "Public theme only"), ...errors(400, 404) },
+});
+export const logoDoc = createRoute({
+  method: "get", path: "/api/logos/{file}", tags: ["Teams"], summary: "Read an active workspace logo by its public file name",
+  request: { params: workspace.LogoParams },
+  responses: { 200: { description: "Logo image", content: images }, ...errors(404) },
+});
+export const resourceSharing = createRoute({
+  method: "get", path: "/api/teams/{teamId}/sharing", tags: ["Teams"], summary: "Creators and current team viewers for up to 100 list entries",
+  description: "Reports list visibility only. Key secrets and editing still require admin access. A former creator has no avatar.",
+  ...timedMember(), request: { params: s.TeamParams, query: workspace.SharingQuery },
+  responses: { 200: json(workspace.Sharing, "Owners and up to five viewers with the full count"), ...errors(400, ...session, 404) },
+});
 
 export const listMembers = createRoute({
   method: "get", path: "/api/teams/{teamId}/members", tags: ["Members"], summary: "Members and roles",
@@ -500,6 +547,7 @@ export const listActivity = createRoute({
 export const domainAddress = createRoute({
   method: "get", path: "/api/teams/{teamId}/domains/address", tags: ["Domains"],
   summary: "Default gateway address and current router origin",
+  description: "nextAllowedAt is the first time this address can change, in epoch milliseconds, or null when editable.",
   ...timedMember(),
   request: { params: s.TeamParams, query: s.GatewayQuery },
   responses: { 200: json(d.AddressSchema, "Success"), ...errors(400, ...session, 404) },
@@ -523,18 +571,25 @@ export const listDomains = createRoute({
 
 export const checkSlug = createRoute({
   method: "get", path: "/api/teams/{teamId}/domains/slug-check", tags: ["Domains"],
-  summary: "Whether a team domain label is valid and free",
-  ...admin(),
+  summary: "Check syntax, reserved names and availability of a gateway address",
+  ...timedAdmin(),
   request: { params: s.TeamParams, query: d.SlugQuery.extend(s.GatewayQuery.shape) },
   responses: { 200: json(d.SlugCheckSchema, "Result"), ...errors(400, ...session, 404) },
 });
 
 export const changeSlug = createRoute({
   method: "patch", path: "/api/teams/{teamId}/domains/slug", tags: ["Domains"],
-  summary: "Change the team domain label; the old team domain stops working at once",
-  ...admin(),
+  summary: "Change the address once per 24 hours. The old host stops working immediately.",
+  description: "Check the old and new hosts first. A blocked change returns 429 with Retry-After in seconds and error.nextAllowedAt in epoch milliseconds.",
+  ...timedAdmin(),
   request: { params: s.TeamParams, query: s.GatewayQuery, ...body(d.SlugBody) },
-  responses: { 200: json(d.TeamDomainsSchema, "Domains"), ...errors(400, ...session, 404, 409) },
+  responses: {
+    200: json(d.TeamDomainsSchema, "Domains"),
+    429: { ...json(d.CooldownSchema, "Address changed in the last 24 hours"), headers: {
+      "Retry-After": { description: "Seconds until the address can change", schema: { type: "integer" } },
+    } },
+    ...errors(400, ...session, 404, 409),
+  },
 });
 
 export const addDomain = createRoute({

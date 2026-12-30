@@ -1,11 +1,11 @@
 import { env } from "cloudflare:workers";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, isNull, lte, or } from "drizzle-orm";
 import type { Db } from "../../db/client";
 import { gateways, teams } from "../../db/schema";
-import { badRequest, conflict } from "../lib/errors";
+import { badRequest, conflict, notFound } from "../lib/errors";
 import { normalizeSlug, randomSlug, slugProblem } from "../lib/slugs";
 import { defaultGatewayId } from "../lib/ids";
-import { now } from "../lib/time";
+import { DAY, now } from "../lib/time";
 
 /** Additional labels belong to the operator of the DNS zone. */
 function zoneProblem(slug: string) {
@@ -30,16 +30,36 @@ export async function checkSlug(db: Db, value: string, teamId: string, gatewayId
   return { slug, available: true, reason: null };
 }
 
-/** Changes the team domain label. The old domain stops working at once. */
-export async function changeSlug(db: Db, teamId: string, value: string, gatewayId = defaultGatewayId(teamId)) {
-  const check = await checkSlug(db, value, teamId, gatewayId);
+export function nextAllowedAt(changedAt: number | null, time = now()): number | null {
+  return changedAt !== null && changedAt + DAY > time ? changedAt + DAY : null;
+}
+
+type Gateway = typeof gateways.$inferSelect;
+
+/** A single conditional write arbitrates concurrent changes, including the default
+ * gateway. The database mirrors its slug to teams in that same transaction. */
+export async function changeSlug(db: Db, gateway: Gateway, value: string) {
+  const { teamId, id } = gateway;
+  const slug = normalizeSlug(value);
+  if (slug === gateway.slug) return { changed: false, retryAt: null };
+  const wait = nextAllowedAt(gateway.slugChangedAt);
+  if (wait) return { changed: false, retryAt: wait };
+  const check = await checkSlug(db, slug, teamId, id);
   if (!check.available) throw check.reason === "Already taken" ? conflict("This team domain is already taken") : badRequest(check.reason ?? "Invalid team domain");
-  if (gatewayId !== defaultGatewayId(teamId)) {
-    const [row] = await db.update(gateways).set({ slug: check.slug }).where(and(eq(gateways.id, gatewayId), eq(gateways.teamId, teamId))).returning();
-    return row;
+  const owned = and(eq(gateways.id, id), eq(gateways.teamId, teamId));
+  const time = now();
+  try {
+    const [updated] = await db.update(gateways).set({ slug, slugChangedAt: time })
+      .where(and(owned, ne(gateways.slug, slug), or(isNull(gateways.slugChangedAt), lte(gateways.slugChangedAt, time - DAY))))
+      .returning({ id: gateways.id });
+    if (updated) return { changed: true, retryAt: null };
+  } catch (error) {
+    if (/UNIQUE constraint failed: (gateways|teams)\.slug/.test(String((error as Error).cause ?? error))) throw conflict("This team domain is already taken");
+    throw error;
   }
-  const [row] = await db.update(teams).set({ slug: check.slug, updatedAt: now() }).where(eq(teams.id, teamId)).returning();
-  return row;
+  const current = await db.query.gateways.findFirst({ where: owned });
+  if (!current) throw notFound("Gateway");
+  return { changed: false, retryAt: current.slug === slug ? null : nextAllowedAt(current.slugChangedAt) };
 }
 
 /** A random label no other team uses (for new teams). */

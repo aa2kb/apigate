@@ -27,7 +27,7 @@ export async function listGateways(db: Db, teamId: string, base: string, id?: st
   return rows.map((row) => {
     const host = teamHost(row.slug, base);
     return {
-      ...row, host, isDefault: row.id === defaultGatewayId(teamId),
+      id: row.id, teamId: row.teamId, slug: row.slug, name: row.name, createdAt: row.createdAt, host, isDefault: row.id === defaultGatewayId(teamId),
       primaryHost: domains.find((d) => d.gatewayId === row.id)?.hostname ?? host,
       endpointIds: endpoints.filter((e) => e.gatewayId === row.id).map((e) => e.id),
       keyIds: keys.filter((k) => k.gatewayId === row.id).map((k) => k.id),
@@ -70,13 +70,13 @@ async function apply(db: Db, changes: Batch) {
 
 /** json_each binds an entire selection once, including large teams. The database checks
  * both ends of each link and route uniqueness before committing the batch. */
-export async function saveGateway(db: Db, teamId: string, input: Change, existing?: string) {
+export async function saveGateway(db: Db, teamId: string, input: Change, actor: string, existing?: string) {
   const id = existing ?? newId("gw");
   if (existing) await getGateway(db, teamId, id);
   if (!existing && !input.name) throw badRequest("Enter a gateway name.");
   const changes: Batch = existing
     ? [db.update(gateways).set(input.name ? { name: input.name } : { name: sql`name` }).where(and(eq(gateways.teamId, teamId), eq(gateways.id, id)))]
-    : [db.insert(gateways).values({ id, teamId, name: input.name!, slug: await uniqueRandomSlug(db), createdAt: now() })];
+    : [db.insert(gateways).values({ id, teamId, createdBy: actor, name: input.name!, slug: await uniqueRandomSlug(db), createdAt: now() })];
   if (input.endpointIds) {
     changes.push(db.delete(gatewayEndpoints).where(eq(gatewayEndpoints.gatewayId, id)));
     changes.push(db.insert(gatewayEndpoints).select(sql`SELECT ${id}, value FROM json_each(${JSON.stringify(input.endpointIds)})`));

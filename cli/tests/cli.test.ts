@@ -194,6 +194,37 @@ describe("the CLI against the real app", () => {
     expect((await c.run("me", "avatar", "delete")).json()).toEqual({ ok: true });
   });
 
+  it("uses team roles, reservations, timers and files through the CLI", async () => {
+    const t = await teamWithRoles("cli-brand");
+    const image = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>');
+    const clients = await Promise.all([t.owner, t.admin, t.member, t.outsider].map(async ({ as }) =>
+      cli({ APIGATE_TEAM: t.teamId, APIGATE_TOKEN: await newToken(as) }, { "mark.svg": image })));
+    const [owner, admin, member, outsider] = clients;
+    const id = "gw_" + t.teamId.slice(3);
+    const save = ["branding", "set", "--public-header", "false", "--accent-color", "#223344", "--header-text", "#ffffff", "--header-background", "#000000"];
+    const share = ["sharing", "show", "--kind", "gateways", "--ids", id];
+    expect((await outsider.run(...share)).code).toBe(1);
+    expect((await member.run(...share)).json().memberCount).toBe(3);
+    expect((await member.run(...save)).code).toBe(3);
+    expect((await admin.run(...save)).json()).toMatchObject({ publicHeader: false, accentColor: "#223344" });
+    expect((await member.run("branding", "show")).json().can.edit).toBe(false);
+    const setLogo = ["branding", "logo", "set", "--file", "mark.svg"];
+    expect((await member.run(...setLogo)).code).toBe(3);
+    const { logoUrl } = (await owner.run(...setLogo)).json();
+    const pub = cli();
+    expect((await pub.run("branding", "logo", "get", logoUrl.split("/").pop(), "--out", "copy.svg")).code).toBe(0);
+    expect(pub.written["copy.svg"]).toEqual(image);
+    expect((await admin.run("branding", "logo", "delete")).json().logoUrl).toBeNull();
+    expect((await owner.run("branding", "reset")).json().customColors).toBe(false);
+    expect((await admin.run("domains", "check-slug", "--slug", "aP1GATE-login")).json().available).toBe(false);
+    const change = ["domains", "set-slug", "--slug"];
+    expect((await admin.run(...change, "aP1GATE-login")).err).toContain("reserved");
+    expect((await member.run(...change, "norwood-cli")).code).toBe(3);
+    const first = (await owner.run(...change, "norwood-cli")).json();
+    expect((await member.run("domains", "address")).json().nextAllowedAt).toBe(first.nextAllowedAt);
+    expect((await admin.run(...change, "norwood-next")).err).toContain(new Date(first.nextAllowedAt).toISOString());
+  });
+
   it("creates, edits and filters gateways through real CLI arguments with team roles", async () => {
     const t = await teamWithRoles("cli-gateways");
     const runAs = async (as: string) => {
@@ -209,9 +240,9 @@ describe("the CLI against the real app", () => {
     const other = created.json();
     expect(other.keyIds).toEqual([key.id]);
     expect((await run("gateways", "update", other.id, "--name", "External")).json().keyIds).toEqual([key.id]);
-    const { slug, gatewayOrigin, ...custom } = (await run("domains", "list", "--gateway-id", other.id)).json();
+    const { slug, gatewayOrigin, nextAllowedAt, ...custom } = (await run("domains", "list", "--gateway-id", other.id)).json();
     expect(slug).toBe(other.slug);
-    expect((await run("domains", "address", "--gateway-id", other.id)).json()).toEqual({ slug, gatewayOrigin, teamHost: custom.teamHost });
+    expect((await run("domains", "address", "--gateway-id", other.id)).json()).toEqual({ slug, gatewayOrigin, nextAllowedAt, teamHost: custom.teamHost });
     expect((await run("domains", "custom", "--gateway-id", other.id)).json()).toEqual(custom);
     expect((await run("keys", "gateways", key.id, "--gateway-ids", JSON.stringify([primary.id]))).code).toBe(0);
     const member = await runAs(t.member.as);

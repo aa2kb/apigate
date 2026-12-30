@@ -32,7 +32,7 @@ async function domainsView(c: Context<AppEnv>) {
   const owned = all.filter((d) => d.gatewayId === gateway.id);
   const primaryHost = owned.find((d) => d.isPrimary && d.status === "active")?.hostname ?? host;
   return {
-    slug: gateway.slug, teamHost: host, primaryHost, gatewayOrigin: hostOrigin(c.env.PUBLIC_URL, primaryHost),
+    nextAllowedAt: slugs.nextAllowedAt(gateway.slugChangedAt), slug: gateway.slug, teamHost: host, primaryHost, gatewayOrigin: hostOrigin(c.env.PUBLIC_URL, primaryHost),
     cnameTarget: c.env.SAAS_CNAME_TARGET,
     maxCustomDomains: domains.MAX_CUSTOM_DOMAINS - (all.length - owned.length),
     customDomains: owned.map(customDomainDto),
@@ -46,7 +46,7 @@ export const domainAddress: RouteHandler<typeof routes.domainAddress, AppEnv> = 
   const { db, team } = c.var;
   const [gateway, primary] = await Promise.all([current(c), domains.primaryDomain(db, team.id, c.req.valid("query").gatewayId)]);
   const host = teamHost(gateway.slug, c.env.GATEWAY_BASE_DOMAIN);
-  return c.json({ gatewayOrigin: hostOrigin(c.env.PUBLIC_URL, primary?.hostname ?? host), slug: gateway.slug, teamHost: host }, 200);
+  return c.json({ nextAllowedAt: slugs.nextAllowedAt(gateway.slugChangedAt), gatewayOrigin: hostOrigin(c.env.PUBLIC_URL, primary?.hostname ?? host), slug: gateway.slug, teamHost: host }, 200);
 };
 
 export const customDomains: RouteHandler<typeof routes.customDomains, AppEnv> = async (c) => {
@@ -60,10 +60,15 @@ export const checkSlug: RouteHandler<typeof routes.checkSlug, AppEnv> = async (c
   c.json(await slugs.checkSlug(c.var.db, c.req.valid("query").slug, c.var.team.id, (await current(c)).id), 200);
 
 export const changeSlug: RouteHandler<typeof routes.changeSlug, AppEnv> = async (c) => {
-  const { db, team } = c.var;
+  const { db } = c.var;
   const gateway = await current(c);
-  const updated = await slugs.changeSlug(db, team.id, c.req.valid("json").slug, gateway.id);
-  if (updated.slug !== gateway.slug) await audit(c, "domain.slug_changed", gateway.id, { from: gateway.slug, to: updated.slug });
+  const slug = c.req.valid("json").slug.toLowerCase();
+  const { retryAt, changed } = await slugs.changeSlug(db, gateway, slug);
+  if (retryAt) {
+    c.header("Retry-After", String(Math.max(1, Math.ceil((retryAt - Date.now()) / 1000))));
+    return c.json({ error: { code: "slug_cooldown" as const, message: "This address can change once every 24 hours.", nextAllowedAt: retryAt } }, 429);
+  }
+  if (changed) await audit(c, "domain.slug_changed", gateway.id, { from: gateway.slug, to: slug });
   return c.json(await domainsView(c), 200);
 };
 

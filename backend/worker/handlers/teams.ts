@@ -1,5 +1,6 @@
 import type { RouteHandler } from "@hono/zod-openapi";
 import type * as routes from "../routes";
+import { getBrand, logoKey } from "../services/branding";
 import { recordAudit } from "../services/audit";
 import { saasClient } from "../services/cloudflare-saas";
 import { listDomains, removeTeamDomains } from "../services/team-domains";
@@ -29,8 +30,9 @@ export const renameTeam: RouteHandler<typeof routes.renameTeam, AppEnv> = async 
 
 export const deleteTeam: RouteHandler<typeof routes.deleteTeam, AppEnv> = async (c) => {
   // Custom domains are released in Cloudflare first; the rows cascade with the team.
-  const domains = await listDomains(c.var.db, c.var.team.id);
+  const [domains, brand] = await Promise.all([listDomains(c.var.db, c.var.team.id), getBrand(c.var.db, c.var.team.id)]);
   if (domains.length) await removeTeamDomains(c.var.db, saasClient(c.env), c.var.team.id);
   await teams.deleteTeam(c.var.db, c.var.team.id);
+  if (brand?.logoFile) c.executionCtx.waitUntil(c.env.AVATARS.delete(logoKey(brand.logoFile)));
   return c.json({ ok: true as const }, 200);
 };

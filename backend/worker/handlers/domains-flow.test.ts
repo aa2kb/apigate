@@ -269,10 +269,10 @@ describe("multiple gateways", () => {
     expect((await ctx.view()).customDomains).toEqual([]);
     expect((await request(ctx.base + "/" + domain.id, { method: "DELETE", as })).status).toBe(404);
     expect((await patch(ctx.base + "/slug" + scope, { slug: original.slug })).status).toBe(409);
-    const { slug, gatewayOrigin, ...custom } = await json(await request(ctx.base + scope, { as }));
+    const { slug, gatewayOrigin, nextAllowedAt, ...custom } = await json(await request(ctx.base + scope, { as }));
     expect(custom).toMatchObject({ primaryHost: host, teamHost: secondary.host, customDomains: [{ isPrimary: true, hostname: host }] });
     expect(await json(await request(ctx.base + "/custom" + scope, { as }))).toEqual(custom);
-    expect(await json(await request(ctx.base + "/address" + scope, { as }))).toEqual({ slug, teamHost: secondary.host, gatewayOrigin });
+    expect(await json(await request(ctx.base + "/address" + scope, { as }))).toEqual({ slug, teamHost: secondary.host, gatewayOrigin, nextAllowedAt });
     expect(gatewayOrigin).toBe("http://" + host + ":5188");
     expect(await json(await request(ctx.base + "/custom", { as }))).toMatchObject({ maxCustomDomains: 4, customDomains: [] });
     expect(await call(host)).toBe(200);

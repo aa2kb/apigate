@@ -5,6 +5,7 @@ import { isConnectionId, isId } from "../lib/ids";
 import { connectDoneUrl } from "../lib/urls";
 import { getProvider } from "../providers/registry";
 import { TokenEndpointError, type AccountInfo } from "../providers/types";
+import { brandedLink, callbackBrand } from "../services/branding";
 import { recordAudit } from "../services/audit";
 import { getConnection, providerContext } from "../services/connections";
 import { consumeState, finishState } from "../services/oauth-states";
@@ -18,11 +19,14 @@ export async function handleCallback(c: Context<AppEnv>): Promise<Response> {
   const connectionId = c.req.param("connectionId") ?? "";
   if (!isId("tm", teamId) || !isConnectionId(connectionId)) return c.text("Not found", 404);
   // Opened on any device: the link itself (the one-time state) is the proof. The page it lands on shows nothing about the connection.
-  const done = (connected: boolean) => c.redirect(connectDoneUrl(c.env, connected), 302);
+  let brand: string | undefined;
+  const done = (connected: boolean) => c.redirect(brandedLink(connectDoneUrl(c.env, connected), brand), 302);
   const { code, state, error, error_description: errorDescription } = c.req.query();
   const db = createDb(c.env.DB);
   const started = state ? await consumeState(db, state, connectionId) : null;
   if (!started || !state) return done(false);
+  // Branding is optional and must never interrupt a valid token exchange.
+  brand = await callbackBrand(db, teamId, connectionId).catch(() => undefined);
   const fail = async (message: string) => {
     await finishState(db, state, { result: "failed", error: message });
     return done(false);
