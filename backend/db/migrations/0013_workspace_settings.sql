@@ -21,7 +21,15 @@ UPDATE gateways SET
    WHERE team_id=gateways.team_id AND action='domain.slug_changed'
      AND (target_id=gateways.id OR (gateways.id='gw_' || substr(gateways.team_id,4) AND target_id=gateways.team_id))),
  created_by = (SELECT actor_user_id FROM audit_events
-   WHERE team_id=gateways.team_id AND action='gateway.created' AND target_id=gateways.id ORDER BY created_at LIMIT 1);
+   WHERE team_id=gateways.team_id AND action='gateway.created' AND target_id=gateways.id ORDER BY created_at LIMIT 1)
+WHERE EXISTS (
+ SELECT 1 FROM audit_events
+ WHERE team_id=gateways.team_id AND (
+   (action='gateway.created' AND target_id=gateways.id)
+   OR (action='domain.slug_changed' AND (target_id=gateways.id
+     OR (gateways.id='gw_' || substr(gateways.team_id,4) AND target_id=gateways.team_id)))
+ )
+);
 --> statement-breakpoint
 -- The original team host and the conditional gateway update commit together.
 -- The older default_slug trigger writes the same slug back, so the guard stops recursion.
