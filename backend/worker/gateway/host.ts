@@ -25,7 +25,8 @@ export async function resolveHost(db: Db, env: Bindings, host: string): Promise<
   if (isAppHost(host, env)) return { kind: "app" };
   const slug = slugFromHost(host, env.GATEWAY_BASE_DOMAIN);
   if (slug) {
-    const team = await db.query.gateways.findFirst({ where: eq(gateways.slug, slug) });
+    // The proxy may roll out before the backend applies additive gateway migrations.
+    const team = await db.query.gateways.findFirst({ where: eq(gateways.slug, slug), columns: { id: true, teamId: true } });
     return team ? { kind: "team", teamId: team.teamId, gatewayId: team.id } : { kind: "unknown" };
   }
   const domain = await findDomainByHost(db, host);

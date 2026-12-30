@@ -108,7 +108,7 @@
   "backend/worker/gateway/cors.ts": "e54846cc63c3041c72629763f44e1bae36b0bccf2d8d509435930cbbf46d49a4",
   "backend/worker/gateway/cron.ts": "9a7aecbaa350939547bb163c40f05a770aabb6f6605877e7cb24295d0f375704",
   "backend/worker/gateway/domain-cron.ts": "cd364e1f818acf67f7b4c45d849dfdd9fcdeec6bf40b3f5131458d2d6757790a",
-  "backend/worker/gateway/host.ts": "7008b25961e3e81bf0054e41b16d866e627601c23be1cd88e951158d8bc39a6b",
+  "backend/worker/gateway/host.ts": "a7f1b2c2001dc64024186158168abb86cc4d8bde7529f638da1058656b1bff5d",
   "backend/worker/gateway/integration-token.ts": "d1f3e9ab10787c59ad24455e8ad8cdda6e9d4d900d9f05688127e68e61efddd8",
   "backend/worker/gateway/observe-body.test.ts": "4beeecd5868c19b4337ac3100e95e0ebf14dc0c59a2bfdbcb6e058714145b388",
   "backend/worker/gateway/observe-body.ts": "cf80d31e28c4bd871918db78147f6ad8a14ed71b41f621a10e2ca0596f8529d8",
