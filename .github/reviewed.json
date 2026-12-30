@@ -44,7 +44,7 @@
   "backend/db/migrations/0010_safe_rachel_grey.sql": "b15f1c857917c9fe13a23290ec165aaf8d7fe17350d307d15d07266ed670f712",
   "backend/db/migrations/0011_flaky_lady_deathstrike.sql": "5d32d453ab99045b6c378d66cd5ab768e8a539d1da58679890f9dba8fb81158c",
   "backend/db/migrations/0012_flowery_morlun.sql": "da07d8daaa8761c610515ed11f00a2cf200e3a87b088c39300eef51e4098f378",
-  "backend/db/migrations/0013_workspace_settings.sql": "54d0f0f47567961aa0aab4f1e9e26c041ae54127282cf2bbaff689c12b7250f9",
+  "backend/db/migrations/0013_workspace_settings.sql": "048ecddf2959c66fa0bda3e602f019f7755be3ec2edfd7ed710fcf2fe6801b3a",
   "backend/db/migrations/meta/0000_snapshot.json": "710d10c20f195276bcaca29c53d614c0c45ee75cc4c06684b8101ba7a65e0384",
   "backend/db/migrations/meta/0001_snapshot.json": "e50d9c7b1fac75db4d8cf4e092e4133179b1db26497fb22676c0f9ddecfdf3b2",
   "backend/db/migrations/meta/0002_snapshot.json": "11265515987d4cf7017ce378282ea19401b3c6fec20fcfa6796b64393231ef90",
