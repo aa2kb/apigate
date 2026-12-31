@@ -18,7 +18,7 @@ export function signedIn() {
     const paused = readOnly(c.env);
     const bearer = c.req.header("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
     if (bearer?.startsWith(TOKEN_PREFIX)) {
-      const owner = await userForApiToken(c.var.db, bearer, { readOnly: paused });
+      const owner = await userForApiToken(c.var.db, bearer, { readOnly: paused, clerkSecret: c.env.CLERK_SECRET_KEY });
       if (!owner) return c.json(apiError("unauthorized", "Sign in required"), 401);
       if (!isEmailAllowed(owner.email, toEmailPolicy(c.env))) {
         return c.json(apiError("forbidden", "Your email is not allowed to use this app"), 403);
