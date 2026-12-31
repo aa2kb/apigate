@@ -2,6 +2,7 @@ import { Client } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import path from "node:path";
+import { checkServerIdentity, TLSSocket } from "node:tls";
 import { pathToFileURL } from "node:url";
 
 /** Run once per release using the direct endpoint. Never put this URL in Worker bindings. */
@@ -12,13 +13,24 @@ export async function migrateDatabase(connectionString: string, expectedDatabase
       url.pathname.length < 2 || url.hash || (url.port && url.port !== "5432" && !loopback) ||
       (url.search !== "?sslmode=verify-full" && !(loopback && !url.search)) ||
       (expectedDatabase && (url.pathname !== "/" + expectedDatabase || loopback)))
-    throw Error("Expected a direct connection with certificate verification");
+    throw Object.assign(Error("Expected a direct connection with certificate verification"), { code: "MIGRATION_URL" });
   const client = new Client({ connectionString, connectionTimeoutMillis: 10000, statement_timeout: 60000 });
   try {
     await client.connect();
+    // pg_stat_ssl can describe a provider's internal hop. Verify the actual
+    // migration socket, its trusted chain and its peer name before doing DDL.
+    if (url.search === "?sslmode=verify-full") {
+      const socket = client.connection.stream;
+      if (!(socket instanceof TLSSocket) || !socket.encrypted || !socket.authorized ||
+          checkServerIdentity(url.hostname.replace(/^\[|\]$/g, ""), socket.getPeerCertificate())) {
+        throw Object.assign(Error("Unverified migration connection"), { code: "MIGRATION_TLS" });
+      }
+    }
     if (expectedDatabase) {
-      const { rows } = await client.query("select current_database() as name, ssl from pg_stat_ssl where pid=pg_backend_pid()");
-      if (rows[0]?.name !== expectedDatabase || rows[0]?.ssl !== true) throw Error("Unexpected migration target");
+      const { rows } = await client.query("select current_database() as name");
+      if (rows[0]?.name !== expectedDatabase)
+        throw Object.assign(Error("Unexpected migration target"), { code: "MIGRATION_DATABASE" });
+      console.log("Verified migration peer and database");
     }
     await client.query("select pg_advisory_lock(84011381)");
     await migrate(drizzle(client), { migrationsFolder: path.resolve(import.meta.dirname, "../../db/postgres") });
