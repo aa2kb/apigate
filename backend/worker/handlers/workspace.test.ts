@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { query } from "../test/postgres";
 import { describe, expect, it, vi } from "vitest";
 import { DAY } from "../lib/time";
 import { defaultGatewayId } from "../lib/ids";
@@ -35,7 +35,7 @@ describe("workspace addresses", () => {
     const read = AddressSchema.parse(await json(await request(path + "/address", { as: admin.as })));
     expect(read.nextAllowedAt).toBe(result.nextAllowedAt);
     expect((await json(await change(read.slug.toUpperCase()))).nextAllowedAt).toBe(result.nextAllowedAt);
-    const stored = await env.DB.prepare("select slug from teams where id=?").bind(teamId).first();
+    const stored = await query("select slug from teams where id=$1", [teamId]);
     expect(stored?.slug).toBe(read.slug);
     const other = await json(await request(base + "/gateways", { as: owner.as, method: "POST", json: { name: "Other" } }));
     const second = "?gatewayId=" + other.id;
@@ -44,7 +44,7 @@ describe("workspace addresses", () => {
     expect((await json(await request(path + "/address", { as: admin.as }))).slug).toBe(read.slug);
     expect(nextAllowedAt(123, 122 + DAY)).toBe(123 + DAY);
     expect(nextAllowedAt(123, 123 + DAY)).toBeNull();
-    await env.DB.prepare("update gateways set slug_changed_at=? where id=?").bind(Date.now() - DAY, defaultId).run();
+    await query("update gateways set slug_changed_at=$1 where id=$2", [Date.now() - DAY, defaultId]);
     expect((await change("norwood-after")).status).toBe(200);
   });
 });

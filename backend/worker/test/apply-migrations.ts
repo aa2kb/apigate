@@ -1,13 +1,7 @@
-import { applyD1Migrations } from "cloudflare:test";
-import { env } from "cloudflare:workers";
+import { query } from "./postgres";
 
-declare global {
-  namespace Cloudflare {
-    interface Env {
-      TEST_MIGRATIONS: import("cloudflare:test").D1Migration[];
-    }
-  }
-}
-
-// Runs before each test file; already-applied migrations are skipped.
-await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+// Global setup migrates a new database once. Test files run in sequence.
+await query(`DO $$ BEGIN
+  IF current_database() !~ '^apigate_test_[0-9a-f]{32}$' THEN RAISE EXCEPTION 'Expected a test database'; END IF;
+  TRUNCATE users, teams, gateway_receipts CASCADE;
+END $$`);

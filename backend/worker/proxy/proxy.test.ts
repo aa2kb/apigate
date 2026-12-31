@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { query } from "../test/postgres";
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -20,9 +21,9 @@ async function published(base = env) {
   const get = vi.fn(async (k: string) => rows.get(k) ?? null);
   const send = vi.fn((event: GatewayEvent) => applyEvent(backend, event));
   const bindings = Object.create(base, {
-    DB: {
+    HYPERDRIVE: {
       get() {
-        throw Error("The Proxy cannot reach D1");
+        throw Error("The Proxy cannot reach Postgres");
       },
     },
     GATEWAY_KV: { value: { get } },
@@ -175,11 +176,9 @@ describe("proxy Worker app", () => {
 
   it("records last-used like the main app", async () => {
     const ctx = await connected();
-    await env.DB.prepare("update integrations set last_used_at = null where id = ?").bind(ctx.integration.id).run();
+    await query("update integrations set last_used_at = null where id = $1", [ctx.integration.id]);
     await viaProxy(`${ctx.router}/items`, { host: ctx.host, headers: { authorization: `Bearer ${ctx.key}` } });
-    const row = await env.DB.prepare("select last_used_at as at from integrations where id = ?")
-      .bind(ctx.integration.id)
-      .first<{ at: number | null }>();
+    const row = await query<{ at: number | null }>("select last_used_at::float8 as at from integrations where id = $1", [ctx.integration.id]);
     expect(row?.at).toBeTruthy();
   });
 });
@@ -389,7 +388,7 @@ describe("streaming", () => {
 });
 
 describe("isolated gateway", () => {
-  it("forwards through a published entry without D1 or a resolver and sends only a sealed event", async () => {
+  it("forwards through a published entry without a database or resolver and sends only a sealed event", async () => {
     const ctx = await connected();
     const { bindings, get, send } = await published();
     const getAccessToken = vi.fn(() => {

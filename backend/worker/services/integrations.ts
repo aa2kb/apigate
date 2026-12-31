@@ -178,7 +178,7 @@ async function checkConnection(db: Db, teamId: string, connectionId: string, ups
   return connection;
 }
 
-// D1 checks route conflicts on both assignment and endpoint edits (migration 0010).
+// Postgres checks route conflicts on both assignment and endpoint edits (migration 0001).
 
 
 export async function createIntegration(db: Db, input: EndpointInput & { teamId: string; createdBy: string }): Promise<Integration> {
@@ -217,7 +217,7 @@ export async function createIntegration(db: Db, input: EndpointInput & { teamId:
       .returning();
     return row;
   } catch (error) {
-    if (/Gateway route conflict|UNIQUE/.test(String((error as Error)?.cause ?? error))) throw conflict("This method and gateway path are already in use.");
+    if (/Gateway route conflict|duplicate key/i.test(String((error as Error)?.cause ?? error))) throw conflict("This method and gateway path are already in use.");
     throw error;
   }
 }
@@ -277,7 +277,7 @@ export async function updateIntegration(db: Db, current: Integration, patch: End
       .returning();
     return row;
   } catch (error) {
-    if (/Gateway route conflict|UNIQUE/.test(String((error as Error)?.cause ?? error))) throw conflict("This method and gateway path are already in use.");
+    if (/Gateway route conflict|duplicate key/i.test(String((error as Error)?.cause ?? error))) throw conflict("This method and gateway path are already in use.");
     throw error;
   }
 }

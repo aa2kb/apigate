@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { query } from "./test/postgres";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RETRY_BODY_LIMIT } from "./gateway/router";
@@ -125,7 +125,7 @@ describe("parity: gateway", () => {
   it("answers 409 when the endpoint isn't connected or needs reconnecting", async () => {
     const ctx = await connected();
     const state = async (status: string) => {
-      await env.DB.prepare("update connections set status = ? where id = ?").bind(status, ctx.connection.id).run();
+      await query("update connections set status = $1 where id = $2", [status, ctx.connection.id]);
       const res = await request(`${ctx.router}/items`, { as: ctx.as });
       return [res.status, (await json(res)).error.code];
     };

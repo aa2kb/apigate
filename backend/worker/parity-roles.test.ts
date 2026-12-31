@@ -47,5 +47,5 @@ describe("parity: access by role", () => {
       lines.push(`${operation} | ${cells.join(" | ")}`);
     }
     await expect(`${lines.join("\n")}\n`).toMatchFileSnapshot("./parity-roles.snapshot.txt");
-  });
+  }, 30_000);
 });

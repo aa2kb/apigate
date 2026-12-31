@@ -1,5 +1,7 @@
-import { database } from "../db/client";
 import { readOnly } from "../worker/read-only";
+import { lt } from "drizzle-orm";
+import { createDb } from "../db/client";
+import { gatewayReceipts } from "../db/schema";
 import { refreshDirectory } from "../worker/directory/publisher";
 import {identityMaintenance} from "../worker/services/identity-review";
 /** Hourly: refresh tokens that expire in the current or next hour; re-check pending custom domains. */
@@ -18,6 +20,6 @@ export default defineScheduled(async (_controller, env) => {
     await Promise.all([identityMaintenance(bindings), dailyReview(bindings), refreshExpiringTokens(bindings), checkPendingDomains(bindings)]);
   } finally {
     await refreshDirectory(bindings);
-    await database(bindings).prepare("DELETE FROM gateway_receipts WHERE received < ?").bind(Date.now() - 31 * 86_400_000).run();
+    await createDb(bindings).delete(gatewayReceipts).where(lt(gatewayReceipts.received, Date.now() - 31 * 86_400_000));
   }
 });

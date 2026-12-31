@@ -1,6 +1,7 @@
+import { testDatabase } from "./scripts/postgres/test-database.ts";
 import { randomBytes, generateKeyPairSync } from "node:crypto";
 import path from "node:path";
-import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
 /** A throwaway RSA key pair per test run: tests sign Clerk-style session tokens, the Worker verifies them with CLERK_JWT_KEY. */
@@ -13,19 +14,20 @@ const TEST_SECRETS = {
   TEST_CLERK_PRIVATE_KEY: clerkKeys.privateKey,
 };
 
-const migrations = await readD1Migrations(path.resolve(import.meta.dirname, "db/migrations"));
+process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE = testDatabase();
 
 export default defineConfig({
   test: {
+    fileParallelism: false,
     projects: [
       {
         plugins: [
           cloudflareTest({
             wrangler: { configPath: "./worker/wrangler.local.jsonc" },
-            miniflare: { bindings: { ...TEST_SECRETS, TEST_MIGRATIONS: migrations } },
+            miniflare: { bindings: TEST_SECRETS },
           }),
         ],
-        test: { name: "worker", include: ["worker/**/*.test.ts", "../cli/tests/**/*.test.ts"], setupFiles: ["./worker/test/apply-migrations.ts"] },
+        test: { name: "worker", globalSetup: ["./scripts/postgres/setup.ts"], include: ["worker/**/*.test.ts", "../cli/tests/**/*.test.ts"], setupFiles: ["./worker/test/apply-migrations.ts"] },
       },
       {
         test: { name: "tools", root: path.resolve(import.meta.dirname, ".."), environment: "node", include: ["scripts/**/*.test.ts", "backend/scripts/**/*.test.ts", "docs/scripts/**/*.test.ts"] },

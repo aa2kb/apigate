@@ -1,4 +1,6 @@
-import { database } from "../../db/client";
+import { and, eq, lt, or, isNull, sql } from "drizzle-orm";
+import { createDb } from "../../db/client";
+import { connections, integrations, gatewayKeys, gatewayReceipts, identityRules, identityHints, userRequests, profileFields } from "../../db/schema";
 import { z } from "zod";
 import { getCipher } from "../lib/cipher";
 import { labels } from "../schemas-identity";
@@ -40,39 +42,42 @@ export async function applyEvent(env: Bindings, event: GatewayEvent) {
   const { teamId, endpointId, gatewayId, keyId, connectionId, at, identity, ms, status } = activity.parse(input);
   if (at < Date.now() - 30 * 86_400_000 || at > Date.now() + 60_000) throw Error("Invalid event time");
 
-  // D1 commits the effects and receipt in one transaction. Every statement
-  // tests the same id. A concurrent retry sees all effects or none.
-  const db = database(env);
-  const sql = (text: string, ...args: unknown[]) =>
-    db.prepare(text + " AND NOT EXISTS (SELECT 1 FROM gateway_receipts WHERE id=?)").bind(...args, id);
-  const touch = (table: string, row: string) => sql(
-    "UPDATE " + table + " SET last_used_at=? WHERE team_id=? AND id=? AND (last_used_at IS NULL OR last_used_at<?)", at, teamId, row, at);
-  const batch = [touch("gateway_keys", keyId), touch("integrations", endpointId)];
-  if (connectionId) batch.push(touch("connections", connectionId));
-  if (identity) {
-    const valid = `EXISTS (SELECT 1 FROM identity_rules r JOIN integrations i ON i.id=r.endpoint_id
-      WHERE r.team_id=? AND i.team_id=r.team_id AND r.endpoint_id=? AND r.revision=? AND i.log_requests=1)
-      AND NOT EXISTS (SELECT 1 FROM gateway_receipts WHERE id=?)`;
-    const guard = [teamId, endpointId, identity.revision, id];
-    if (identity.hints.length) batch.push(db.prepare(`
-      INSERT INTO identity_hints(endpoint_id,revision,path,count,seen)
-      SELECT ?,?,value,1,? FROM json_each(?) WHERE ${valid}
-      ON CONFLICT(endpoint_id,revision,path) DO UPDATE SET count=CASE WHEN seen < excluded.seen-86400000
-      THEN 1 ELSE min(count+1,1000000) END,seen=max(seen,excluded.seen)`)
-      .bind(endpointId, identity.revision, at, JSON.stringify(identity.hints), ...guard));
-    const profile = identity.profile;
-    if (profile) {
-      batch.push(db.prepare(`INSERT INTO user_requests(team_id,profile_id,request_id,endpoint_id,gateway_id,at,route,status,ms)
-        SELECT ?,?,?,?,?,?,?,?,? WHERE ${valid} ON CONFLICT(request_id) DO NOTHING`)
-        .bind(teamId, profile.profileId, id, endpointId, gatewayId, at, profile.route, status, ms, ...guard));
-      batch.push(db.prepare(`INSERT INTO profile_fields(team_id,profile_id,endpoint_id,field,source,value_enc,at)
-        SELECT ?,?,?,json_extract(value,'$.field'),json_extract(value,'$.source'),json_extract(value,'$.valueEnc'),?
-        FROM json_each(?) WHERE ${valid}
-        ON CONFLICT(team_id,profile_id,endpoint_id,field) DO UPDATE SET source=excluded.source,
-        value_enc=excluded.value_enc,at=excluded.at WHERE excluded.at>=profile_fields.at`)
-        .bind(teamId, profile.profileId, endpointId, at, JSON.stringify(profile.records), ...guard));
+  // The unique receipt serializes duplicate deliveries. A rollback also releases the receipt.
+  await createDb(env).transaction(async tx => {
+    const claimed = await tx.insert(gatewayReceipts).values({ id, received: Date.now() }).onConflictDoNothing().returning();
+    if (!claimed.length) return;
+    const touch = (table: typeof gatewayKeys | typeof integrations | typeof connections, row: string) =>
+      tx.update(table).set({ lastUsedAt: at }).where(and(eq(table.teamId, teamId), eq(table.id, row),
+        or(isNull(table.lastUsedAt), lt(table.lastUsedAt, at))));
+    await touch(gatewayKeys, keyId);
+    await touch(integrations, endpointId);
+    if (connectionId) await touch(connections, connectionId);
+    if (!identity) return;
+    const valid = await tx.select({ id: identityRules.endpointId }).from(identityRules)
+      .innerJoin(integrations, eq(integrations.id, identityRules.endpointId))
+      .where(and(eq(integrations.teamId, teamId), eq(identityRules.teamId, teamId), eq(identityRules.endpointId, endpointId),
+        eq(identityRules.revision, identity.revision), eq(integrations.logRequests, true))).for("share");
+    if (!valid.length) return;
+    if (identity.hints.length) {
+      await tx.insert(identityHints).values([...new Set(identity.hints)].sort().map(path =>
+        ({ endpointId, revision: identity.revision, path, count: 1, seen: at })))
+        .onConflictDoUpdate({
+          target: [identityHints.endpointId, identityHints.revision, identityHints.path],
+          set: {
+            count: sql`case when identity_hints.seen < excluded.seen-86400000 then 1 else least(identity_hints.count+1,1000000) end`,
+            seen: sql`greatest(identity_hints.seen,excluded.seen)`,
+          },
+        });
     }
-  }
-  batch.push(db.prepare("INSERT INTO gateway_receipts(id,received) VALUES (?,?) ON CONFLICT(id) DO NOTHING").bind(id,Date.now()));
-  await db.batch(batch);
+    if (!identity.profile) return;
+    const { profileId, route, records } = identity.profile;
+    await tx.insert(userRequests).values({ teamId, profileId, requestId: id, endpointId, gatewayId, at, route, status, ms }).onConflictDoNothing();
+    if (records.length) await tx.insert(profileFields)
+      .values(records.map(record => ({ ...record, teamId, profileId, endpointId, at })))
+      .onConflictDoUpdate({
+        target: [profileFields.teamId, profileFields.profileId, profileFields.endpointId, profileFields.field],
+        set: { source: sql`excluded.source`, valueEnc: sql`excluded.value_enc`, at: sql`excluded.at` },
+        setWhere: sql`excluded.at >= profile_fields.at`,
+      });
+  });
 }

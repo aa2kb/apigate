@@ -1,1 +1,0 @@
-ALTER TABLE `integrations` ADD `transform` text DEFAULT '{"request":{"headers":[],"body":[]},"response":{"headers":[],"body":[]}}' NOT NULL;

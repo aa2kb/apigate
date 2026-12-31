@@ -1,6 +1,6 @@
 /** Custom domains of a team: add, check, make primary, remove (docs/team-domains.md). */
 import { and, asc, count, eq, lt, ne } from "drizzle-orm";
-import type { Db } from "../../db/client";
+import { transaction, type Db } from "../../db/client";
 import { teamDomains, type Team, type TeamDomain } from "../../db/schema";
 import { badRequest, conflict, notFound } from "../lib/errors";
 import { customHostnameProblem, normalizeHostname } from "../lib/hostnames";
@@ -79,9 +79,9 @@ export async function setPrimary(db: Db, teamId: string, domainId: string, gatew
   const domain = await getDomain(db, teamId, domainId, gatewayId);
   if (domain.status !== "active") throw conflict("Only an active domain can be primary");
   const t = now();
-  await db.batch([
-    db.update(teamDomains).set({ isPrimary: false, updatedAt: t }).where(and(eq(teamDomains.teamId, teamId), eq(teamDomains.gatewayId, gatewayId))),
-    db.update(teamDomains).set({ isPrimary: true, updatedAt: t }).where(eq(teamDomains.id, domainId)),
+  await transaction(db, tx => [
+    tx.update(teamDomains).set({ isPrimary: false, updatedAt: t }).where(and(eq(teamDomains.teamId, teamId), eq(teamDomains.gatewayId, gatewayId))),
+    tx.update(teamDomains).set({ isPrimary: true, updatedAt: t }).where(eq(teamDomains.id, domainId)),
   ]);
   return { ...domain, isPrimary: true, updatedAt: t };
 }

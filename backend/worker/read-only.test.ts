@@ -229,11 +229,11 @@ it("refuses mutating SQL even when issued through a read handler", async () => {
     "alter table users add column unwanted text", "select 1; delete from users",
     "with rows as (select 1) delete from users",
   ]) {
-    await expect(async () => await guarded.run(sql.raw(text))).rejects.toThrow();
+    await expect(async () => await guarded.execute(sql.raw(text))).rejects.toThrow();
   }
 
-  await expect(async () => await guarded.batch([guarded.select().from(users), guarded.delete(users)])).rejects.toThrow();
-  await expect(async () => await guarded.$client.batch([env.DB.prepare("delete from users")])).rejects.toThrow();
-  expect(() => guarded.$client.exec("delete from users")).toThrow();
+  await expect(guarded.transaction(async tx => tx.delete(users))).rejects.toThrow();
+  const check = await guarded.execute(sql`select current_setting('transaction_read_only') as mode`);
+  expect(check.rows[0].mode).toBe("on");
   expect(await snapshot()).toEqual(before);
 });

@@ -1,3 +1,4 @@
+import { transaction } from "../../db/client";
 import type { RouteConfig, RouteHandler } from "@hono/zod-openapi";
 import { eq } from "drizzle-orm";
 import type { Context } from "hono";
@@ -34,9 +35,9 @@ export const setBranding: Handler<typeof routes.setBranding> = async (c) => {
 async function replaceLogo(c: Context<AppEnv>, logoFile: string | null, reset = false) {
   const { db, team } = c.var;
   const patch = reset ? defaults : { logoFile };
-  const [old, [row]] = await db.batch([
-    db.select({ file: teamBranding.logoFile }).from(teamBranding).where(eq(teamBranding.teamId, team.id)),
-    db.insert(teamBranding).values({ teamId: team.id, publicId: randomId(32), ...patch })
+  const [old, [row]] = await transaction(db, tx => [
+    tx.select({ file: teamBranding.logoFile }).from(teamBranding).where(eq(teamBranding.teamId, team.id)),
+    tx.insert(teamBranding).values({ teamId: team.id, publicId: randomId(32), ...patch })
       .onConflictDoUpdate({ target: teamBranding.teamId, set: patch }).returning(),
   ]).catch(async (error: unknown) => {
     // A failed transaction leaves the old reference in place.

@@ -6,7 +6,7 @@ import { request } from "../test/request";
 vi.mock("../email/send", async () => (await import("../test/fake-email")).fakeEmailModule());
 
 let n = 0;
-/** A fresh signed-in user per test (D1 persists across tests in a file). */
+/** A fresh signed-in user per test (each file shares a Postgres database). */
 function person(first: string, last: string) {
   n++;
   return signIn(`${first.toLowerCase()}${n}@example.com`, first, last);

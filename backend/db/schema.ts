@@ -1,10 +1,10 @@
 /**
- * Database schema (D1 / SQLite via Drizzle). This is the single source of truth.
+ * Database schema (PostgreSQL via Drizzle). This is the single source of truth.
  * Diagram: docs/reference/database-schema.md (regenerate with `pnpm run db:diagram`).
  * Times are epoch milliseconds. Secrets (*_enc) are AES-GCM encrypted (worker/lib/crypto.ts).
  */
 import { sql } from "drizzle-orm";
-import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { bigint, boolean, jsonb, timestamp, index, integer, primaryKey, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 
 /** Rules of an endpoint as stored (same shape as `Transform` in worker/lib/transform.ts, which checks and applies them). */
 type StoredTransform = {
@@ -17,53 +17,53 @@ type StoredRules = {
 };
 
 /** People who signed in with Clerk. Our id (us_…) is used everywhere; clerk_user_id links the Clerk user (user_…). */
-export const users = sqliteTable("users", {
+export const users = pgTable("users", {
   id: text("id").primaryKey(), // us_…
   clerkUserId: text("clerk_user_id").unique(), // user_… (null until the first Clerk sign-in links the row)
   email: text("email").notNull().unique(), // lower-case, synced from the Clerk session token
   firstName: text("first_name").notNull().default(""),
   lastName: text("last_name").notNull().default(""),
   imageUrl: text("image_url"),
-  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
-  lastSeenAt: integer("last_seen_at"),
+  createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3 }).notNull(),
+  lastSeenAt: bigint("last_seen_at", { mode: "number" }),
 });
 
 /** A team owns integrations and gateway keys. Each user has at most one personal team. */
-export const teams = sqliteTable(
+export const teams = pgTable(
   "teams",
   {
     id: text("id").primaryKey(), // tm_… (used in gateway URLs)
     name: text("name").notNull(),
     // Team gateway domain label: {slug}.apigate.dev (docs/team-domains.md). Random at creation, editable.
     slug: text("slug").notNull(),
-    isPersonal: integer("is_personal", { mode: "boolean" }).notNull().default(false),
+    isPersonal: boolean("is_personal").notNull().default(false),
     createdBy: text("created_by")
       .notNull()
       .references(() => users.id),
-    createdAt: integer("created_at").notNull(),
-    updatedAt: integer("updated_at").notNull(),
+    createdAt: bigint("created_at", { mode: "number" }).notNull(),
+    updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
   },
-  (t) => [uniqueIndex("teams_personal_idx").on(t.createdBy).where(sql`${t.isPersonal} = 1`), uniqueIndex("teams_slug_idx").on(t.slug)],
+  (t) => [uniqueIndex("teams_personal_idx").on(t.createdBy).where(sql`${t.isPersonal} = true`), uniqueIndex("teams_slug_idx").on(t.slug)],
 );
 
 /** The default gateway mirrors its team's original hostname. */
-export const gateways = sqliteTable("gateways", {
+export const gateways = pgTable("gateways", {
   id: text("id").primaryKey(),
   teamId: text("team_id").notNull().references(() => teams.id, { onDelete: "cascade" }),
   slug: text("slug").notNull().unique(),
-  slugChangedAt: integer("slug_changed_at"),
+  slugChangedAt: bigint("slug_changed_at", { mode: "number" }),
   createdBy: text("created_by").references(() => users.id),
   name: text("name").notNull(),
-  createdAt: integer("created_at").notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
 }, (t) => [uniqueIndex("gateways_name_idx").on(t.teamId, sql`lower(${t.name})`)]);
 
 /** Only the opaque public identifier and theme are used outside the console. */
-export const teamBranding = sqliteTable("team_branding", {
+export const teamBranding = pgTable("team_branding", {
   teamId: text("team_id").primaryKey().references(() => teams.id, { onDelete: "cascade" }),
   publicId: text("public_id").notNull().unique(),
-  customColors: integer("custom_colors", { mode: "boolean" }).notNull().default(false),
-  publicHeader: integer("public_header", { mode: "boolean" }).notNull().default(false),
+  customColors: boolean("custom_colors").notNull().default(false),
+  publicHeader: boolean("public_header").notNull().default(false),
   accentColor: text("accent_color").notNull().default("#2563eb"),
   headerBackground: text("header_background").notNull().default("#171717"),
   headerText: text("header_text").notNull().default("#ffffff"),
@@ -71,7 +71,7 @@ export const teamBranding = sqliteTable("team_branding", {
 });
 
 /** Custom domains of a team (Cloudflare for SaaS custom hostnames). docs/team-domains.md */
-export const teamDomains = sqliteTable(
+export const teamDomains = pgTable(
   "team_domains",
   {
     id: text("id").primaryKey(), // td_…
@@ -83,17 +83,17 @@ export const teamDomains = sqliteTable(
     cfHostnameId: text("cf_hostname_id"), // Cloudflare custom hostname id
     status: text("status", { enum: ["pending", "active", "failed"] }).notNull().default("pending"),
     sslStatus: text("ssl_status"), // Cloudflare certificate status, e.g. pending_validation
-    errors: text("errors", { mode: "json" }).$type<string[]>(), // Cloudflare verification errors
-    isPrimary: integer("is_primary", { mode: "boolean" }).notNull().default(false),
-    createdAt: integer("created_at").notNull(),
-    updatedAt: integer("updated_at").notNull(),
-    checkedAt: integer("checked_at"),
+    errors: jsonb("errors").$type<string[]>(), // Cloudflare verification errors
+    isPrimary: boolean("is_primary").notNull().default(false),
+    createdAt: bigint("created_at", { mode: "number" }).notNull(),
+    updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+    checkedAt: bigint("checked_at", { mode: "number" }),
   },
   (t) => [index("team_domains_team_idx").on(t.teamId), index("team_domains_status_idx").on(t.status, t.createdAt)],
 );
 
 /** Team membership and role: owner > admin > member. */
-export const teamMembers = sqliteTable(
+export const teamMembers = pgTable(
   "team_members",
   {
     teamId: text("team_id")
@@ -103,14 +103,14 @@ export const teamMembers = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     role: text("role", { enum: ["owner", "admin", "member"] }).notNull(),
-    joinedAt: integer("joined_at").notNull(),
+    joinedAt: bigint("joined_at", { mode: "number" }).notNull(),
     invitedBy: text("invited_by").references(() => users.id),
   },
   (t) => [primaryKey({ columns: [t.teamId, t.userId] }), index("team_members_user_idx").on(t.userId)],
 );
 
 /** Invitation of an email address to a team. */
-export const teamInvitations = sqliteTable(
+export const teamInvitations = pgTable(
   "team_invitations",
   {
     id: text("id").primaryKey(), // ti_…
@@ -123,9 +123,9 @@ export const teamInvitations = sqliteTable(
       .notNull()
       .references(() => users.id),
     status: text("status", { enum: ["pending", "accepted", "declined", "revoked", "expired"] }).notNull(),
-    createdAt: integer("created_at").notNull(),
-    expiresAt: integer("expires_at").notNull(),
-    respondedAt: integer("responded_at"),
+    createdAt: bigint("created_at", { mode: "number" }).notNull(),
+    expiresAt: bigint("expires_at", { mode: "number" }).notNull(),
+    respondedAt: bigint("responded_at", { mode: "number" }),
   },
   (t) => [index("team_invitations_email_idx").on(t.email, t.status), index("team_invitations_team_idx").on(t.teamId)],
 );
@@ -135,7 +135,7 @@ export const teamInvitations = sqliteTable(
  * and reauthorizing it updates all of them (docs/endpoints-and-authentication.md). Connections that came from endpoints
  * created before the split keep the endpoint's id (in_…), so callback URLs registered at providers still work; new ones are cn_….
  */
-export const connections = sqliteTable(
+export const connections = pgTable(
   "connections",
   {
     id: text("id").primaryKey(), // cn_… (in_… for connections migrated from an endpoint)
@@ -148,17 +148,17 @@ export const connections = sqliteTable(
     clientId: text("client_id"), // OAuth client ID
     clientSecretEnc: text("client_secret_enc"),
     // authorizeUrl, tokenUrl, apiBaseUrl (the allowed upstream URL: endpoints that use the connection must be on its host), scope, clientAuth, apiKeyHeader, testPath
-    providerConfig: text("provider_config", { mode: "json" }).$type<Record<string, string>>(),
+    providerConfig: jsonb("provider_config").$type<Record<string, string>>(),
     accountUserId: text("account_user_id"),
     accountName: text("account_name"),
     accountEmail: text("account_email"),
     createdBy: text("created_by")
       .notNull()
       .references(() => users.id),
-    createdAt: integer("created_at").notNull(),
-    updatedAt: integer("updated_at").notNull(),
-    connectedAt: integer("connected_at"),
-    lastUsedAt: integer("last_used_at"),
+    createdAt: bigint("created_at", { mode: "number" }).notNull(),
+    updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+    connectedAt: bigint("connected_at", { mode: "number" }),
+    lastUsedAt: bigint("last_used_at", { mode: "number" }),
   },
   (t) => [index("connections_team_idx").on(t.teamId)],
 );
@@ -168,7 +168,7 @@ export const connections = sqliteTable(
  * connection. The credential columns (status, client_id, client_secret_enc, provider_config, account_*, connected_at) are
  * legacy from before connections existed: copied to `connections` by migration 0007 and no longer read or written.
  */
-export const integrations = sqliteTable(
+export const integrations = pgTable(
   "integrations",
   {
     id: text("id").primaryKey(), // in_… (used in gateway URLs)
@@ -180,17 +180,17 @@ export const integrations = sqliteTable(
     status: text("status", { enum: ["draft", "ready", "connected", "needs_reconnect", "disabled"] }).notNull(), // legacy: the state is computed from the connection
     clientId: text("client_id"), // legacy
     clientSecretEnc: text("client_secret_enc"), // legacy
-    providerConfig: text("provider_config", { mode: "json" }).$type<Record<string, string>>(), // legacy
+    providerConfig: jsonb("provider_config").$type<Record<string, string>>(), // legacy
     accountUserId: text("account_user_id"), // legacy
     accountName: text("account_name"), // legacy
     accountEmail: text("account_email"), // legacy
     createdBy: text("created_by")
       .notNull()
       .references(() => users.id),
-    createdAt: integer("created_at").notNull(),
-    updatedAt: integer("updated_at").notNull(),
-    connectedAt: integer("connected_at"), // legacy
-    lastUsedAt: integer("last_used_at"),
+    createdAt: bigint("created_at", { mode: "number" }).notNull(),
+    updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+    connectedAt: bigint("connected_at", { mode: "number" }), // legacy
+    lastUsedAt: bigint("last_used_at", { mode: "number" }),
     // The destination: the request path after /api/router is appended to it. Null = not set yet (a draft).
     upstreamUrl: text("upstream_url"),
     // Null = the upstream is public: calls still need a gateway key, but nothing is sent upstream as authentication.
@@ -200,10 +200,10 @@ export const integrations = sqliteTable(
     routePath: text("route_path"),
     timeoutSeconds: integer("timeout_seconds").notNull().default(30), // wait for the upstream's response headers
     rateLimitPerMinute: integer("rate_limit_per_minute").notNull().default(0), // 0 = no limit
-    allowedOrigins: text("allowed_origins", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`), // browser origins that may call it
-    logRequests: integer("log_requests", { mode: "boolean" }).notNull().default(true),
+    allowedOrigins: jsonb("allowed_origins").$type<string[]>().notNull().default(sql`'[]'`), // browser origins that may call it
+    logRequests: boolean("log_requests").notNull().default(true),
     // Header and JSON rules for the request to the origin and the response to the caller (worker/lib/transform.ts).
-    transform: text("transform", { mode: "json" })
+    transform: jsonb("transform")
       .$type<StoredTransform>()
       .notNull()
       .default(sql`'{"request":{"headers":[],"body":[]},"response":{"headers":[],"body":[]}}'`),
@@ -216,7 +216,7 @@ export const integrations = sqliteTable(
 );
 
 /** Current OAuth tokens of a connection (at most one set). */
-export const connectionTokens = sqliteTable(
+export const connectionTokens = pgTable(
   "connection_tokens",
   {
     connectionId: text("connection_id")
@@ -225,8 +225,8 @@ export const connectionTokens = sqliteTable(
     accessTokenEnc: text("access_token_enc").notNull(),
     refreshTokenEnc: text("refresh_token_enc"),
     tokenType: text("token_type").notNull().default("Bearer"),
-    accessExpiresAt: integer("access_expires_at").notNull(),
-    refreshedAt: integer("refreshed_at").notNull(),
+    accessExpiresAt: bigint("access_expires_at", { mode: "number" }).notNull(),
+    refreshedAt: bigint("refreshed_at", { mode: "number" }).notNull(),
     refreshFailures: integer("refresh_failures").notNull().default(0),
     lastError: text("last_error"),
     keyVersion: integer("key_version").notNull(),
@@ -235,7 +235,7 @@ export const connectionTokens = sqliteTable(
 );
 
 /** One-time OAuth `state` values for sign-ins in progress (30 minutes). `result` and `error` record how the sign-in ended. */
-export const connectionStates = sqliteTable("connection_states", {
+export const connectionStates = pgTable("connection_states", {
   id: text("id").primaryKey(),
   connectionId: text("connection_id")
     .notNull()
@@ -243,8 +243,8 @@ export const connectionStates = sqliteTable("connection_states", {
   userId: text("user_id")
     .notNull()
     .references(() => users.id),
-  expiresAt: integer("expires_at").notNull(),
-  usedAt: integer("used_at"),
+  expiresAt: bigint("expires_at", { mode: "number" }).notNull(),
+  usedAt: bigint("used_at", { mode: "number" }),
   /** "connected" or "failed" once the callback finished; null while waiting. */
   result: text("result"),
   /** Why it failed, shown only to a signed-in admin of the team. */
@@ -256,7 +256,7 @@ export const connectionStates = sqliteTable("connection_states", {
  * the first time a connection is used (worker/services/tokens.ts adoptLegacyTokens), so a refresh during the deploy is not lost.
  * A later migration drops this table.
  */
-export const oauthTokens = sqliteTable(
+export const oauthTokens = pgTable(
   "oauth_tokens",
   {
     integrationId: text("integration_id")
@@ -265,8 +265,8 @@ export const oauthTokens = sqliteTable(
     accessTokenEnc: text("access_token_enc").notNull(),
     refreshTokenEnc: text("refresh_token_enc"),
     tokenType: text("token_type").notNull().default("Bearer"),
-    accessExpiresAt: integer("access_expires_at").notNull(),
-    refreshedAt: integer("refreshed_at").notNull(),
+    accessExpiresAt: bigint("access_expires_at", { mode: "number" }).notNull(),
+    refreshedAt: bigint("refreshed_at", { mode: "number" }).notNull(),
     refreshFailures: integer("refresh_failures").notNull().default(0),
     lastError: text("last_error"),
     keyVersion: integer("key_version").notNull(),
@@ -275,7 +275,7 @@ export const oauthTokens = sqliteTable(
 );
 
 /** Legacy: sign-ins in progress before connections existed (replaced by connection_states; a later migration drops it). */
-export const oauthStates = sqliteTable("oauth_states", {
+export const oauthStates = pgTable("oauth_states", {
   id: text("id").primaryKey(),
   integrationId: text("integration_id")
     .notNull()
@@ -283,14 +283,14 @@ export const oauthStates = sqliteTable("oauth_states", {
   userId: text("user_id")
     .notNull()
     .references(() => users.id),
-  expiresAt: integer("expires_at").notNull(),
-  usedAt: integer("used_at"),
+  expiresAt: bigint("expires_at", { mode: "number" }).notNull(),
+  usedAt: bigint("used_at", { mode: "number" }),
   result: text("result"),
   error: text("error"),
 });
 
 /** Keys that callers use to call the router. Only the SHA-256 hash is stored. */
-export const gatewayKeys = sqliteTable(
+export const gatewayKeys = pgTable(
   "gateway_keys",
   {
     id: text("id").primaryKey(), // gk_…
@@ -305,16 +305,16 @@ export const gatewayKeys = sqliteTable(
     createdBy: text("created_by")
       .notNull()
       .references(() => users.id),
-    createdAt: integer("created_at").notNull(),
-    expiresAt: integer("expires_at"),
-    lastUsedAt: integer("last_used_at"),
-    revokedAt: integer("revoked_at"),
+    createdAt: bigint("created_at", { mode: "number" }).notNull(),
+    expiresAt: bigint("expires_at", { mode: "number" }),
+    lastUsedAt: bigint("last_used_at", { mode: "number" }),
+    revokedAt: bigint("revoked_at", { mode: "number" }),
   },
   (t) => [uniqueIndex("gateway_keys_hash_idx").on(t.keyHash), index("gateway_keys_team_idx").on(t.teamId)],
 );
 
 /** Path groups (pg_…): team rules that fold request paths into one route, such as /task/{id}/dessert (docs/path-groups.md). */
-export const pathGroups = sqliteTable(
+export const pathGroups = pgTable(
   "path_groups",
   {
     id: text("id").primaryKey(), // pg_…
@@ -326,17 +326,17 @@ export const pathGroups = sqliteTable(
     kind: text("kind", { enum: ["pattern", "regex"] }).notNull(),
     pattern: text("pattern").notNull(),
     /** Traffic before this time (ms) keeps its old grouping; 0 = regrouped over the whole retained window. */
-    appliesFrom: integer("applies_from").notNull(),
+    appliesFrom: bigint("applies_from", { mode: "number" }).notNull(),
     createdBy: text("created_by")
       .notNull()
       .references(() => users.id),
-    createdAt: integer("created_at").notNull(),
+    createdAt: bigint("created_at", { mode: "number" }).notNull(),
   },
   (t) => [index("path_groups_team_idx").on(t.teamId, t.createdAt)],
 );
 
 /** Personal API tokens (apt_…): a token acts as its owner, like a console session (docs/specs/2026-12-10-api-tokens-and-cli.md). Only the SHA-256 hash is stored. */
-export const apiTokens = sqliteTable(
+export const apiTokens = pgTable(
   "api_tokens",
   {
     id: text("id").primaryKey(), // at_…
@@ -346,15 +346,15 @@ export const apiTokens = sqliteTable(
     name: text("name").notNull(),
     prefix: text("prefix").notNull(),
     tokenHash: text("token_hash").notNull(),
-    createdAt: integer("created_at").notNull(),
-    expiresAt: integer("expires_at"),
-    lastUsedAt: integer("last_used_at"),
+    createdAt: bigint("created_at", { mode: "number" }).notNull(),
+    expiresAt: bigint("expires_at", { mode: "number" }),
+    lastUsedAt: bigint("last_used_at", { mode: "number" }),
   },
   (t) => [uniqueIndex("api_tokens_hash_idx").on(t.tokenHash), index("api_tokens_user_idx").on(t.userId)],
 );
 
 /** Who did what, per team. */
-export const auditEvents = sqliteTable(
+export const auditEvents = pgTable(
   "audit_events",
   {
     id: text("id").primaryKey(), // ev_…
@@ -368,8 +368,8 @@ export const auditEvents = sqliteTable(
     // Integration the event is about (kept as plain text so events survive a deleted integration).
     integrationId: text("integration_id"),
     targetId: text("target_id"),
-    metadata: text("metadata", { mode: "json" }).$type<Record<string, unknown>>(),
-    createdAt: integer("created_at").notNull(),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+    createdAt: bigint("created_at", { mode: "number" }).notNull(),
   },
   (t) => [index("audit_events_team_idx").on(t.teamId, t.createdAt), index("audit_events_integration_idx").on(t.teamId, t.integrationId, t.createdAt)],
 );
@@ -387,12 +387,12 @@ export type ApiToken = typeof apiTokens.$inferSelect;
 export type AuditEvent = typeof auditEvents.$inferSelect;
 export type TeamDomain = typeof teamDomains.$inferSelect;
 
-export const gatewayEndpoints = sqliteTable("gateway_endpoints", {
+export const gatewayEndpoints = pgTable("gateway_endpoints", {
   gatewayId: text("gateway_id").notNull().references(() => gateways.id, { onDelete: "cascade" }),
   endpointId: text("endpoint_id").notNull().references(() => integrations.id, { onDelete: "cascade" }),
 }, (t) => [primaryKey({ columns: [t.gatewayId, t.endpointId] }), index("gateway_endpoints_reverse").on(t.endpointId)]);
 
-export const gatewayAccess = sqliteTable("gateway_access", {
+export const gatewayAccess = pgTable("gateway_access", {
   gatewayId: text("gateway_id").notNull().references(() => gateways.id, { onDelete: "cascade" }),
   keyId: text("key_id").notNull().references(() => gatewayKeys.id, { onDelete: "cascade" }),
 }, (t) => [primaryKey({ columns: [t.gatewayId, t.keyId] }), index("gateway_access_reverse").on(t.keyId)]);
@@ -407,13 +407,13 @@ export type Decisions = {
 };
 
 // Versioned per-team decisions. Raw analytics and request bodies never enter this table.
-export const discovery = sqliteTable("api_discovery", {
+export const discovery = pgTable("api_discovery", {
   teamId: text("team_id").primaryKey().references(() => teams.id, { onDelete: "cascade" }),
   revision: integer("revision").notNull(),
-  state: text("state", { mode: "json" }).notNull().$type<Decisions>(),
+  state: jsonb("state").notNull().$type<Decisions>(),
 });
 
-export const identityRules = sqliteTable(
+export const identityRules = pgTable(
   "identity_rules",
   {
     endpointId: text("endpoint_id")
@@ -423,23 +423,23 @@ export const identityRules = sqliteTable(
       .notNull()
       .references(() => teams.id, { onDelete: "cascade" }),
     revision: integer("revision").notNull(),
-    config: text("config", { mode: "json" }).notNull().$type<import("../worker/identity-model.js").StoredRule>(),
-    history: text("history", { mode: "json" }).notNull().$type<{ by: string; at: number; details: string }[]>(),
-    reviewed: integer("reviewed").notNull().default(0),
+    config: jsonb("config").notNull().$type<import("../worker/identity-model.js").StoredRule>(),
+    history: jsonb("history").notNull().$type<{ by: string; at: number; details: string }[]>(),
+    reviewed: bigint("reviewed", { mode: "number" }).notNull().default(0),
     status: text("status").notNull().default("Pending"),
   },
   (t) => [index("identity_teams").on(t.teamId)],
 );
 
-export const identitySettings = sqliteTable("identity_settings", {
+export const identitySettings = pgTable("identity_settings", {
   teamId: text("team_id")
     .primaryKey()
     .references(() => teams.id, { onDelete: "cascade" }),
   days: integer("days").notNull().default(7),
-  reviewed: integer("reviewed").notNull().default(0),
+  reviewed: bigint("reviewed", { mode: "number" }).notNull().default(0),
 });
 
-export const identityHints = sqliteTable(
+export const identityHints = pgTable(
   "identity_hints",
   {
     endpointId: text("endpoint_id")
@@ -448,12 +448,12 @@ export const identityHints = sqliteTable(
     revision: integer("revision").notNull(),
     path: text("path").notNull(),
     count: integer("count").notNull(),
-    seen: integer("seen").notNull(),
+    seen: bigint("seen", { mode: "number" }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.endpointId, t.revision, t.path] }), index("identity_hint_expiry").on(t.seen)],
 );
 
-export const userRequests = sqliteTable(
+export const userRequests = pgTable(
   "user_requests",
   {
     teamId: text("team_id")
@@ -465,7 +465,7 @@ export const userRequests = sqliteTable(
       .notNull()
       .references(() => integrations.id, { onDelete: "cascade" }),
     gatewayId: text("gateway_id").notNull(),
-    at: integer("at").notNull(),
+    at: bigint("at", { mode: "number" }).notNull(),
     route: text("route").notNull(),
     status: integer("status").notNull(),
     ms: integer("ms").notNull(),
@@ -473,7 +473,7 @@ export const userRequests = sqliteTable(
   (t) => [index("profile_activity").on(t.teamId, t.profileId, t.at), index("activity_expiry").on(t.at)],
 );
 
-export const profileFields = sqliteTable(
+export const profileFields = pgTable(
   "profile_fields",
   {
     teamId: text("team_id")
@@ -486,13 +486,13 @@ export const profileFields = sqliteTable(
     field: text("field").notNull(),
     source: text("source").notNull(),
     valueEnc: text("value_enc").notNull(),
-    at: integer("at").notNull(),
+    at: bigint("at", { mode: "number" }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.teamId, t.profileId, t.endpointId, t.field] }), index("profile_expiry").on(t.at)],
 );
 
 /** Atomic replay protection for gateway activity, retained past the queue retry window. */
-export const gatewayReceipts = sqliteTable("gateway_receipts", {
+export const gatewayReceipts = pgTable("gateway_receipts", {
   id: text("id").primaryKey(),
-  received: integer("received").notNull(),
+  received: bigint("received", { mode: "number" }).notNull(),
 }, (t) => [index("gateway_receipts_expiry").on(t.received)]);

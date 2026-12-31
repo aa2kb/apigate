@@ -9,8 +9,9 @@ import { copyScalarAssets } from "../docs/scripts/scalar/assets.ts";
 await buildCli();
 for (const [name, entry] of [["server", "backend/worker/index.ts"], ["proxy", "backend/worker/proxy/index.ts"]] as const) {
   await build({
-    entryPoints: [entry], outfile: "dist/" + name + ".mjs", bundle: true, format: "esm", platform: "neutral",
-    mainFields: ["module", "main"], conditions: ["worker", "browser"], external: ["cloudflare:*", "node:*"],
+    entryPoints: [entry], outfile: "dist/" + name + ".mjs", bundle: true, format: "esm", platform: "node",
+    mainFields: ["module", "main"], conditions: ["workerd", "worker", "browser"], external: ["cloudflare:*", "node:*", "pg-native"],
+    banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
     define: { "import.meta.env.DEV": "false" },
   });
 }

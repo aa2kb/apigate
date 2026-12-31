@@ -1,6 +1,6 @@
 import { and, eq, ne, or, sql } from "drizzle-orm";
 import type { Db } from "../../db/client";
-import { teamMembers, users, type TeamRole } from "../../db/schema";
+import { teams, teamMembers, users, type TeamRole } from "../../db/schema";
 import { conflict, notFound } from "../lib/errors";
 
 export type MemberRow = {
@@ -45,7 +45,7 @@ const oneMember = (teamId: string, userId: string) => and(eq(teamMembers.teamId,
 
 /**
  * SQL guard for a write that takes ownership away: it matches an owner's row only while another owner exists.
- * It is part of the UPDATE or DELETE itself, so two requests at the same moment can't both pass.
+ * The team lock ensures the count sees the preceding commit, even for changes to different rows.
  */
 const keepsAnOwner = (teamId: string) =>
   or(
@@ -63,16 +63,19 @@ async function refused(db: Db, teamId: string, userId: string, byAdmin = false) 
 
 /** Changes a member's role; a team always keeps at least one owner. */
 export async function setMemberRole(db: Db, teamId: string, userId: string, role: TeamRole): Promise<void> {
-  const current = await getRole(db, teamId, userId);
-  if (current === "owner" && role !== "owner" && (await ownerCount(db, teamId)) <= 1) {
-    throw conflict("A team needs at least one owner");
-  }
-  const changed = await db
-    .update(teamMembers)
-    .set({ role })
-    .where(and(oneMember(teamId, userId), role === "owner" ? undefined : keepsAnOwner(teamId)))
-    .returning({ userId: teamMembers.userId });
-  if (!changed.length) throw await refused(db, teamId, userId);
+  return db.transaction(async tx => {
+    await tx.select({ id: teams.id }).from(teams).where(eq(teams.id, teamId)).for("update");
+    const current = await getRole(tx, teamId, userId);
+    if (current === "owner" && role !== "owner" && (await ownerCount(tx, teamId)) <= 1) {
+      throw conflict("A team needs at least one owner");
+    }
+    const changed = await tx
+      .update(teamMembers)
+      .set({ role })
+      .where(and(oneMember(teamId, userId), role === "owner" ? undefined : keepsAnOwner(teamId)))
+      .returning({ userId: teamMembers.userId });
+    if (!changed.length) throw await refused(tx, teamId, userId);
+  });
 }
 
 /**
@@ -80,12 +83,15 @@ export async function setMemberRole(db: Db, teamId: string, userId: string, role
  * `byAdmin`: an admin is removing someone else, which must never hit an owner, even one promoted this instant.
  */
 export async function removeMember(db: Db, teamId: string, userId: string, { byAdmin = false } = {}): Promise<TeamRole> {
-  const current = await getRole(db, teamId, userId);
-  if (current === "owner" && (await ownerCount(db, teamId)) <= 1) throw conflict("The last owner can't leave the team");
-  const removed = await db
-    .delete(teamMembers)
-    .where(and(oneMember(teamId, userId), keepsAnOwner(teamId), byAdmin ? ne(teamMembers.role, "owner") : undefined))
-    .returning({ role: teamMembers.role });
-  if (!removed.length) throw await refused(db, teamId, userId, byAdmin);
-  return removed[0].role;
+  return db.transaction(async tx => {
+    await tx.select({ id: teams.id }).from(teams).where(eq(teams.id, teamId)).for("update");
+    const current = await getRole(tx, teamId, userId);
+    if (current === "owner" && (await ownerCount(tx, teamId)) <= 1) throw conflict("The last owner can't leave the team");
+    const removed = await tx
+      .delete(teamMembers)
+      .where(and(oneMember(teamId, userId), keepsAnOwner(teamId), byAdmin ? ne(teamMembers.role, "owner") : undefined))
+      .returning({ role: teamMembers.role });
+    if (!removed.length) throw await refused(tx, teamId, userId, byAdmin);
+    return removed[0].role;
+  });
 }

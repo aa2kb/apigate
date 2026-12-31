@@ -1,8 +1,10 @@
+import { query } from "../test/postgres";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getCipher } from "../lib/cipher";
-import migration from "../../db/migrations/0007_connections_endpoints.sql?raw";
+import { createDb } from "../../db/client";
+import { adoptLegacyTokens } from "../services/tokens";
 import { addEndpoint, authorize, connect, createKey, fill, setupEndpoint } from "../test/endpoint";
 import { ACME, createFakeOAuthApi } from "../test/fake-oauth-api";
 import { request } from "../test/request";
@@ -274,22 +276,17 @@ describe("endpoints that existed before connections", () => {
     const cipher = await getCipher(env as never);
     const id = "in_legacy0000000001";
     const t = Date.now();
-    await env.DB.prepare(
-      "insert into integrations (id, team_id, provider, name, status, client_id, client_secret_enc, provider_config, created_by, created_at, updated_at) values (?, ?, 'oauth2', 'Old endpoint', 'connected', 'key123', ?, ?, ?, ?, ?)",
-    )
-      .bind(id, ctx.team.id, await cipher.encrypt("secret456"), JSON.stringify(ACME), me.user.id, t, t)
-      .run();
-    await env.DB.prepare(
-      "insert into oauth_tokens (integration_id, access_token_enc, refresh_token_enc, token_type, access_expires_at, refreshed_at, refresh_failures, key_version) values (?, ?, ?, 'Bearer', ?, ?, 0, ?)",
-    )
-      .bind(id, await cipher.encrypt("at-legacy"), await cipher.encrypt("rt-legacy"), t + 5 * 3600_000, t, cipher.version)
-      .run();
+    await query("insert into integrations (id, team_id, provider, name, status, client_id, client_secret_enc, provider_config, created_by, created_at, updated_at) values ($1, $2, 'oauth2', 'Old endpoint', 'connected', 'key123', $3, $4, $5, $6, $7)", [id, ctx.team.id, await cipher.encrypt("secret456"), JSON.stringify(ACME), me.user.id, t, t]);
+    await query("insert into oauth_tokens (integration_id, access_token_enc, refresh_token_enc, token_type, access_expires_at, refreshed_at, refresh_failures, key_version) values ($1, $2, $3, 'Bearer', $4, $5, 0, $6)", [id, await cipher.encrypt("at-legacy"), await cipher.encrypt("rt-legacy"), t + 5 * 3600_000, t, cipher.version]);
     upstream.state.validAccess.add("at-legacy");
     const { key } = await createKey(ctx);
 
-    // The data steps of migration 0007, run on the legacy rows.
-    const steps = migration.split("--> statement-breakpoint").filter((s) => /INSERT INTO|UPDATE `integrations`/.test(s));
-    for (const step of steps) await env.DB.prepare(step.replace(/^--.*$/gm, "")).run();
+    // A retained legacy record has the same id on both sides after import.
+    await query(`insert into connections (id, team_id, provider, name, status, client_id, client_secret_enc, provider_config, created_by, created_at, updated_at)
+      select id, team_id, provider, name, status, client_id, client_secret_enc, provider_config, created_by, created_at, updated_at
+      from integrations where id=$1`, [id]);
+    await query(`update integrations set connection_id=id, upstream_url=provider_config->>'apiBaseUrl', timeout_seconds=120 where id=$1`, [id]);
+    await adoptLegacyTokens(createDb(env), id);
 
     const integration = await json(await request(`/api/teams/${ctx.team.id}/integrations/${id}`, { as: ctx.owner.as }));
     expect(integration).toMatchObject({ id, name: "Old endpoint", status: "connected", authentication: "oauth", connectionId: id, upstreamUrl: ACME.apiBaseUrl, timeoutSeconds: 120, routePath: null, rateLimitPerMinute: 0, logRequests: true });
@@ -304,12 +301,10 @@ describe("endpoints that existed before connections", () => {
 
     // The previous version, still running during the deploy, rotates the token: the newer one is taken over.
     const newer = t + 60_000;
-    await env.DB.prepare("update oauth_tokens set access_token_enc = ?, refresh_token_enc = ?, refreshed_at = ?, access_expires_at = ? where integration_id = ?")
-      .bind(await cipher.encrypt("at-rotated"), await cipher.encrypt("rt-rotated"), newer, newer + 3600_000, id)
-      .run();
+    await query("update oauth_tokens set access_token_enc = $1, refresh_token_enc = $2, refreshed_at = $3, access_expires_at = $4 where integration_id = $5", [await cipher.encrypt("at-rotated"), await cipher.encrypt("rt-rotated"), newer, newer + 3600_000, id]);
     // Reading the connection takes the newer token over; the access token the gateway already holds stays valid until it expires.
     expect(await json(await request(`/api/teams/${ctx.team.id}/connections/${id}`, { as: ctx.owner.as }))).toMatchObject({ status: "connected" });
-    const row = await env.DB.prepare("select access_token_enc, refreshed_at from connection_tokens where connection_id = ?").bind(id).first<{ access_token_enc: string; refreshed_at: number }>();
+    const row = await query<{ access_token_enc: string; refreshed_at: number }>("select access_token_enc, refreshed_at::float8 from connection_tokens where connection_id = $1", [id]);
     expect(row!.refreshed_at).toBe(newer);
     expect(await cipher.decrypt(row!.access_token_enc)).toBe("at-rotated");
   });
