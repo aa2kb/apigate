@@ -52,7 +52,7 @@ apigate login --token apt_YOUR_TOKEN   # saves the token for your user only
 apigate teams list                     # shows the teams you can manage
 ```
 
-To see a request pass and then fail with no account, run the local demo. It needs pnpm 12.29.0 and Node 24.22.x or 26.12 or newer.
+To see a request pass and then fail with no account, run the local demo. It needs pnpm 12.29.0 and Node 24.22.x or 26.12 or newer. Install PostgreSQL 16 or newer with the server tools on your PATH. Tests and the demo start a disposable local cluster using `pg_config`. To use your own local server, set `TEST_POSTGRES_URL` to a loopback URL with permission to create a temporary database.
 
 ```sh
 git clone https://github.com/aa2kb/apigate.git
@@ -94,11 +94,14 @@ APIGate runs on Cloudflare. A deployment needs:
 | Piece | Used for |
 | --- | --- |
 | Workers | The gateway, the management API and the proxy |
-| D1 | Teams, endpoints, keys and settings |
+| PostgreSQL via Hyperdrive | Teams, endpoints, keys and settings |
+| Workers KV and Queues | Gateway snapshots and asynchronous usage events |
 | Durable Objects | Storing provider tokens for OAuth connections |
 | Analytics Engine | Request counts and latency |
 | R2 | Profile pictures |
 | Email | Invitations |
+
+Bind only the Backend to PostgreSQL using `HYPERDRIVE`, with query caching disabled. Use a direct database URL on port 5432 with `sslmode=verify-full` for the release job. Pass it as `POSTGRES_MIGRATION_URL` to `pnpm --dir backend run db:migrate` before deploying. The new migration history lives in `backend/db/postgres`. These migrations create a fresh schema and do not copy data from an existing SQLite installation. Back up existing databases before upgrading.
 
 You also need an identity provider (Clerk), encryption keys and DNS for your domains.
 

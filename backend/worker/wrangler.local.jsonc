@@ -26,12 +26,5 @@
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["IntegrationToken"] }],
 	"analytics_engine_datasets": [{ "binding": "GATEWAY_ANALYTICS", "dataset": "apigate_requests_local" }],
 	"r2_buckets": [{ "binding": "AVATARS", "bucket_name": "apigate-avatars-local" }],
-	"d1_databases": [
-		{
-			"binding": "DB",
-			"database_name": "apigate-local",
-			"database_id": "00000000-0000-0000-0000-000000000000",
-			"migrations_dir": "../migrations"
-		}
-	]
+	"hyperdrive": [{ "binding": "HYPERDRIVE", "id": "00000000000000000000000000000000" }]
 }

@@ -1,6 +1,6 @@
 import { eq, isNull, ne } from "drizzle-orm";
 import type { Context, Next } from "hono";
-import { createDb } from "../../db/client";
+import { transaction, createDb } from "../../db/client";
 import { gateways, teamDomains, gatewayAccess, gatewayKeys, gatewayEndpoints, integrations, connections, connectionTokens, identityRules } from "../../db/schema";
 import { tokenStub } from "../gateway/token-stub";
 import { getCipher } from "../lib/cipher";
@@ -9,19 +9,19 @@ import { defaultGatewayId } from "../lib/ids";
 import type { AppEnv, Bindings } from "../types";
 import { directoryKey, directoryName, unpack, type DirectoryEnv, type Snapshot } from "./snapshot";
 
-// A single D1 batch gives every host the same consistent view. Select only fields
+// A repeatable-read transaction gives every host the same consistent view. Select only fields
 // the gateway uses. Never read recoverable gateway keys or refresh tokens.
 export async function projections(env: Bindings) {
-  const db = createDb(env.DB);
-  const [hosts, custom, keys, endpoints, credentials, tokens, rules] = await db.batch([
-    db.select({ id: gateways.id, teamId: gateways.teamId, slug: gateways.slug }).from(gateways),
-    db.select({ id: teamDomains.gatewayId, teamId: teamDomains.teamId, hostname: teamDomains.hostname }).from(teamDomains)
+  const db = createDb(env.HYPERDRIVE);
+  const [hosts, custom, keys, endpoints, credentials, tokens, rules] = await transaction(db, tx => [
+    tx.select({ id: gateways.id, teamId: gateways.teamId, slug: gateways.slug }).from(gateways),
+    tx.select({ id: teamDomains.gatewayId, teamId: teamDomains.teamId, hostname: teamDomains.hostname }).from(teamDomains)
       .where(ne(teamDomains.status, "failed")),
-    db.select({ gateway: gatewayAccess.gatewayId, team: gatewayKeys.teamId, id: gatewayKeys.id,
+    tx.select({ gateway: gatewayAccess.gatewayId, team: gatewayKeys.teamId, id: gatewayKeys.id,
       keyHash: gatewayKeys.keyHash, integrationId: gatewayKeys.integrationId, expiresAt: gatewayKeys.expiresAt })
       .from(gatewayAccess).innerJoin(gatewayKeys, eq(gatewayAccess.keyId, gatewayKeys.id))
       .where(isNull(gatewayKeys.revokedAt)).orderBy(gatewayKeys.id),
-    db.select({
+    tx.select({
       gateway: gatewayEndpoints.gatewayId,
       target: {
         id: integrations.id, teamId: integrations.teamId, connectionId: integrations.connectionId,
@@ -30,13 +30,13 @@ export async function projections(env: Bindings) {
         allowedOrigins: integrations.allowedOrigins, logRequests: integrations.logRequests, transform: integrations.transform,
       },
     }).from(gatewayEndpoints).innerJoin(integrations, eq(gatewayEndpoints.endpointId, integrations.id)).orderBy(integrations.id),
-    db.select({
+    tx.select({
       id: connections.id, teamId: connections.teamId, provider: connections.provider, status: connections.status,
       clientId: connections.clientId, clientSecretEnc: connections.clientSecretEnc, providerConfig: connections.providerConfig,
     }).from(connections),
-    db.select({ id: connectionTokens.connectionId, accessTokenEnc: connectionTokens.accessTokenEnc, accessExpiresAt: connectionTokens.accessExpiresAt }).from(connectionTokens),
-    db.select({ id: identityRules.endpointId, teamId: identityRules.teamId, config: identityRules.config, revision: identityRules.revision }).from(identityRules),
-  ]);
+    tx.select({ id: connectionTokens.connectionId, accessTokenEnc: connectionTokens.accessTokenEnc, accessExpiresAt: connectionTokens.accessExpiresAt }).from(connectionTokens),
+    tx.select({ id: identityRules.endpointId, teamId: identityRules.teamId, config: identityRules.config, revision: identityRules.revision }).from(identityRules),
+  ], true);
   const byId = new Map<string, Snapshot>();
   const records = new Map<string, Snapshot>();
   for (const { id, teamId, slug } of hosts) {

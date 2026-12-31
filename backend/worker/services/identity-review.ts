@@ -1,5 +1,5 @@
 import { and, asc, eq, gte, lt, sql } from "drizzle-orm";
-import { createDb, type Db } from "../../db/client";
+import { transaction, createDb, type Db } from "../../db/client";
 import { identityHints as hints, identityRules as rules, identitySettings as prefs, integrations, profileFields, userRequests } from "../../db/schema";
 import { labels, type Rule } from "../schemas-identity";
 import type { Bindings } from "../types";
@@ -25,7 +25,7 @@ export async function reviewIdentity(db: Db, teamId: string, time: number, key?:
       and(
         eq(rules.teamId, teamId),
         eq(integrations.logRequests, true),
-        sql`json_extract(config,'$.automatic')=1 AND (json_extract(config,'$.jwt') IS NOT NULL OR json_extract(config,'$.server') IS NOT NULL)`,
+        sql`(config->>'automatic')::boolean AND (config->>'jwt' IS NOT NULL OR config->>'server' IS NOT NULL)`,
       ),
     )
     .orderBy(asc(rules.reviewed), asc(rules.endpointId))
@@ -121,11 +121,11 @@ export async function reviewIdentity(db: Db, teamId: string, time: number, key?:
   }
 }
 export async function identityMaintenance(env: Bindings, time = Date.now()) {
-  const db = createDb(env.DB);
-  await db.batch([
-    db.delete(hints).where(lt(hints.seen, time - DAY)),
-    db.delete(userRequests).where(sql`at < ${time}-${DAY}*coalesce((select days from identity_settings where team_id=user_requests.team_id),7)`),
-    db.delete(profileFields).where(sql`at < ${time}-${DAY}*coalesce((select days from identity_settings where team_id=profile_fields.team_id),7)`),
+  const db = createDb(env.HYPERDRIVE);
+  await transaction(db, tx => [
+    tx.delete(hints).where(lt(hints.seen, time - DAY)),
+    tx.delete(userRequests).where(sql`at < ${time}::bigint-${DAY}::bigint*coalesce((select days from identity_settings where team_id=user_requests.team_id),7)`),
+    tx.delete(profileFields).where(sql`at < ${time}::bigint-${DAY}::bigint*coalesce((select days from identity_settings where team_id=profile_fields.team_id),7)`),
   ]);
   if (new Date(time).getUTCHours() !== 3) return;
   const teams = await db.selectDistinct({ id: rules.teamId }).from(rules);

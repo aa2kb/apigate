@@ -54,7 +54,7 @@ export async function changeSlug(db: Db, gateway: Gateway, value: string) {
       .returning({ id: gateways.id });
     if (updated) return { changed: true, retryAt: null };
   } catch (error) {
-    if (/UNIQUE constraint failed: (gateways|teams)\.slug/.test(String((error as Error).cause ?? error))) throw conflict("This team domain is already taken");
+    if (/duplicate key.*(gateways|teams)_slug/i.test(String((error as Error).cause ?? error))) throw conflict("This team domain is already taken");
     throw error;
   }
   const current = await db.query.gateways.findFirst({ where: owned });

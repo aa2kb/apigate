@@ -1,6 +1,6 @@
 import { and, asc, count, eq, sql } from "drizzle-orm";
 import type { z } from "zod";
-import type { Db } from "../../db/client";
+import { transaction, type Db } from "../../db/client";
 import { connections, gatewayKeys, gateways, integrations, pathGroups, teamMembers, users, type Team } from "../../db/schema";
 import type { SharingQuery } from "../schemas-workspace";
 import { notFound } from "../lib/errors";
@@ -20,16 +20,16 @@ export async function sharing(db: Db, team: Team, query: z.infer<typeof SharingQ
     ? sql`case when ${gateways.id} = ${defaultGatewayId(team.id)} then ${team.createdBy} else ${gateways.createdBy} end`
     : table.createdBy;
   const inTeam = eq(teamMembers.teamId, team.id);
-  // json_each costs one binding even for the full batch of 100.
-  const [rows, members, [total]] = await db.batch([
-    db.select({ id: table.id, ...person }).from(table)
+  // A JSON array costs one binding even for the full batch of 100.
+  const [rows, members, [total]] = await transaction(db, tx => [
+    tx.select({ id: table.id, ...person }).from(table)
       .leftJoin(teamMembers, and(inTeam, eq(teamMembers.userId, owner)))
       .leftJoin(users, eq(users.id, teamMembers.userId))
-      .where(and(eq(table.teamId, team.id), sql`${table.id} in (select value from json_each(${JSON.stringify(ids)}))`)),
-    db.select(person).from(teamMembers).innerJoin(users, eq(users.id, teamMembers.userId))
+      .where(and(eq(table.teamId, team.id), sql`${table.id} in (select value from jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))`)),
+    tx.select(person).from(teamMembers).innerJoin(users, eq(users.id, teamMembers.userId))
       .where(inTeam).orderBy(asc(teamMembers.joinedAt), asc(teamMembers.userId)).limit(5),
-    db.select({ n: count() }).from(teamMembers).where(inTeam),
-  ]);
+    tx.select({ n: count() }).from(teamMembers).where(inTeam),
+  ], true);
   if (rows.length !== ids.length) throw notFound("Resource");
   const owners = new Map(rows.map(({ id, userId, name, imageUrl }) => [id, userId ? { userId, name, imageUrl } : null]));
   return {

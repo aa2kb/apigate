@@ -1,5 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
-import type { Db } from "../../db/client";
+import { transaction, type Db } from "../../db/client";
 import { identityHints, identityRules, profileFields, userRequests } from "../../db/schema";
 import { getCipher } from "../lib/cipher";
 import { sha256Hex } from "../lib/hash";
@@ -57,17 +57,17 @@ export async function observeIdentity(db: Db, env: Pick<Bindings, "TOKEN_ENCRYPT
       .values(rows)
       .onConflictDoUpdate({
         target: [identityHints.endpointId, identityHints.revision, identityHints.path],
-        set: { count: sql`case when seen < excluded.seen-86400000 then 1 else min(count+1,1000000) end`, seen: sql`max(seen,excluded.seen)` },
+        set: { count: sql`case when identity_hints.seen < excluded.seen-86400000 then 1 else least(identity_hints.count+1,1000000) end`, seen: sql`greatest(identity_hints.seen,excluded.seen)` },
       });
   }
   if (!profile) return;
   const { profileId, records } = profile;
-  await db.batch([
-    db
+  await transaction(db, tx => [
+    tx
       .insert(userRequests)
       .values({ teamId, profileId, endpointId, gatewayId, requestId, at, route: route(req.method, o.path), status, ms })
       .onConflictDoNothing(),
-    db
+    tx
       .insert(profileFields)
       .values(records)
       .onConflictDoUpdate({

@@ -1,5 +1,5 @@
 import { and, desc, eq, gt } from "drizzle-orm";
-import type { Db } from "../../db/client";
+import { transaction, type Db } from "../../db/client";
 import { teamInvitations, teamMembers, teams, users, type TeamInvitation, type User } from "../../db/schema";
 import { conflict, HttpError, notFound } from "../lib/errors";
 import { newId } from "../lib/ids";
@@ -80,12 +80,12 @@ async function pendingFor(db: Db, invitationId: string, user: User): Promise<Tea
 export async function acceptInvitation(db: Db, invitationId: string, user: User): Promise<TeamInvitation> {
   const inv = await pendingFor(db, invitationId, user);
   const t = now();
-  await db.batch([
-    db
+  await transaction(db, tx => [
+    tx
       .insert(teamMembers)
       .values({ teamId: inv.teamId, userId: user.id, role: inv.role, joinedAt: t, invitedBy: inv.invitedBy })
       .onConflictDoNothing(),
-    db.update(teamInvitations).set({ status: "accepted", respondedAt: t }).where(eq(teamInvitations.id, inv.id)),
+    tx.update(teamInvitations).set({ status: "accepted", respondedAt: t }).where(eq(teamInvitations.id, inv.id)),
   ]);
   return { ...inv, status: "accepted", respondedAt: t };
 }

@@ -8,11 +8,11 @@ import { getGateway } from "./gateways";
 import { listPathGroups, toRule } from "./path-groups";
 import { discoverySql, hierarchy, initial, matches, remember, ROW_LIMIT, type Decisions, type Row, type Tree } from "./discovery-model";
 
-// Keep endpoint decisions in D1 when the switch only needs two properties.
+// Keep endpoint decisions in Postgres when the switch only needs two properties.
 export async function groupingSettings(db: Db, teamId: string) {
   const [row] = await db.select({
-    enabled: sql<number>`json_extract(${discovery.state}, '$.enabled')`,
-    review: sql<string>`json_extract(${discovery.state}, '$.review')`,
+    enabled: sql<boolean>`(${discovery.state}->>'enabled')::boolean`,
+    review: sql<string>`${discovery.state}->>'review'`,
   }).from(discovery).where(eq(discovery.teamId, teamId));
   if (row) return { enabled: Boolean(row.enabled), review: JSON.parse(row.review) as Decisions["review"] };
   const { enabled, review } = initial();
@@ -39,8 +39,8 @@ export async function save(db: Db, snapshot: Snapshot) {
         .insert(discovery)
         .values({ teamId, ...next })
         .onConflictDoNothing();
-  const result = await write.run();
-  if (!result.meta.changes) throw conflict("Discovery changed. Refresh and try again.");
+  const result = await write;
+  if (!result.rowCount) throw conflict("Discovery changed. Refresh and try again.");
   snapshot.revision++;
 }
 

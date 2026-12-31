@@ -1,5 +1,5 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import type { Db } from "../../db/client";
+import { transaction, type Db } from "../../db/client";
 import { connections, gatewayAccess, gatewayEndpoints, gatewayKeys, gateways, integrations, teamDomains } from "../../db/schema";
 import { badRequest, conflict, notFound } from "../lib/errors";
 import { defaultGatewayId, newId } from "../lib/ids";
@@ -15,14 +15,14 @@ export async function getGateway(db: Db, teamId: string, id = defaultGatewayId(t
 
 export async function listGateways(db: Db, teamId: string, base: string, id?: string) {
   const owned = and(eq(gateways.teamId, teamId), id ? eq(gateways.id, id) : undefined);
-  const [rows, endpoints, keys, domains] = await db.batch([
-    db.select().from(gateways).where(owned).orderBy(asc(gateways.createdAt)),
-    db.select({ gatewayId: gateways.id, id: gatewayEndpoints.endpointId }).from(gateways)
+  const [rows, endpoints, keys, domains] = await transaction(db, tx => [
+    tx.select().from(gateways).where(owned).orderBy(asc(gateways.createdAt)),
+    tx.select({ gatewayId: gateways.id, id: gatewayEndpoints.endpointId }).from(gateways)
       .innerJoin(gatewayEndpoints, eq(gateways.id, gatewayEndpoints.gatewayId)).where(owned),
-    db.select({ gatewayId: gateways.id, id: gatewayAccess.keyId }).from(gateways)
+    tx.select({ gatewayId: gateways.id, id: gatewayAccess.keyId }).from(gateways)
       .innerJoin(gatewayAccess, eq(gateways.id, gatewayAccess.gatewayId)).where(owned),
-    db.select().from(teamDomains).where(and(eq(teamDomains.teamId, teamId), eq(teamDomains.isPrimary, true), eq(teamDomains.status, "active"))),
-  ]);
+    tx.select().from(teamDomains).where(and(eq(teamDomains.teamId, teamId), eq(teamDomains.isPrimary, true), eq(teamDomains.status, "active"))),
+  ], true);
   if (id && !rows.length) throw notFound("Gateway");
   return rows.map((row) => {
     const host = teamHost(row.slug, base);
@@ -38,13 +38,13 @@ export async function listGateways(db: Db, teamId: string, base: string, id?: st
 /** Only names and relationship fields. Never select key material or provider configuration. */
 export async function network(db: Db, teamId: string, base: string, id?: string) {
   const rows = await listGateways(db, teamId, base, id);
-  const [endpoints, keys, auth] = await db.batch([
-    db.select({ id: integrations.id, name: integrations.name, routePath: integrations.routePath, connectionId: integrations.connectionId })
+  const [endpoints, keys, auth] = await transaction(db, tx => [
+    tx.select({ id: integrations.id, name: integrations.name, routePath: integrations.routePath, connectionId: integrations.connectionId })
       .from(integrations).where(eq(integrations.teamId, teamId)),
-    db.select({ id: gatewayKeys.id, name: gatewayKeys.name, integrationId: gatewayKeys.integrationId, expiresAt: gatewayKeys.expiresAt })
+    tx.select({ id: gatewayKeys.id, name: gatewayKeys.name, integrationId: gatewayKeys.integrationId, expiresAt: gatewayKeys.expiresAt })
       .from(gatewayKeys).where(and(eq(gatewayKeys.teamId, teamId), isNull(gatewayKeys.revokedAt))),
-    db.select({ id: connections.id, name: connections.name }).from(connections).where(eq(connections.teamId, teamId)),
-  ]);
+    tx.select({ id: connections.id, name: connections.name }).from(connections).where(eq(connections.teamId, teamId)),
+  ], true);
   const visible = endpoints.filter((e) => rows.some((g) => g.endpointIds.includes(e.id)));
   return {
     gateways: rows, endpoints: visible, keys: keys.filter((k) => rows.some((g) => g.keyIds.includes(k.id))),
@@ -53,39 +53,42 @@ export async function network(db: Db, teamId: string, base: string, id?: string)
 }
 
 type Change = { name?: string; endpointIds?: string[]; keyIds?: string[] };
-type Item = Parameters<Db["batch"]>[0][number];
+type Item = PromiseLike<unknown>;
 type Batch = [Item, ...Item[]];
 
-async function apply(db: Db, changes: Batch) {
+async function apply(db: Db, changes: (tx: Db) => Batch) {
   try {
-    await db.batch(changes);
+    await transaction(db, changes);
   } catch (error) {
     const message = String((error as Error).cause ?? error);
     if (message.includes("Gateway route conflict")) throw conflict("Two endpoints would use the same method and path on this gateway.");
-    if (/Invalid gateway assignment|FOREIGN KEY/.test(message)) throw badRequest("Select resources in this team.");
-    if (message.includes("UNIQUE")) throw conflict("Choose a unique gateway name or address.");
+    if (/Invalid gateway assignment|foreign key/i.test(message)) throw badRequest("Select resources in this team.");
+    if (/duplicate key/i.test(message)) throw conflict("Choose a unique gateway name or address.");
     throw error;
   }
 }
 
-/** json_each binds an entire selection once, including large teams. The database checks
+/** jsonb_array_elements_text binds an entire selection once, including large teams. The database checks
  * both ends of each link and route uniqueness before committing the batch. */
 export async function saveGateway(db: Db, teamId: string, input: Change, actor: string, existing?: string) {
   const id = existing ?? newId("gw");
   if (existing) await getGateway(db, teamId, id);
   if (!existing && !input.name) throw badRequest("Enter a gateway name.");
-  const changes: Batch = existing
-    ? [db.update(gateways).set(input.name ? { name: input.name } : { name: sql`name` }).where(and(eq(gateways.teamId, teamId), eq(gateways.id, id)))]
-    : [db.insert(gateways).values({ id, teamId, createdBy: actor, name: input.name!, slug: await uniqueRandomSlug(db), createdAt: now() })];
-  if (input.endpointIds) {
-    changes.push(db.delete(gatewayEndpoints).where(eq(gatewayEndpoints.gatewayId, id)));
-    changes.push(db.insert(gatewayEndpoints).select(sql`SELECT ${id}, value FROM json_each(${JSON.stringify(input.endpointIds)})`));
-  }
-  if (input.keyIds) {
-    changes.push(db.delete(gatewayAccess).where(eq(gatewayAccess.gatewayId, id)));
-    changes.push(db.insert(gatewayAccess).select(sql`SELECT ${id}, value FROM json_each(${JSON.stringify(input.keyIds)})`));
-  }
-  await apply(db, changes);
+  const slug = existing ? "" : await uniqueRandomSlug(db);
+  await apply(db, tx => {
+    const changes: Batch = existing
+      ? [tx.update(gateways).set(input.name ? { name: input.name } : { name: sql`name` }).where(and(eq(gateways.teamId, teamId), eq(gateways.id, id)))]
+      : [tx.insert(gateways).values({ id, teamId, createdBy: actor, name: input.name!, slug, createdAt: now() })];
+    if (input.endpointIds) {
+      changes.push(tx.delete(gatewayEndpoints).where(eq(gatewayEndpoints.gatewayId, id)));
+      changes.push(tx.insert(gatewayEndpoints).select(sql`SELECT ${id}, value FROM jsonb_array_elements_text(${JSON.stringify(input.endpointIds)}::jsonb)`));
+    }
+    if (input.keyIds) {
+      changes.push(tx.delete(gatewayAccess).where(eq(gatewayAccess.gatewayId, id)));
+      changes.push(tx.insert(gatewayAccess).select(sql`SELECT ${id}, value FROM jsonb_array_elements_text(${JSON.stringify(input.keyIds)}::jsonb)`));
+    }
+    return changes;
+  });
   return id;
 }
 
@@ -94,11 +97,11 @@ export async function assign(db: Db, teamId: string, type: "key" | "endpoint", i
   const [owned] = await db.select({ id: resource.id }).from(resource).where(and(eq(resource.id, id), eq(resource.teamId, teamId)));
   if (!owned) throw notFound("Resource");
   const selection = JSON.stringify(ids);
-  await apply(db, type === "key" ? [
-    db.delete(gatewayAccess).where(eq(gatewayAccess.keyId, id)),
-    db.insert(gatewayAccess).select(sql`SELECT value, ${id} FROM json_each(${selection})`),
+  await apply(db, tx => type === "key" ? [
+    tx.delete(gatewayAccess).where(eq(gatewayAccess.keyId, id)),
+    tx.insert(gatewayAccess).select(sql`SELECT value, ${id} FROM jsonb_array_elements_text(${selection}::jsonb)`),
   ] : [
-    db.delete(gatewayEndpoints).where(eq(gatewayEndpoints.endpointId, id)),
-    db.insert(gatewayEndpoints).select(sql`SELECT value, ${id} FROM json_each(${selection})`),
+    tx.delete(gatewayEndpoints).where(eq(gatewayEndpoints.endpointId, id)),
+    tx.insert(gatewayEndpoints).select(sql`SELECT value, ${id} FROM jsonb_array_elements_text(${selection}::jsonb)`),
   ]);
 }

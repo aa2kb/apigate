@@ -3,7 +3,7 @@ import type { Team, TeamRole, User } from "../db/schema";
 
 /** Bindings and secrets available to the Worker (see wrangler.jsonc + Cloudflare secrets). */
 export type Bindings = {
-  DB: D1Database;
+  HYPERDRIVE: Hyperdrive;
   GATEWAY_KV?: KVNamespace;
   GATEWAY_EVENTS?: Queue<import("./directory/events").GatewayEvent>;
   ASSETS: Fetcher;

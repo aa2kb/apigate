@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { query } from "../test/postgres";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { connect, fill, setupEndpoint } from "../test/endpoint";
@@ -25,7 +25,7 @@ async function saved() {
     return ((await res.json()) as { connection: { status: string; hasClientSecret: boolean; token: unknown } }).connection;
   };
   const storedSecret = async () =>
-    (await env.DB.prepare("select client_secret_enc from connections where id = ?").bind(ctx.connection.id).first<{ client_secret_enc: string | null }>())!.client_secret_enc;
+    (await query<{ client_secret_enc: string | null }>("select client_secret_enc from connections where id = $1", [ctx.connection.id]))!.client_secret_enc;
   return { ...ctx, patch, storedSecret };
 }
 

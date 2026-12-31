@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { query } from "../test/postgres";
 import { afterEach, expect, it, vi } from "vitest";
 import { addEndpoint, createKey, setupEndpoint } from "../test/endpoint";
 import { request } from "../test/request";
@@ -79,9 +80,9 @@ it("replayed and out-of-order activity is atomic, scoped and cannot double count
   await expect(applyEvent(local,{...event,id:randomId(12)})).rejects.toThrow();
   await Promise.all([applyEvent(local,event),applyEvent(local,event)]);
   await applyEvent(local,await eventFor(local,randomId(12),{...input,identity:undefined,at:at-1}));
-  const count=async (table:string) => env.DB.prepare("SELECT COUNT(*) AS n FROM "+table+" WHERE endpoint_id=?").bind(endpointId).first("n");
+  const count=async (table:string) => (await query("SELECT COUNT(*)::int AS n FROM "+table+" WHERE endpoint_id=$1", [endpointId])).n;
   expect(await count("user_requests")).toBe(1);
   expect(await count("profile_fields")).toBe(1);
-  expect(await env.DB.prepare("SELECT count FROM identity_hints WHERE endpoint_id=?").bind(endpointId).first("count")).toBe(1);
-  expect(await env.DB.prepare("SELECT last_used_at FROM gateway_keys WHERE id=?").bind(keyId).first("last_used_at")).toBe(at);
+  expect((await query("SELECT count FROM identity_hints WHERE endpoint_id=$1", [endpointId])).count).toBe(1);
+  expect((await query("SELECT last_used_at::float8 FROM gateway_keys WHERE id=$1", [keyId])).last_used_at).toBe(at);
 });

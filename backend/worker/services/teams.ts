@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import type { Db } from "../../db/client";
+import { transaction, type Db } from "../../db/client";
 import { teamMembers, teams, type Team, type TeamRole, type User } from "../../db/schema";
 import { newId } from "../lib/ids";
 import { now } from "../lib/time";
@@ -13,9 +13,9 @@ export async function createTeam(db: Db, user: User, name: string, isPersonal = 
   const t = now();
   const slug = await uniqueRandomSlug(db);
   const team: Team = { id: newId("tm"), name: name.trim(), slug, isPersonal, createdBy: user.id, createdAt: t, updatedAt: t };
-  await db.batch([
-    db.insert(teams).values(team),
-    db.insert(teamMembers).values({ teamId: team.id, userId: user.id, role: "owner", joinedAt: t }),
+  await transaction(db, tx => [
+    tx.insert(teams).values(team),
+    tx.insert(teamMembers).values({ teamId: team.id, userId: user.id, role: "owner", joinedAt: t }),
   ]);
   return team;
 }

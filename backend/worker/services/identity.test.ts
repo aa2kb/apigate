@@ -14,7 +14,7 @@ import type { Rule } from "../schemas-identity";
 
 vi.mock("../email/send", async () => (await import("../test/fake-email")).fakeEmailModule());
 afterEach(() => vi.restoreAllMocks());
-const db = createDb(env.DB);
+const db = createDb(env.HYPERDRIVE);
 const local = env as unknown as Bindings;
 async function setup(name: string) {
   const ctx = await setupEndpoint(name + "@example.com");

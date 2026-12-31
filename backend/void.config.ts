@@ -2,6 +2,7 @@
 import { defineConfig } from "void/config";
 
 export default defineConfig({
+  database: "pg",
   routing: { notFound: "404-page" },
   worker: { compatibility_date: "2026-12-01", compatibility_flags: ["nodejs_compat"] },
   cloudflare: {
@@ -22,7 +23,7 @@ export default defineConfig({
       { tag: "v2", renamed_classes: [{ from: "IntegrationToken", to: "IntegrationTokenDurableObject" }] },
     ],
     send_email: [{name:"EMAIL"}],
-    d1_databases: [{binding:"DB",database_name:"apigate-local",database_id:"00000000-0000-0000-0000-000000000000",migrations_dir:"migrations"}],
+    hyperdrive: [{ binding: "HYPERDRIVE", id: "00000000000000000000000000000000" }],
     analytics_engine_datasets: [{binding:"GATEWAY_ANALYTICS",dataset:"apigate_local"}],
     r2_buckets: [{binding:"AVATARS",bucket_name:"apigate-local"}],
   },

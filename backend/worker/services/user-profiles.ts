@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
-import type { Db } from "../../db/client";
+import { transaction, type Db } from "../../db/client";
 import { gateways, identitySettings as prefs, integrations, profileFields as fields, userRequests as events } from "../../db/schema";
 import type { Cipher } from "../lib/crypto";
 import { notFound } from "../lib/errors";
@@ -21,20 +21,20 @@ const endpointJoin = and(eq(integrations.id, events.endpointId), eq(integrations
 
 async function hydrate(db: Db, cipher: Cipher, teamId: string, ids: string[], since: number) {
   if (!ids.length) return [];
-  const [seen, values] = await db.batch([
-    db
-      .select({ ...scope, profileId: events.profileId, first: sql<number>`min(${events.at})`, last: sql<number>`max(${events.at})` })
+  const [seen, values] = await transaction(db, tx => [
+    tx
+      .select({ ...scope, profileId: events.profileId, first: sql<number>`min(${events.at})`.mapWith(Number), last: sql<number>`max(${events.at})`.mapWith(Number) })
       .from(events)
       .innerJoin(integrations, endpointJoin)
       .leftJoin(gateways, gatewayJoin)
       .where(and(eq(events.teamId, teamId), inArray(events.profileId, ids), gte(events.at, since)))
-      .groupBy(events.profileId, events.gatewayId, events.endpointId),
-    db
+      .groupBy(events.profileId, events.gatewayId, events.endpointId, gateways.name, integrations.name),
+    tx
       .select()
       .from(fields)
       .where(and(eq(fields.teamId, teamId), inArray(fields.profileId, ids), gte(fields.at, since)))
       .orderBy(desc(fields.at)),
-  ]);
+  ], true);
   const profiles: Profile[] = [];
   for (const profileId of ids) {
     const scopes = seen.filter((s) => s.profileId === profileId);
@@ -139,21 +139,21 @@ export async function userDetail(
     lt(events.at, time + 1),
   );
   const bucket = sql<number>`cast((${events.at}-${start}) / ${width} as integer)`;
-  const totalsQuery = db
+  const totalsQuery = (db: Db) => db
       .select({
-        requests: sql<number>`count(*)`,
-        errorRate: sql<number>`coalesce(round(avg(${events.status}>=400)*100,2),0)`,
-        average: sql<number>`coalesce(round(avg(${events.ms})),0)`,
-        endpoints: sql<number>`count(distinct ${events.endpointId})`,
+        requests: sql<number>`count(*)::int`,
+        errorRate: sql<number>`coalesce(round(avg((${events.status}>=400)::int)*100,2),0)::float8`,
+        average: sql<number>`coalesce(round(avg(${events.ms})),0)::float8`,
+        endpoints: sql<number>`count(distinct ${events.endpointId})::int`,
       })
       .from(events)
       .where(where);
-  const trendQuery = db
-      .select({ bucket, errors: sql<number>`sum(${events.status}>=400)`, count: sql<number>`count(*)` })
+  const trendQuery = (db: Db) => db
+      .select({ bucket, errors: sql<number>`sum((${events.status}>=400)::int)::int`, count: sql<number>`count(*)::int` })
       .from(events)
       .where(where)
-      .groupBy(bucket);
-  const pageQuery = db
+      .groupBy(sql`1`);
+  const pageQuery = (db: Db) => db
       .select({ ...scope, route: events.route, status: events.status, ms: events.ms, at: events.at })
       .from(events)
       .innerJoin(integrations, endpointJoin)
@@ -163,26 +163,26 @@ export async function userDetail(
       .limit(section ? 26 : 100)
       .offset(offset);
   // Check retained identity without reading encrypted fields for the traffic views.
-  const exists = db.select({ id: fields.profileId }).from(fields)
+  const exists = (db: Db) => db.select({ id: fields.profileId }).from(fields)
     .where(and(eq(fields.teamId, teamId), eq(fields.profileId, profileId), eq(fields.field, "id"), gte(fields.at, since))).limit(1);
   if (section === "activity") {
-    const [found, rows] = await db.batch([exists, pageQuery]);
+    const [found, rows] = await transaction(db, tx => [exists(tx), pageQuery(tx)], true);
     if (!found.length) throw notFound("User profile");
     return { days, activity: rows.slice(0, 25), next: rows.length > 25 ? offset + 25 : null };
   }
   if (section === "totals") {
-    const [found, [stats]] = await db.batch([exists, totalsQuery]);
+    const [found, [stats]] = await transaction(db, tx => [exists(tx), totalsQuery(tx)], true);
     if (!found.length) throw notFound("User profile");
     return { days, ...stats };
   }
   if (section === "trend") {
-    const [found, points] = await db.batch([exists, trendQuery]);
+    const [found, points] = await transaction(db, tx => [exists(tx), trendQuery(tx)], true);
     if (!found.length) throw notFound("User profile");
     return { days, trend: makeTrend(points, start, size, width) };
   }
   const [[user], [[stats], points, activity]] = await Promise.all([
     hydrate(db, cipher, teamId, [profileId], since),
-    db.batch([totalsQuery, trendQuery, pageQuery]),
+    transaction(db, tx => [totalsQuery(tx), trendQuery(tx), pageQuery(tx)], true),
   ]);
   if (!user) throw notFound("User profile");
   return { user, days, ...stats, trend: makeTrend(points, start, size, width), activity };
@@ -198,19 +198,19 @@ function makeTrend(points: { bucket: number; count: number; errors: number }[], 
   return trend;
 }
 export async function erase(db: Db, teamId: string, actorUserId: string, id: string) {
-  const [removed] = await db.batch([
-    db.delete(events).where(and(eq(events.teamId, teamId), eq(events.profileId, id))),
-    db.delete(fields).where(and(eq(fields.teamId, teamId), eq(fields.profileId, id))),
+  const [removed] = await transaction(db, tx => [
+    tx.delete(events).where(and(eq(events.teamId, teamId), eq(events.profileId, id))),
+    tx.delete(fields).where(and(eq(fields.teamId, teamId), eq(fields.profileId, id))),
   ]);
-  if (!removed.meta.changes) throw notFound("User profile");
+  if (!removed.rowCount) throw notFound("User profile");
   await recordAudit(db, { teamId, actorUserId, action: "users.erased" });
 }
 export async function setRetention(db: Db, teamId: string, actorUserId: string, days: number) {
   const cutoff = Date.now() - days * DAY;
-  await db.batch([
-    db.insert(prefs).values({ teamId, days }).onConflictDoUpdate({ target: prefs.teamId, set: { days } }),
-    db.delete(events).where(and(eq(events.teamId, teamId), lt(events.at, cutoff))),
-    db.delete(fields).where(and(eq(fields.teamId, teamId), lt(fields.at, cutoff))),
+  await transaction(db, tx => [
+    tx.insert(prefs).values({ teamId, days }).onConflictDoUpdate({ target: prefs.teamId, set: { days } }),
+    tx.delete(events).where(and(eq(events.teamId, teamId), lt(events.at, cutoff))),
+    tx.delete(fields).where(and(eq(fields.teamId, teamId), lt(fields.at, cutoff))),
   ]);
   await recordAudit(db, { teamId, actorUserId, action: "users.retention", metadata: { days } });
 }

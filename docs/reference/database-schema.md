@@ -52,7 +52,7 @@ erDiagram
     api_discovery {
         text team_id PK, FK
         integer revision
-        text state
+        jsonb state
     }
     api_tokens {
         text id PK
@@ -60,9 +60,9 @@ erDiagram
         text name
         text prefix
         text token_hash UK
-        integer created_at
-        integer expires_at "nullable"
-        integer last_used_at "nullable"
+        bigint created_at
+        bigint expires_at "nullable"
+        bigint last_used_at "nullable"
     }
     audit_events {
         text id PK
@@ -72,15 +72,15 @@ erDiagram
         text action
         text integration_id "nullable"
         text target_id "nullable"
-        text metadata "nullable"
-        integer created_at
+        jsonb metadata "nullable"
+        bigint created_at
     }
     connection_states {
         text id PK
         text connection_id FK
         text user_id FK
-        integer expires_at
-        integer used_at "nullable"
+        bigint expires_at
+        bigint used_at "nullable"
         text result "nullable"
         text error "nullable"
     }
@@ -89,8 +89,8 @@ erDiagram
         text access_token_enc
         text refresh_token_enc "nullable"
         text token_type
-        integer access_expires_at
-        integer refreshed_at
+        bigint access_expires_at
+        bigint refreshed_at
         integer refresh_failures
         text last_error "nullable"
         integer key_version
@@ -103,15 +103,15 @@ erDiagram
         text status
         text client_id "nullable"
         text client_secret_enc "nullable"
-        text provider_config "nullable"
+        jsonb provider_config "nullable"
         text account_user_id "nullable"
         text account_name "nullable"
         text account_email "nullable"
         text created_by FK
-        integer created_at
-        integer updated_at
-        integer connected_at "nullable"
-        integer last_used_at "nullable"
+        bigint created_at
+        bigint updated_at
+        bigint connected_at "nullable"
+        bigint last_used_at "nullable"
     }
     gateway_access {
         text gateway_id PK, FK
@@ -130,44 +130,44 @@ erDiagram
         text key_hash UK
         text key_enc "nullable"
         text created_by FK
-        integer created_at
-        integer expires_at "nullable"
-        integer last_used_at "nullable"
-        integer revoked_at "nullable"
+        bigint created_at
+        bigint expires_at "nullable"
+        bigint last_used_at "nullable"
+        bigint revoked_at "nullable"
     }
     gateway_receipts {
         text id PK
-        integer received
+        bigint received
     }
     gateways {
         text id PK
         text team_id FK
         text slug UK
-        integer slug_changed_at "nullable"
+        bigint slug_changed_at "nullable"
         text created_by FK "nullable"
         text name
-        integer created_at
+        bigint created_at
     }
     identity_hints {
         text endpoint_id PK, FK
         integer revision PK
         text path PK
         integer count
-        integer seen
+        bigint seen
     }
     identity_rules {
         text endpoint_id PK, FK
         text team_id FK
         integer revision
-        text config
-        text history
-        integer reviewed
+        jsonb config
+        jsonb history
+        bigint reviewed
         text status
     }
     identity_settings {
         text team_id PK, FK
         integer days
-        integer reviewed
+        bigint reviewed
     }
     integrations {
         text id PK
@@ -177,31 +177,31 @@ erDiagram
         text status
         text client_id "nullable"
         text client_secret_enc "nullable"
-        text provider_config "nullable"
+        jsonb provider_config "nullable"
         text account_user_id "nullable"
         text account_name "nullable"
         text account_email "nullable"
         text created_by FK
-        integer created_at
-        integer updated_at
-        integer connected_at "nullable"
-        integer last_used_at "nullable"
+        bigint created_at
+        bigint updated_at
+        bigint connected_at "nullable"
+        bigint last_used_at "nullable"
         text upstream_url "nullable"
         text connection_id FK "nullable"
         text route_method
         text route_path "nullable"
         integer timeout_seconds
         integer rate_limit_per_minute
-        text allowed_origins
-        integer log_requests
-        text transform
+        jsonb allowed_origins
+        boolean log_requests
+        jsonb transform
     }
     oauth_states {
         text id PK
         text integration_id FK
         text user_id FK
-        integer expires_at
-        integer used_at "nullable"
+        bigint expires_at
+        bigint used_at "nullable"
         text result "nullable"
         text error "nullable"
     }
@@ -210,8 +210,8 @@ erDiagram
         text access_token_enc
         text refresh_token_enc "nullable"
         text token_type
-        integer access_expires_at
-        integer refreshed_at
+        bigint access_expires_at
+        bigint refreshed_at
         integer refresh_failures
         text last_error "nullable"
         integer key_version
@@ -223,9 +223,9 @@ erDiagram
         text method
         text kind
         text pattern
-        integer applies_from
+        bigint applies_from
         text created_by FK
-        integer created_at
+        bigint created_at
     }
     profile_fields {
         text team_id PK, FK
@@ -234,13 +234,13 @@ erDiagram
         text field PK
         text source
         text value_enc
-        integer at
+        bigint at
     }
     team_branding {
         text team_id PK, FK
         text public_id UK
-        integer custom_colors
-        integer public_header
+        boolean custom_colors
+        boolean public_header
         text accent_color
         text header_background
         text header_text
@@ -254,11 +254,11 @@ erDiagram
         text cf_hostname_id "nullable"
         text status
         text ssl_status "nullable"
-        text errors "nullable"
-        integer is_primary
-        integer created_at
-        integer updated_at
-        integer checked_at "nullable"
+        jsonb errors "nullable"
+        boolean is_primary
+        bigint created_at
+        bigint updated_at
+        bigint checked_at "nullable"
     }
     team_invitations {
         text id PK
@@ -267,25 +267,25 @@ erDiagram
         text role
         text invited_by FK
         text status
-        integer created_at
-        integer expires_at
-        integer responded_at "nullable"
+        bigint created_at
+        bigint expires_at
+        bigint responded_at "nullable"
     }
     team_members {
         text team_id PK, FK
         text user_id PK, FK
         text role
-        integer joined_at
+        bigint joined_at
         text invited_by FK "nullable"
     }
     teams {
         text id PK
         text name
         text slug UK
-        integer is_personal
+        boolean is_personal
         text created_by FK, UK
-        integer created_at
-        integer updated_at
+        bigint created_at
+        bigint updated_at
     }
     user_requests {
         text team_id FK
@@ -293,7 +293,7 @@ erDiagram
         text request_id PK
         text endpoint_id FK
         text gateway_id
-        integer at
+        bigint at
         text route
         integer status
         integer ms
@@ -305,8 +305,8 @@ erDiagram
         text first_name
         text last_name
         text image_url "nullable"
-        integer created_at
-        integer updated_at
-        integer last_seen_at "nullable"
+        timestamp created_at
+        timestamp updated_at
+        bigint last_seen_at "nullable"
     }
 ```

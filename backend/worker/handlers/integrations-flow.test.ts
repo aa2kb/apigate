@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { query } from "../test/postgres";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addEndpoint, authorize, connect, createKey, fill, setupEndpoint } from "../test/endpoint";
@@ -47,7 +48,7 @@ describe("connections", () => {
     expect(disconnected).toBe(false);
     expect(connection).toMatchObject({ status: "ready", clientIdHint: "…23", clientIdLength: 6, clientSecretLength: 9, hasClientSecret: true, allowedHost: "api.acme.test" });
     expect(JSON.stringify(connection)).not.toContain("secret456");
-    const row = await env.DB.prepare("select client_secret_enc from connections where id = ?").bind(ctx.connection.id).first<{ client_secret_enc: string }>();
+    const row = await query<{ client_secret_enc: string }>("select client_secret_enc from connections where id = $1", [ctx.connection.id]);
     expect(row!.client_secret_enc).toMatch(/^v1\./);
     const bad = await request(ctx.base, { method: "PATCH", as: ctx.owner.as, json: { providerConfig: { ...ACME, tokenUrl: "http://insecure.test/token" } } });
     expect(bad.status).toBe(400);
@@ -116,7 +117,7 @@ describe("connections", () => {
     const after = await json(await request(ctx.base, { as: ctx.owner.as }));
     expect(after.status).toBe("connected");
     expect(after.token.expiresAt).toBeGreaterThan(Date.now() + 29 * 24 * 3600_000);
-    const tokens = await env.DB.prepare("select access_token_enc, refresh_token_enc from connection_tokens where connection_id = ?").bind(ctx.connection.id).first<any>();
+    const tokens = await query<any>("select access_token_enc, refresh_token_enc from connection_tokens where connection_id = $1", [ctx.connection.id]);
     expect(tokens.access_token_enc).not.toContain("at1");
     expect(tokens.refresh_token_enc).not.toContain("rt1");
   });
@@ -166,7 +167,7 @@ describe("connections", () => {
     await fill(ctx);
     expect(await connection(ctx)).toMatchObject({ status: "none" });
     const { state } = await authorize(ctx);
-    await env.DB.prepare("update connection_states set expires_at = ? where id = ?").bind(Date.now() - 1000, state).run();
+    await query("update connection_states set expires_at = $1 where id = $2", [Date.now() - 1000, state]);
     expect(await connection(ctx)).toMatchObject({ status: "expired" });
     const late = await request(`/${ctx.team.id}/${ctx.connection.id}/api/callback?code=good-code&state=${encodeURIComponent(state)}`);
     expect(late.headers.get("location")).toBe("http://127.0.0.1:5188/connect/done");
@@ -276,7 +277,7 @@ describe("token refresh", () => {
     const ctx = await setup();
     await fill(ctx);
     await connect(ctx);
-    await env.DB.prepare("update connection_tokens set access_expires_at = ? where connection_id = ?").bind(Date.now() + msFromNow, ctx.connection.id).run();
+    await query("update connection_tokens set access_expires_at = $1 where connection_id = $2", [Date.now() + msFromNow, ctx.connection.id]);
     return ctx;
   }
 

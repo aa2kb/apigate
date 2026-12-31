@@ -15,7 +15,7 @@ export type CronSummary = { checked: number; refreshed: number; failed: number }
  * in the current or the next hour. Each refresh runs in that connection's Durable Object.
  */
 export async function refreshExpiringTokens(env: Bindings): Promise<CronSummary> {
-  const ids = await findExpiringConnectionIds(createDb(env.DB), now() + REFRESH_WINDOW);
+  const ids = await findExpiringConnectionIds(createDb(env.HYPERDRIVE), now() + REFRESH_WINDOW);
   const summary: CronSummary = { checked: ids.length, refreshed: 0, failed: 0 };
   for (let i = 0; i < ids.length; i += CONCURRENCY) {
     const batch = ids.slice(i, i + CONCURRENCY);

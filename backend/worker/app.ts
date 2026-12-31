@@ -165,7 +165,8 @@ export function createApp(options: { bridge?: boolean } = {}) {
   });
   app.onError((err, c) => {
     if (err instanceof HttpError) return c.json(apiError(err.code, err.message), err.status);
-    console.error(err);
+    // Query errors can include bound parameters and encrypted fields.
+    console.error("Request failed", err.name);
     return c.json(apiError("internal", "Something went wrong"), 500);
   });
   return app;
