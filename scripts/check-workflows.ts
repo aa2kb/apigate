@@ -10,7 +10,7 @@
  * Usage: node scripts/check-workflows.ts [workflow folder ...]   (default: .github/workflows)
  * Reads plain block-style YAML, which is how every workflow here is written; anything it cannot read fails the check.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const LIMIT = 5;
@@ -68,7 +68,10 @@ function problemsOf(file: string, job: Job): string[] {
 const dirs = process.argv.slice(2);
 const problems: string[] = [];
 let checked = 0;
-for (const dir of dirs.length > 0 ? dirs : [".github/workflows"]) {
+if (!dirs.length && existsSync(".github/workflows") && readdirSync(".github/workflows").length) {
+  throw new Error("Run checks locally. This repository has no workflows.");
+}
+for (const dir of dirs) {
   for (const name of readdirSync(dir).filter((file) => /\.ya?ml$/.test(file)).sort()) {
     const file = join(dir, name);
     const jobs = jobsOf(readFileSync(file, "utf8"));

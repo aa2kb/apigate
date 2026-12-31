@@ -1,6 +1,6 @@
 {
   ".github/CODE_OF_CONDUCT.md": "0f63e51e3f19ca59d03759035232c3e2aac1be937876c55d1d91cb670a64e17f",
-  ".github/CONTRIBUTING.md": "1a33edb10229442450a839f3f4fde4e75c4dbbca79483cf53db59e092df92d24",
+  ".github/CONTRIBUTING.md": "b019f1ec2b98a8b19b6f989478955ebb7645fd23e658edc739999a5642915956",
   ".github/ISSUE_TEMPLATE/1-bug.yml": "de7adaf8ecb5f8094719b9742960fca58976b453d0ca88c0967adc382be52c73",
   ".github/ISSUE_TEMPLATE/2-feature.yml": "f939aba6bf7d1924475a44722cbeb1e06df195d76cd413b13b3b33a8b961a217",
   ".github/ISSUE_TEMPLATE/3-question.yml": "ba78167f63818b1a4c009a57b6a21c8134b87bfdf0e16aea4f666c01943c6fc0",
@@ -24,7 +24,6 @@
   ".github/assets/inventory.png": "6b4ff4c880c768d806cba4abac4e4eeaaa28b14dcbd0e7ae8f8502fa8589886b",
   ".github/assets/inventory.tape": "060f2eb54f241dc7d6d9518e1cc7c1c9e69d86340345a85e3b701a0f42bc893c",
   ".github/blocked.sha256": "2afa34bc8467e1118065c2e03456317e85723142e136ae4f66f284c89fabc2b1",
-  ".github/workflows/check.yml": "ecd20189c11e080e7fac23ee8b6fa46f44d604e70a2e457ac614c5204b001df1",
   ".gitignore": "35d9537e6ff09a1105ec28f22f54943b9c3aa7ce8648c70bbd77812dd1e54dee",
   "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
   "NOTICE": "5dca5b2d4030d61b163abf68c95fd00fba370340daeb9530f690a162d51ae3e2",
@@ -350,7 +349,8 @@
   "scripts/check-public.py": "d316790814c972b2de0ce2cda0d2efc999be0ed085d46bae6d5471e07cfe4b90",
   "scripts/check-root.ts": "9e0884b50b7ee5c4783d4163a418623b6194944d60bb71a62b7d85cef2013dd8",
   "scripts/check-workflows.test.ts": "acb2d981c54e2d0d0800014e8020d7369a9632ff7d739732e491acfbcd801c83",
-  "scripts/check-workflows.ts": "4156e5d67020186e66470c9af970d55767cfc9af32cfc8a42a2987ead3737357",
+  "scripts/check-workflows.ts": "669e76147d359c091b0367171495d0828b224a81402b26ed4fedf059341ca2b6",
+  "scripts/check.sh": "2ccc3460818f44ef2e777009c18da2bd64943156a330085e5f6d259b9db14090",
   "scripts/demo.mjs": "5b44ee23c5d5b55c76e5ab4294682e73e3dd64a2b27cba7615ed15340d0e8bab",
   "tsconfig.base.json": "8472f65a9443fc626e7f1da363a95bc4f46e44b49b9dc3fe31aaf90983876d8b"
 }

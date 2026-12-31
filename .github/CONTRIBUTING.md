@@ -42,9 +42,11 @@ The demo signs in with a temporary identity, creates a reader key for one invent
 | `cli/` | The `apigate` command-line tool: `src/` and its build script |
 | `docs/` | The docs site; pages in `docs/content/`, the OpenAPI snapshot in `docs/openapi/`, and Markdown notes in `docs/reference/` ([API and CLI](../docs/reference/api-cli.md), [console setup](../docs/reference/console.md), [database schema](../docs/reference/database-schema.md)) |
 | `scripts/` | Repo-wide tools: build, demo, root check and public-file check |
-| `.github/` | Workflows, issue forms, README assets and these community files |
+| `.github/` | Issue forms, README assets and these community files |
 
 ## Project checks
+
+Run `./scripts/check.sh` locally for the complete sequence, including the dependency audit and demo.
 
 Run all of these before you open a pull request:
 
