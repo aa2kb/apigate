@@ -1,3 +1,4 @@
+import { guardWrites } from "./read-only";
 import { publishChanges } from "./directory/publisher";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { timing } from "hono/timing";
@@ -44,6 +45,7 @@ export function createApp(options: { bridge?: boolean } = {}) {
     },
   });
 
+  app.use("*", guardWrites);
   app.use("*", withDb());
   app.use("*", publishChanges);
   // Team domains and custom domains only reach the router (docs/team-domains.md).

@@ -37,10 +37,10 @@ export async function deleteApiToken(db: Db, userId: string, tokenId: string): P
 }
 
 /** The owner of a valid, unexpired token (null otherwise). Updates last_used_at at most every 5 minutes. */
-export async function userForApiToken(db: Db, token: string): Promise<User | null> {
+export async function userForApiToken(db: Db, token: string, options: { readOnly?: boolean } = {}): Promise<User | null> {
   const row = await db.query.apiTokens.findFirst({ where: eq(apiTokens.tokenHash, await sha256Hex(token)) });
   if (!row || (row.expiresAt !== null && row.expiresAt <= now())) return null;
   const t = now();
-  if (!row.lastUsedAt || t - row.lastUsedAt >= 5 * MINUTE) await db.update(apiTokens).set({ lastUsedAt: t }).where(eq(apiTokens.id, row.id));
+  if (!options.readOnly && (!row.lastUsedAt || t - row.lastUsedAt >= 5 * MINUTE)) await db.update(apiTokens).set({ lastUsedAt: t }).where(eq(apiTokens.id, row.id));
   return (await db.query.users.findFirst({ where: eq(users.id, row.userId) })) ?? null;
 }

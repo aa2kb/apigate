@@ -1,3 +1,4 @@
+import { readOnly } from "../read-only";
 import { projections, publish, refreshDirectory, seal } from "../directory/publisher";
 import { DurableObject } from "cloudflare:workers";
 import { createDb } from "../../db/client";
@@ -27,8 +28,8 @@ export class IntegrationToken extends DurableObject<Bindings> {
       return { ok: true, ...this.cache, refreshed: false };
     }
     const deps = { db: createDb(this.env.HYPERDRIVE), cipher: await getCipher(this.env), publicUrl: this.env.PUBLIC_URL };
-    const result = await ensureFreshToken(deps, connectionId, trigger, minValidityMs, force);
-    if (this.env.GATEWAY_KV && (!result.ok || result.refreshed)) this.ctx.waitUntil(Promise.resolve(refreshDirectory(this.env)));
+    const result = await ensureFreshToken({ ...deps, readOnly: readOnly(this.env) }, connectionId, trigger, minValidityMs, force);
+    if (!readOnly(this.env) && this.env.GATEWAY_KV && (!result.ok || result.refreshed)) this.ctx.waitUntil(Promise.resolve(refreshDirectory(this.env)));
     this.cache = result.ok ? { accessToken: result.accessToken, expiresAt: result.expiresAt } : null;
     return result;
   }

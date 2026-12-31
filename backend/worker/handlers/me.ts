@@ -1,3 +1,4 @@
+import { readOnly, writePaused } from "../read-only";
 import type { RouteHandler } from "@hono/zod-openapi";
 import type * as routes from "../routes";
 import { recordAudit } from "../services/audit";
@@ -20,6 +21,7 @@ export const onboarding: RouteHandler<typeof routes.onboarding, AppEnv> = async 
   if (teams.length || invites.length) {
     return c.json({ teams: teams.map(membershipDto), invitations: invites.map(invitationDto), createdTeam: null }, 200);
   }
+  if (readOnly(c.env)) return writePaused(c);
   const { team, created } = await ensurePersonalTeam(db, user);
   // Only the request that created it records it (the app may call onboarding twice at once).
   if (created) await recordAudit(db, { teamId: team.id, actorUserId: user.id, action: "team.created", targetId: team.id, metadata: { personal: true } });

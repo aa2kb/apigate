@@ -1,3 +1,4 @@
+import { readOnly } from "../worker/read-only";
 import { lt } from "drizzle-orm";
 import { createDb } from "../db/client";
 import { gatewayReceipts } from "../db/schema";
@@ -14,6 +15,7 @@ export const cron = "0 * * * *";
 
 export default defineScheduled(async (_controller, env) => {
   const bindings = env as unknown as Bindings;
+  if (readOnly(bindings)) return;
   try {
     await Promise.all([identityMaintenance(bindings), dailyReview(bindings), refreshExpiringTokens(bindings), checkPendingDomains(bindings)]);
   } finally {

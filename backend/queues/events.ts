@@ -1,3 +1,4 @@
+import { readOnly } from "../worker/read-only";
 import { defineQueue } from "void";
 import { applyEvent, type GatewayEvent } from "../worker/directory/events";
 import { directoryName } from "../worker/directory/snapshot";
@@ -12,6 +13,12 @@ export const retryDelay = 20;
 type Command = { kind: "publish" | "compare"; id: string };
 export default defineQueue<GatewayEvent | Command>(async (batch, bindings) => {
   const env = bindings as unknown as Bindings;
+  // Delivery is paused before the snapshot. Defer any in-flight batch
+  // without acknowledging it or consuming the normal retry budget rapidly.
+  if (readOnly(env)) {
+    for (const message of batch.messages) message.retry({ delaySeconds: 300 });
+    return;
+  }
   await Promise.all(batch.messages.map(async (msg) => {
     try {
       const event = msg.body;
