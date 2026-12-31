@@ -39,7 +39,7 @@ describe("Personal token owner", () => {
       : Response.json({ id: owner.clerkUserId, banned: true }));
     expect(await read(one)).toBe(401);
     expect(lookup).toHaveBeenCalledWith("https://api.clerk.com/v1/users/" + owner.clerkUserId,
-      expect.objectContaining({ headers: { Authorization: "Bearer test-backend" }, redirect: "error" }));
+      expect.objectContaining({ headers: { Authorization: "Bearer test-backend" }, redirect: "manual" }));
     lookup.mockRejectedValue(new Error("offline"));
     expect(await read(two)).toBe(401);
     expect(await read(one)).toBe(401);

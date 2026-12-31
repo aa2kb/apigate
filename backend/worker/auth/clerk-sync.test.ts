@@ -61,6 +61,17 @@ describe("signed Clerk updates", () => {
     expect(await findUserByClerkId(db, data.id)).toBeUndefined();
   });
 
+  it("uses a runtime-valid request and refuses to follow directory redirects", async () => {
+    const lookup = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.redirect("https://other.example/"));
+    const data = profile("user_redirect");
+    expect(await send(data, "user.created")).toBe(503);
+    expect(lookup).toHaveBeenCalledTimes(1);
+    const req = lookup.mock.calls[0][0] as Request;
+    expect(req.url).toBe("https://api.clerk.com/v1/users/" + data.id);
+    expect(req.redirect).toBe("manual");
+    expect(await findUserByClerkId(db, data.id)).toBeUndefined();
+  });
+
   it("checks an unknown account with Clerk first and never invents one for a sample", async () => {
     const data = profile("user_sample");
     const lookup = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(missing());

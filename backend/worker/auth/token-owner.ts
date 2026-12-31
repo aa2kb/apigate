@@ -7,7 +7,7 @@ export async function clerkOwnerDisabled(id: string, secret: string): Promise<bo
   try {
     const res = await fetch("https://api.clerk.com/v1/users/" + encodeURIComponent(id), {
       headers: { Authorization: "Bearer " + secret },
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(2000),
     });
     if (res.status === 404) {

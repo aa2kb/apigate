@@ -26,9 +26,12 @@ export type ClerkProfile = ReturnType<typeof clerkProfile>;
 
 async function read(secret: string, path: string, single = false): Promise<unknown> {
   if (!secret) throw Error("Missing directory credential");
-  const response = await fetch("https://api.clerk.com/v1/" + path, {
-    redirect: "error", signal: AbortSignal.timeout(6000), headers: { Authorization: "Bearer " + secret },
+  // Construct the actual Workers request even under a stubbed fetch. Reject
+  // every redirect without forwarding the directory credential to its target.
+  const request = new Request("https://api.clerk.com/v1/" + path, {
+    redirect: "manual", signal: AbortSignal.timeout(6000), headers: { Authorization: "Bearer " + secret },
   });
+  const response = await fetch(request);
   if (single && response.status === 404) {
     const body = await response.json() as { errors?: { code: string }[] };
     if (body.errors?.length === 1 && body.errors[0].code === "resource_not_found") return null;
