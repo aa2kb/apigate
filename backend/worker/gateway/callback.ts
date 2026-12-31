@@ -1,3 +1,4 @@
+import { readOnly, writePaused } from "../read-only";
 import type { Context } from "hono";
 import { createDb } from "../../db/client";
 import { getCipher } from "../lib/cipher";
@@ -15,6 +16,7 @@ import { tokenStub } from "./integration-token";
 
 /** GET /{teamId}/{connectionId}/api/callback — finishes the OAuth sign-in of a connection (an in_… id for connections that came from an endpoint). */
 export async function handleCallback(c: Context<AppEnv>): Promise<Response> {
+  if (readOnly(c.env)) return writePaused(c);
   const teamId = c.req.param("teamId") ?? "";
   const connectionId = c.req.param("connectionId") ?? "";
   if (!isId("tm", teamId) || !isConnectionId(connectionId)) return c.text("Not found", 404);

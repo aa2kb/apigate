@@ -3647,6 +3647,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "meShow",
@@ -3699,6 +3709,16 @@
           },
           "403": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3761,6 +3781,16 @@
           },
           "403": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3859,6 +3889,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "invitationsAccept",
@@ -3950,6 +3990,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "invitationsDecline",
@@ -4030,6 +4080,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "meAvatarSet",
@@ -4080,6 +4140,16 @@
           },
           "403": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4201,6 +4271,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "tokensList",
@@ -4271,6 +4351,16 @@
           },
           "403": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4359,6 +4449,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "tokensDelete",
@@ -4414,6 +4514,16 @@
           },
           "403": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4498,6 +4608,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "teamsCreate",
@@ -4572,6 +4692,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4678,6 +4808,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "teamsRename",
@@ -4750,6 +4890,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4880,6 +5030,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "activityList",
@@ -4964,6 +5124,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5070,6 +5240,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "brandingSet",
@@ -5152,6 +5332,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5273,6 +5463,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "brandingLogoSet",
@@ -5355,6 +5555,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5545,6 +5755,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "sharingShow",
@@ -5694,6 +5914,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "membersList",
@@ -5815,6 +6045,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "membersSetRole",
@@ -5914,6 +6154,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "membersRemove",
@@ -5991,6 +6241,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6107,6 +6367,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "membersInvite",
@@ -6208,6 +6478,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "membersCancelInvite",
@@ -6263,6 +6543,16 @@
           },
           "403": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6347,6 +6637,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6463,6 +6763,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "integrationsCreate",
@@ -6547,6 +6857,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6673,6 +6993,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "integrationsUpdate",
@@ -6755,6 +7085,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6861,6 +7201,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6979,6 +7329,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "integrationsTransformPreview",
@@ -7056,6 +7416,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7162,6 +7532,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "connectionsCreate",
@@ -7248,6 +7628,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7376,6 +7766,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "connectionsUpdate",
@@ -7470,6 +7870,16 @@
           },
           "409": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7580,6 +7990,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "connectionsAuthorize",
@@ -7666,6 +8086,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7786,6 +8216,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "connectionsTest",
@@ -7899,6 +8339,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "connectionsRefresh",
@@ -7985,6 +8435,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8089,6 +8549,16 @@
           },
           "409": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8232,6 +8702,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "gatewaysCreate",
@@ -8335,6 +8815,16 @@
           },
           "409": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8487,6 +8977,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "gatewaysUpdate",
@@ -8615,6 +9115,16 @@
           },
           "409": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8757,6 +9267,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "keysGateways",
@@ -8834,6 +9354,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8940,6 +9470,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "keysCreate",
@@ -9031,6 +9571,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "keysReveal",
@@ -9115,6 +9665,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9370,6 +9930,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "analyticsShow",
@@ -9459,6 +10029,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9583,6 +10163,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9852,6 +10442,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "usersList",
@@ -9975,6 +10575,16 @@
           },
           "409": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10334,6 +10944,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "usersGet",
@@ -10435,6 +11055,16 @@
           },
           "409": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10814,6 +11444,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "identityGet",
@@ -11134,6 +11774,16 @@
           },
           "409": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11485,6 +12135,16 @@
           },
           "409": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11870,6 +12530,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "discoveryList",
@@ -11987,6 +12657,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "discoverySet",
@@ -12071,6 +12751,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12209,6 +12899,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "discoveryGroups",
@@ -12335,6 +13035,16 @@
           },
           "409": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12478,6 +13188,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "discoveryAssign",
@@ -12552,6 +13272,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12668,6 +13398,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "groupsCreate",
@@ -12752,6 +13492,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12853,6 +13603,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12973,7 +13733,7 @@
             }
           },
           "503": {
-            "description": "Error",
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13275,6 +14035,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "analyticsLogs",
@@ -13358,6 +14128,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13493,6 +14273,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "domainsAdd",
@@ -13594,6 +14384,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "domainsAddress",
@@ -13687,6 +14487,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13797,6 +14607,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13943,6 +14763,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "domainsSetSlug",
@@ -14046,6 +14876,16 @@
           },
           "502": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14163,6 +15003,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "domainsSetPrimary",
@@ -14246,6 +15096,16 @@
           },
           "404": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14363,6 +15223,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "domainsRemove",
@@ -14443,6 +15313,16 @@
         "responses": {
           "302": {
             "description": "Redirect to the public completion page, /connect/done on the app host (?ok=1 once connected). The page shows only \"Waiting for connection\" or \"Connected\"; whether sign-in succeeded or failed shows on the original setup page."
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "oauthCallback",
@@ -14557,6 +15437,16 @@
           },
           "502": {
             "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.",
             "content": {
               "application/json": {
                 "schema": {

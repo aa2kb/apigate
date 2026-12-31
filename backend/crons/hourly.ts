@@ -1,3 +1,4 @@
+import { readOnly } from "../worker/read-only";
 import { refreshDirectory } from "../worker/directory/publisher";
 import {identityMaintenance} from "../worker/services/identity-review";
 /** Hourly: refresh tokens that expire in the current or next hour; re-check pending custom domains. */
@@ -11,6 +12,7 @@ export const cron = "0 * * * *";
 
 export default defineScheduled(async (_controller, env) => {
   const bindings = env as unknown as Bindings;
+  if (readOnly(bindings)) return;
   try {
     await Promise.all([identityMaintenance(bindings), dailyReview(bindings), refreshExpiringTokens(bindings), checkPendingDomains(bindings)]);
   } finally {

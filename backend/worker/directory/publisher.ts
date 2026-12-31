@@ -1,3 +1,4 @@
+import { readOnly } from "../read-only";
 import { eq, isNull, ne } from "drizzle-orm";
 import type { Context, Next } from "hono";
 import { createDb } from "../../db/client";
@@ -121,6 +122,7 @@ export function refreshDirectory(env: Bindings) {
 // Cover control-plane mutations including cascades, OAuth callbacks and onboarding.
 // Proxy calls and ordinary reads never cause a refresh.
 export async function publishChanges(c: Context<AppEnv>, next: Next) {
+  if (readOnly(c.env)) return next();
   try {
     await next();
   } finally {

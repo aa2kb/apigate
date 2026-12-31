@@ -16,7 +16,7 @@ export type TokenResult =
   | { ok: true; accessToken: string; expiresAt: number; refreshed: boolean }
   | { ok: false; code: "not_found" | "not_connected" | "needs_reconnect" | "refresh_failed"; message: string };
 
-export type TokenDeps = { db: Db; cipher: Cipher; publicUrl: string; fetcher?: typeof fetch };
+export type TokenDeps = { db: Db; cipher: Cipher; publicUrl: string; readOnly?: boolean; fetcher?: typeof fetch };
 
 /** Who asked for the token: recorded in the activity log when it causes a refresh. */
 export type RefreshTrigger =
@@ -43,7 +43,11 @@ export async function ensureFreshToken(deps: TokenDeps, connectionId: string, tr
   if (connection.status === "needs_reconnect" && !force) return fail("needs_reconnect", "The connection expired. Reconnect the connection.");
 
   const current = await decryptTokens(row, cipher);
-  if (!force && current.expiresAt - now() > minValidityMs) {
+  // Do not spend a single-use refresh token while its replacement cannot be saved.
+  if (deps.readOnly && (force || current.expiresAt <= now())) {
+    return fail("refresh_failed", "Token refresh is temporarily paused");
+  }
+  if (!force && current.expiresAt - now() > (deps.readOnly ? 0 : minValidityMs)) {
     return { ok: true, accessToken: current.accessToken, expiresAt: current.expiresAt, refreshed: false };
   }
   const provider = getProvider(connection.provider);

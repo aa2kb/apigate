@@ -1,3 +1,4 @@
+import { readOnly, writePaused } from "../read-only";
 import type { Context } from "hono";
 import { and, eq } from "drizzle-orm";
 import { gatewayEndpoints, connections, integrations } from "../../db/schema";
@@ -9,7 +10,8 @@ import { route } from "./forward";
 export { RETRY_BODY_LIMIT, gatewayKeyFrom, routerTarget } from "./forward";
 
 /** The Backend still supports the original, path-based router and single-Worker installations. */
-export function handleRouter(c: Context<AppEnv>) {
+export async function handleRouter(c: Context<AppEnv>) {
+  if (readOnly(c.env)) return writePaused(c);
   const db = c.var.db;
   return route(c, async (teamId, gatewayId, integrationId) => ({
     attached: !!await db.query.gatewayEndpoints.findFirst({

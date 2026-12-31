@@ -27,9 +27,10 @@ type Responses = RouteConfig["responses"];
 
 const json = <T extends z.ZodType>(schema: T, description: string) => ({ content: { "application/json": { schema } }, description });
 const body = <T extends z.ZodType>(schema: T) => ({ body: { content: { "application/json": { schema } }, required: true } });
+const unavailable = json(s.ErrorSchema, "Temporarily unavailable. For read_only, retry after the Retry-After interval in seconds.");
 const errors = (...codes: (400 | 401 | 403 | 404 | 409 | 502 | 503)[]): Responses =>
-  Object.fromEntries(codes.map((code) => [code, json(s.ErrorSchema, "Error")]));
-const session = [401, 403] as const;
+  Object.fromEntries(codes.map((code) => [code, code === 503 ? unavailable : json(s.ErrorSchema, "Error")]));
+const session = [401, 403, 503] as const;
 
 /** Route auth: the middleware that enforces it plus the OpenAPI security it shows in the docs. */
 const user = () => ({ middleware: [signedIn()], security: sessionAuth });
@@ -58,7 +59,7 @@ export const onboarding = createRoute({
   method: "post", path: "/api/onboarding", tags: ["Me"],
   summary: "First-login step: returns pending invitations, or creates the personal team \"First Last\" when there are none",
   ...user(),
-  responses: { 200: json(s.OnboardingSchema, "Teams and invitations"), ...errors(...session) },
+  responses: { 200: json(s.OnboardingSchema, "Teams and invitations"), ...errors(401, 403), 503: unavailable },
 });
 
 export const listMyInvitations = createRoute({
@@ -638,7 +639,7 @@ export const oauthCallback = createRoute({
   method: "get", path: "/{teamId}/{connectionId}/api/callback", tags: ["Gateway"],
   summary: "OAuth callback (provider redirect). Swaps the authorization code for tokens, then sends the browser to the public completion page.",
   request: { params: s.ConnectionParams, query: s.CallbackQuery },
-  responses: { 302: { description: "Redirect to the public completion page, /connect/done on the app host (?ok=1 once connected). The page shows only \"Waiting for connection\" or \"Connected\"; whether sign-in succeeded or failed shows on the original setup page." } },
+  responses: { ...errors(503), 302: { description: "Redirect to the public completion page, /connect/done on the app host (?ok=1 once connected). The page shows only \"Waiting for connection\" or \"Connected\"; whether sign-in succeeded or failed shows on the original setup page." } },
 });
 
 /** Documentation only: the router accepts every method (GET, POST, PUT, PATCH, DELETE, …). See worker/gateway/router.ts. */
@@ -651,7 +652,7 @@ export const routerDoc = createRoute({
   security: gatewayKeyAuth,
   responses: {
     200: { description: "Upstream response, unchanged" },
-    ...errors(401, 404, 409, 502),
+    ...errors(401, 404, 409, 502, 503),
     405: json(s.ErrorSchema, "Error"),
     429: json(s.ErrorSchema, "Error"),
     504: json(s.ErrorSchema, "Error"),
