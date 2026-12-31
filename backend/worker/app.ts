@@ -1,3 +1,4 @@
+import { publishChanges } from "./directory/publisher";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { timing } from "hono/timing";
 import * as workspace from "./handlers/workspace";
@@ -44,6 +45,7 @@ export function createApp(options: { bridge?: boolean } = {}) {
   });
 
   app.use("*", withDb());
+  app.use("*", publishChanges);
   // Team domains and custom domains only reach the router (docs/team-domains.md).
   app.use("*", teamHost());
 

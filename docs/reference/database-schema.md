@@ -135,6 +135,10 @@ erDiagram
         integer last_used_at "nullable"
         integer revoked_at "nullable"
     }
+    gateway_receipts {
+        text id PK
+        integer received
+    }
     gateways {
         text id PK
         text team_id FK
