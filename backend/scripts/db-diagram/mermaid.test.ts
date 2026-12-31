@@ -9,7 +9,8 @@ describe("database diagram", () => {
 
   it("includes every table, key and relation", () => {
     const diagram = toMermaid(tables);
-    expect(tables).toHaveLength(25);
+    expect(tables).toHaveLength(26);
+    expect(diagram).toContain("    gateway_receipts {");
     expect(diagram).toContain('teams ||--o{ team_branding : "team_id"');
     expect(diagram).toContain('users ||--o{ gateways : "created_by (optional)"');
     expect(diagram).toContain('teams ||--o{ api_discovery : "team_id"');

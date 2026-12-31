@@ -73,7 +73,7 @@
   "backend/queues/events.ts": "ad438f4f3758c119f88767be53b32266139595198dcb20c2f84eacec94c77370",
   "backend/scripts/db-diagram/gateway-upgrade.test.ts": "497ca3456eebcafbbf8dba512a784ca8e81b1d8c51670a68b4dea9cc7ca89bd0",
   "backend/scripts/db-diagram/generate.ts": "d9894e9396b329313183b93d2648a1126e08ee5128b6a222967be25a575ddee0",
-  "backend/scripts/db-diagram/mermaid.test.ts": "9e5cb9f7694772c6623a0332bf62276f2f5cc4e5079f4c4d8f6f37e8fb1ea458",
+  "backend/scripts/db-diagram/mermaid.test.ts": "bc88b31c34018c631cd218312251689cbde2e6c7e9a1750dd502bad241616079",
   "backend/scripts/db-diagram/mermaid.ts": "ed0bfcf9bd12d3d555ab52c0ab5464f5804f69720cec83d3952f23984659682c",
   "backend/tsconfig.json": "9175afc38e242fb85920942f924d269ab7d9582da9ccf5c971109b0de54112cc",
   "backend/tsconfig.node.json": "7493e1bc9557c5bf2bc8755b06dea31f00db2ea0d89c1d3aaa56c2d15b0dd702",
