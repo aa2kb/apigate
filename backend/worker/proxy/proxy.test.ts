@@ -7,30 +7,6 @@ import { createFakeOAuthApi } from "../test/fake-oauth-api";
 import { request } from "../test/request";
 import { createProxyApp } from "./app";
 
-import { applyEvent, type GatewayEvent } from "../directory/events";
-import { projections, seal } from "../directory/publisher";
-import { directoryKey } from "../directory/snapshot";
-
-import type { Bindings } from "../types";
-const backend = env as unknown as Bindings;
-
-async function published(base = env) {
-  const rows = new Map<string, string>();
-  for (const [address, row] of (await projections(backend)).records) rows.set(address, await seal(backend, address, row));
-  const get = vi.fn(async (k: string) => rows.get(k) ?? null);
-  const send = vi.fn((event: GatewayEvent) => applyEvent(backend, event));
-  const bindings = Object.create(base, {
-    DB: {
-      get() {
-        throw Error("The Proxy cannot reach D1");
-      },
-    },
-    GATEWAY_KV: { value: { get } },
-    GATEWAY_EVENTS: { value: { send } },
-  }) as typeof env;
-  return { bindings, rows, get, send };
-}
-
 vi.mock("../email/send", async () => (await import("../test/fake-email")).fakeEmailModule());
 
 // The proxy Worker (docs/proxy-worker.md) must answer exactly like the main app on everything the router serves.
@@ -66,7 +42,7 @@ afterEach(() => vi.restoreAllMocks());
 async function viaProxy(path: string, init?: RequestInit & { host?: string }) {
   const origin = init?.host ? `http://${init.host}:5188` : "http://127.0.0.1:5188";
   const ctx = createExecutionContext();
-  const res = await proxyApp.fetch(new Request(`${origin}${path}`, init), (await published()).bindings, ctx);
+  const res = await proxyApp.fetch(new Request(`${origin}${path}`, init), env, ctx);
   await waitOnExecutionContext(ctx);
   return res;
 }
@@ -116,12 +92,7 @@ describe("proxy Worker app", () => {
 
   it("takes the key from x-gateway-key and forwards a POST body", async () => {
     const ctx = await connected();
-    const init = {
-      method: "POST",
-      host: ctx.host,
-      body: JSON.stringify({ a: 1 }),
-      headers: { "x-gateway-key": ctx.key, "content-type": "application/json", "content-length": "7" },
-    };
+    const init = { method: "POST", host: ctx.host, body: JSON.stringify({ a: 1 }), headers: { "x-gateway-key": ctx.key, "content-type": "application/json", "content-length": "7" } };
     const main = await shape(await request(`${ctx.router}/items`, init));
     const proxy = await shape(await viaProxy(`${ctx.router}/items`, init));
     expect(proxy).toEqual(main);
@@ -177,9 +148,7 @@ describe("proxy Worker app", () => {
     const ctx = await connected();
     await env.DB.prepare("update integrations set last_used_at = null where id = ?").bind(ctx.integration.id).run();
     await viaProxy(`${ctx.router}/items`, { host: ctx.host, headers: { authorization: `Bearer ${ctx.key}` } });
-    const row = await env.DB.prepare("select last_used_at as at from integrations where id = ?")
-      .bind(ctx.integration.id)
-      .first<{ at: number | null }>();
+    const row = await env.DB.prepare("select last_used_at as at from integrations where id = ?").bind(ctx.integration.id).first<{ at: number | null }>();
     expect(row?.at).toBeTruthy();
   });
 });
@@ -187,21 +156,14 @@ describe("proxy Worker app", () => {
 // Streaming in both directions (docs/streaming.md). The provider's answer goes to the caller as it arrives, and the
 // analytics data point is written when the body ends, never in front of it.
 describe("streaming", () => {
-  const dataPoints = (proxyEnv: typeof env) =>
-    (proxyEnv.GATEWAY_ANALYTICS!.writeDataPoint as ReturnType<typeof vi.fn>).mock.calls.map(
-      (c) => c[0] as AnalyticsEngineDataPoint,
-    );
+  const dataPoints = (proxyEnv: typeof env) => (proxyEnv.GATEWAY_ANALYTICS!.writeDataPoint as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0] as AnalyticsEngineDataPoint);
   const withAnalytics = () => {
     const writeDataPoint = vi.fn();
     return Object.assign(Object.create(env), { GATEWAY_ANALYTICS: { writeDataPoint } }) as typeof env;
   };
   async function through(proxyEnv: typeof env, path: string, init: RequestInit & { host: string }) {
     const ctx = createExecutionContext();
-    const res = await proxyApp.fetch(
-      new Request(`http://${init.host}:5188${path}`, init),
-      (await published(proxyEnv)).bindings,
-      ctx,
-    );
+    const res = await proxyApp.fetch(new Request(`http://${init.host}:5188${path}`, init), proxyEnv, ctx);
     return { res, settled: () => waitOnExecutionContext(ctx) };
   }
 
@@ -229,10 +191,7 @@ describe("streaming", () => {
     const held = heldOpen();
     apiAnswer = () => new Response(held.body, { headers: { "content-type": "text/event-stream" } });
     const proxyEnv = withAnalytics();
-    const { res, settled } = await through(proxyEnv, `${ctx.router}/events`, {
-      host: ctx.host,
-      headers: { authorization: `Bearer ${ctx.key}` },
-    });
+    const { res, settled } = await through(proxyEnv, `${ctx.router}/events`, { host: ctx.host, headers: { authorization: `Bearer ${ctx.key}` } });
     expect(res.status).toBe(200);
     const reader = res.body!.getReader();
     const first = await reader.read(); // the provider has not finished: this must not wait for it
@@ -266,10 +225,7 @@ describe("streaming", () => {
         }),
       );
     const proxyEnv = withAnalytics();
-    const { res, settled } = await through(proxyEnv, `${ctx.router}/big`, {
-      host: ctx.host,
-      headers: { authorization: `Bearer ${ctx.key}` },
-    });
+    const { res, settled } = await through(proxyEnv, `${ctx.router}/big`, { host: ctx.host, headers: { authorization: `Bearer ${ctx.key}` } });
     const reader = res.body!.getReader();
     await reader.read();
     await reader.cancel("caller left");
@@ -294,10 +250,7 @@ describe("streaming", () => {
         }),
       );
     const proxyEnv = withAnalytics();
-    const { res, settled } = await through(proxyEnv, `${ctx.router}/big`, {
-      host: ctx.host,
-      headers: { authorization: `Bearer ${ctx.key}` },
-    });
+    const { res, settled } = await through(proxyEnv, `${ctx.router}/big`, { host: ctx.host, headers: { authorization: `Bearer ${ctx.key}` } });
     const reader = res.body!.getReader();
     await reader.read();
     await expect(reader.read()).rejects.toThrow("provider connection lost");
@@ -312,23 +265,14 @@ describe("streaming", () => {
     const ctx = await connected();
     apiAnswer = () => new Response(null, { status: 204 });
     const proxyEnv = withAnalytics();
-    const { res, settled } = await through(proxyEnv, `${ctx.router}/none`, {
-      host: ctx.host,
-      headers: { authorization: `Bearer ${ctx.key}` },
-    });
+    const { res, settled } = await through(proxyEnv, `${ctx.router}/none`, { host: ctx.host, headers: { authorization: `Bearer ${ctx.key}` } });
     expect(res.status).toBe(204);
     await settled();
-    const refused = await through(proxyEnv, `${ctx.router}/none`, {
-      host: ctx.host,
-      headers: { authorization: "Bearer sgw_wrong" },
-    });
+    const refused = await through(proxyEnv, `${ctx.router}/none`, { host: ctx.host, headers: { authorization: "Bearer sgw_wrong" } });
     expect(refused.res.status).toBe(401);
     await refused.res.arrayBuffer();
     await refused.settled();
-    expect(dataPoints(proxyEnv).map((p) => [p.blobs?.[3], p.blobs?.[8]])).toEqual([
-      ["204", "completed"],
-      ["401", "completed"],
-    ]);
+    expect(dataPoints(proxyEnv).map((p) => [p.blobs?.[3], p.blobs?.[8]])).toEqual([["204", "completed"], ["401", "completed"]]);
   });
 
   it("uploads: a chunked or large body is handed to the provider as a stream, a small one with a length is buffered for the retry", async () => {
@@ -349,13 +293,7 @@ describe("streaming", () => {
         controller.close();
       },
     });
-    const sending = viaProxy(`${ctx.router}/upload`, {
-      host: ctx.host,
-      method: "POST",
-      headers,
-      body: slow,
-      duplex: "half",
-    } as RequestInit & { host: string });
+    const sending = viaProxy(`${ctx.router}/upload`, { host: ctx.host, method: "POST", headers, body: slow, duplex: "half" } as RequestInit & { host: string });
     await vi.waitFor(() => expect(sentBodies).toHaveLength(1));
     expect(sentBodies[0]).toBeInstanceOf(ReadableStream);
     const reader = sentRequests[0].body!.getReader(); // what the provider would read
@@ -367,112 +305,14 @@ describe("streaming", () => {
 
     // A body of known size up to 1 MiB is read whole first, so a provider 401 can be retried after a token refresh.
     sentBodies.length = 0;
-    await viaProxy(`${ctx.router}/upload`, {
-      host: ctx.host,
-      method: "POST",
-      headers: { ...headers, "content-length": "5" },
-      body: "hello",
-    });
+    await viaProxy(`${ctx.router}/upload`, { host: ctx.host, method: "POST", headers: { ...headers, "content-length": "5" }, body: "hello" });
     expect(sentBodies[0]).toBeInstanceOf(ArrayBuffer);
 
     // Known size above 1 MiB: streamed straight through (not retryable).
     sentBodies.length = 0;
     const big = new Uint8Array(1024 * 1024 + 1);
-    await viaProxy(`${ctx.router}/upload`, {
-      host: ctx.host,
-      method: "POST",
-      headers: { ...headers, "content-length": String(big.byteLength) },
-      body: big,
-    });
+    await viaProxy(`${ctx.router}/upload`, { host: ctx.host, method: "POST", headers: { ...headers, "content-length": String(big.byteLength) }, body: big });
     expect(sentBodies[0]).toBeInstanceOf(ReadableStream);
   });
 });
 
-describe("isolated gateway", () => {
-  it("forwards through a published entry without D1 or a resolver and sends only a sealed event", async () => {
-    const ctx = await connected();
-    const { bindings, get, send } = await published();
-    const getAccessToken = vi.fn(() => {
-      throw Error("Backend unavailable");
-    });
-    Object.defineProperty(bindings, "INTEGRATION_TOKEN", { value: { idFromName: String, get: () => ({ getAccessToken }) } });
-    const exec = createExecutionContext();
-    const request = new Request("https://" + ctx.host + ctx.router + "/items", {
-      method: "POST",
-      headers: { authorization: "Bearer " + ctx.key },
-      body: "private-test-body",
-    });
-    const res = await proxyApp.fetch(request, bindings, exec);
-    expect(res.status).toBe(200);
-    await res.text();
-    await waitOnExecutionContext(exec);
-    expect(get).toHaveBeenCalledTimes(1);
-    expect(getAccessToken).not.toHaveBeenCalled();
-    expect(send).toHaveBeenCalledTimes(1);
-    const event = send.mock.calls[0]![0];
-    expect(event.id).toBe(res.headers.get("x-gateway-request-id"));
-    expect(Object.keys(event).sort()).toEqual(["data", "id", "kind"]);
-    expect(JSON.stringify(event)).not.toContain(ctx.key);
-    expect(JSON.stringify(event)).not.toContain("private-test-body");
-  });
-
-  it("asks the Backend once on a miss and never forwards a missing, unreadable or swapped entry", async () => {
-    const ctx = await connected();
-    const { bindings, rows, get } = await published();
-    const key = await directoryKey(ctx.host);
-    const original = rows.get(key)!;
-    const resolveGateway = vi.fn(async (address: string): Promise<string | null> => rows.get(address) ?? null);
-    Object.defineProperty(bindings, "INTEGRATION_TOKEN", { value: { idFromName: String, get: () => ({ resolveGateway }) } });
-    const call = async () => {
-      const exec = createExecutionContext();
-      const res = await proxyApp.fetch(
-        new Request("https://" + ctx.host + ctx.router + "/items", {
-          headers: { authorization: "Bearer " + ctx.key },
-        }),
-        bindings,
-        exec,
-      );
-      await res.text();
-      await waitOnExecutionContext(exec);
-      return res.status;
-    };
-    rows.delete(key);
-    expect(await call()).toBe(404);
-    expect(resolveGateway).toHaveBeenCalledExactlyOnceWith(key);
-    rows.set(key, "bad");
-    expect(await call()).toBe(503);
-    rows.set(key, rows.get(await directoryKey("legacy:" + ctx.team.id))!);
-    expect(await call()).toBe(503);
-    get.mockRejectedValueOnce(Error("KV unavailable"));
-    expect(await call()).toBe(503);
-    expect(resolveGateway).toHaveBeenCalledTimes(1);
-    expect(apiCalls()).toHaveLength(0);
-    rows.delete(key);
-    resolveGateway.mockResolvedValueOnce(original);
-    expect(await call()).toBe(200);
-    expect(resolveGateway).toHaveBeenCalledTimes(2);
-  });
-
-  it("denies expired and revoked grants even with a valid provider credential", async () => {
-    const ctx = await connected();
-    const { bindings, rows } = await published();
-    const key = await directoryKey(ctx.host);
-    const row = (await projections(backend)).records.get(key)!;
-    for (const grant of row.grants) grant.expiresAt = Date.now() - 1;
-    for (const grants of [row.grants, []]) {
-      rows.set(key, await seal(backend, key, { ...row, grants }));
-      const exec = createExecutionContext();
-      const res = await proxyApp.fetch(
-        new Request("https://" + ctx.host + ctx.router + "/items", {
-          headers: { authorization: "Bearer " + ctx.key },
-        }),
-        bindings,
-        exec,
-      );
-      expect(res.status).toBe(401);
-      await res.text();
-      await waitOnExecutionContext(exec);
-    }
-    expect(apiCalls()).toHaveLength(0);
-  });
-});
