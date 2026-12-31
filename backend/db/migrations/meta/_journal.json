@@ -99,6 +99,13 @@
       "when": 1798639658440,
       "tag": "0013_workspace_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1798717432783,
+      "tag": "0014_gateway_receipts",
+      "breakpoints": true
     }
   ]
 }

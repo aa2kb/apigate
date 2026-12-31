@@ -490,3 +490,9 @@ export const profileFields = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.teamId, t.profileId, t.endpointId, t.field] }), index("profile_expiry").on(t.at)],
 );
+
+/** Atomic replay protection for gateway activity, retained past the queue retry window. */
+export const gatewayReceipts = sqliteTable("gateway_receipts", {
+  id: text("id").primaryKey(),
+  received: integer("received").notNull(),
+}, (t) => [index("gateway_receipts_expiry").on(t.received)]);

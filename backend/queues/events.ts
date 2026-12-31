@@ -1,0 +1,30 @@
+import { defineQueue } from "void";
+import { applyEvent, type GatewayEvent } from "../worker/directory/events";
+import { directoryName } from "../worker/directory/snapshot";
+import { tokenStub } from "../worker/gateway/token-stub";
+import type { Bindings } from "../worker/types";
+
+export const maxBatchSize = 10;
+export const maxBatchTimeout = 2;
+export const maxRetries = 5;
+export const retryDelay = 20;
+
+type Command = { kind: "publish" | "compare"; id: string };
+export default defineQueue<GatewayEvent | Command>(async (batch, bindings) => {
+  const env = bindings as unknown as Bindings;
+  await Promise.all(batch.messages.map(async (msg) => {
+    try {
+      const event = msg.body;
+      if ((event.kind === "publish" || event.kind === "compare") && /^[a-f0-9]{16}$/.test(event.id)) {
+        const result = await tokenStub(env, directoryName).publishDirectory(event.kind === "compare");
+        console.log(JSON.stringify({ event: "gateway_directory", operation: event.kind, id: event.id, ...result }));
+      } else if (event.kind === "activity") {
+        await applyEvent(env, event);
+      } else throw Error("Invalid gateway event");
+      msg.ack();
+    } catch {
+      console.error("Gateway event will retry");
+      msg.retry();
+    }
+  }));
+});

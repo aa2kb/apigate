@@ -47,6 +47,41 @@ export async function observeIdentity(db: Db, env: Pick<Bindings, "TOKEN_ENCRYPT
   const { teamId, endpointId, gatewayId, at, requestId, status, ms } = o;
   const row = await db.query.identityRules.findFirst({ where: and(eq(identityRules.endpointId, endpointId), eq(identityRules.teamId, teamId)) });
   if (!row) return;
+  const collected = await collectIdentity(env, row, o, req, buffer);
+  if (!collected) return;
+  const { hints, revision, profile } = collected;
+  if (hints.length) {
+    const rows = hints.map((path) => ({ endpointId, revision, path, seen: at, count: 1 }));
+    await db
+      .insert(identityHints)
+      .values(rows)
+      .onConflictDoUpdate({
+        target: [identityHints.endpointId, identityHints.revision, identityHints.path],
+        set: { count: sql`case when seen < excluded.seen-86400000 then 1 else min(count+1,1000000) end`, seen: sql`max(seen,excluded.seen)` },
+      });
+  }
+  if (!profile) return;
+  const { profileId, records } = profile;
+  await db.batch([
+    db
+      .insert(userRequests)
+      .values({ teamId, profileId, endpointId, gatewayId, requestId, at, route: route(req.method, o.path), status, ms })
+      .onConflictDoNothing(),
+    db
+      .insert(profileFields)
+      .values(records)
+      .onConflictDoUpdate({
+        target: [profileFields.teamId, profileFields.profileId, profileFields.endpointId, profileFields.field],
+        set: { source: sql`excluded.source`, valueEnc: sql`excluded.value_enc`, at: sql`excluded.at` },
+        setWhere: sql`excluded.at >= profile_fields.at`,
+      }),
+  ]);
+}
+
+/** Only mapped and encrypted fields plus allowed field names leave the request. */
+export async function collectIdentity(env: Pick<Bindings, "TOKEN_ENCRYPTION_KEY">, row: import("../directory/snapshot").Identity,
+  o: Observation, req: Request, buffer: ArrayBuffer | null) {
+  const { teamId, endpointId, at } = o;
   const { config: rule, revision } = row;
   const server = rule.server?.keyId === o.keyId ? rule.server : null;
   const jwt = await claims(req, rule);
@@ -71,16 +106,6 @@ export async function observeIdentity(db: Db, env: Pick<Bindings, "TOKEN_ENCRYPT
         .filter((v): v is Value => !!v)
     : [];
   if (found.length > 16) return;
-  if (found.length) {
-    const rows = found.map((v) => ({ endpointId, revision, path: describeField(v.mapping), seen: at, count: 1 }));
-    await db
-      .insert(identityHints)
-      .values(rows)
-      .onConflictDoUpdate({
-        target: [identityHints.endpointId, identityHints.revision, identityHints.path],
-        set: { count: sql`case when seen < excluded.seen-86400000 then 1 else min(count+1,1000000) end`, seen: sql`max(seen,excluded.seen)` },
-      });
-  }
   const values: Value[] = [];
   for (const field of labels) {
     const m = rule.fields[field] ?? (rule.automatic && rule.jwt && field === "id" ? ({ from: "jwt", path: "sub" } as const) : null);
@@ -90,7 +115,8 @@ export async function observeIdentity(db: Db, env: Pick<Bindings, "TOKEN_ENCRYPT
     if (v) values.push(v);
   }
   const id = values.find((v) => v.field === "id");
-  if (!id) return;
+  const hints = found.map(v => describeField(v.mapping));
+  if (!id) return { revision, hints, profile: null };
   const namespace = id.mapping.from === "jwt" ? "JWT · " + rule.jwt!.issuer : "Server · " + server!.namespace;
   const profileId = "usr_" + (await sha256Hex(JSON.stringify([teamId, rule.kind, namespace, id.value])));
   const cipher = await getCipher(env);
@@ -105,18 +131,5 @@ export async function observeIdentity(db: Db, env: Pick<Bindings, "TOKEN_ENCRYPT
       valueEnc: await cipher.encrypt(JSON.stringify({ kind: rule.kind, namespace, value: v.value })),
     })),
   );
-  await db.batch([
-    db
-      .insert(userRequests)
-      .values({ teamId, profileId, endpointId, gatewayId, requestId, at, route: route(req.method, o.path), status, ms })
-      .onConflictDoNothing(),
-    db
-      .insert(profileFields)
-      .values(records)
-      .onConflictDoUpdate({
-        target: [profileFields.teamId, profileFields.profileId, profileFields.endpointId, profileFields.field],
-        set: { source: sql`excluded.source`, valueEnc: sql`excluded.value_enc`, at: sql`excluded.at` },
-        setWhere: sql`excluded.at >= profile_fields.at`,
-      }),
-  ]);
+  return { revision, hints, profile: { profileId, records, route: route(req.method, o.path) } };
 }

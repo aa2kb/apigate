@@ -265,7 +265,7 @@ export async function setConnectionStatus(db: Db, connectionId: string, status: 
 }
 
 /** Decrypted provider context of a connection. */
-export async function providerContext(c: Connection, cipher: Cipher, publicUrl: string): Promise<ProviderContext> {
+export async function providerContext(c: Pick<Connection, "clientId" | "clientSecretEnc" | "providerConfig" | "teamId" | "id">, cipher: Cipher, publicUrl: string): Promise<ProviderContext> {
   if (!c.clientId || !c.clientSecretEnc) throw badRequest("Add the client ID and secret first");
   return {
     clientId: c.clientId,

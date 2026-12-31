@@ -1,3 +1,4 @@
+import { projections, publish, refreshDirectory, seal } from "../directory/publisher";
 import { DurableObject } from "cloudflare:workers";
 import { createDb } from "../../db/client";
 import { getCipher } from "../lib/cipher";
@@ -27,6 +28,7 @@ export class IntegrationToken extends DurableObject<Bindings> {
     }
     const deps = { db: createDb(this.env.DB), cipher: await getCipher(this.env), publicUrl: this.env.PUBLIC_URL };
     const result = await ensureFreshToken(deps, connectionId, trigger, minValidityMs, force);
+    if (this.env.GATEWAY_KV && (!result.ok || result.refreshed)) this.ctx.waitUntil(Promise.resolve(refreshDirectory(this.env)));
     this.cache = result.ok ? { accessToken: result.accessToken, expiresAt: result.expiresAt } : null;
     return result;
   }
@@ -39,6 +41,27 @@ export class IntegrationToken extends DurableObject<Bindings> {
   /** Refresh now (admin button, or the router after an upstream 401). */
   forceRefresh(connectionId: string, trigger: RefreshTrigger): Promise<TokenResult> {
     return this.serialize(() => this.load(connectionId, trigger, MIN_VALIDITY, true));
+  }
+
+  // Only the directory instance receives these RPCs. Alarms retry partial
+  // publications, including rapid changes that hit the per-key write limit.
+  publishDirectory(audit: boolean) {
+    return this.serialize(async () => {
+      const kv = this.env.GATEWAY_KV;
+      if (!kv) throw Error("Missing gateway directory");
+      return publish({ ...this.env, GATEWAY_KV: kv }, this.ctx.storage, audit);
+    });
+  }
+
+  async alarm() {
+    await this.publishDirectory(false);
+  }
+
+  async resolveGateway(key: string) {
+    if (!/^v1:[a-f0-9]{64}$/.test(key) || !this.env.GATEWAY_KV) return null;
+    if (!(await this.ctx.storage.get(key))) return null;
+    const row = (await projections(this.env)).records.get(key);
+    return row ? seal(this.env, key, row) : null;
   }
 
   private window = { start: 0, count: 0 };

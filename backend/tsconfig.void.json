@@ -6,6 +6,7 @@
   "include": [
     "middleware",
     "crons",
+    "queues",
     "durable-objects",
     "env.ts",
     "void.config.ts",
