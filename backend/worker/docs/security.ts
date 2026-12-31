@@ -18,7 +18,7 @@ export function securitySchemes() {
     [API_TOKEN_SCHEME]: {
       type: "http" as const,
       scheme: "bearer",
-      description: "Personal API token `apt_…` of the same person (create one under Me, or in the console's Profile). Used by the CLI as APIGATE_TOKEN.",
+      description: "Personal API token `apt_…` of the same person (create one under Me, or in the console's Profile). Used by the CLI as APIGATE_TOKEN. A confirmed Clerk deletion or ban invalidates personal tokens on use.",
     },
     [GATEWAY_KEY_SCHEME]: { type: "http" as const, scheme: "bearer", description: "Gateway key `sgw_…` (see Gateway keys)." },
   };
