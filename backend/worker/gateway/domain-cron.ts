@@ -10,7 +10,7 @@ export type DomainCronSummary = { checked: number; active: number; expired: numb
 export async function checkPendingDomains(env: Bindings): Promise<DomainCronSummary> {
   const summary: DomainCronSummary = { checked: 0, active: 0, expired: 0, failed: 0 };
   if (env.SAAS_MODE !== "simulate" && !env.CF_SAAS_TOKEN) return summary;
-  const db = createDb(env.HYPERDRIVE);
+  const db = createDb(env);
   const saas = saasClient(env);
   const at = now();
   for (const domain of await listPendingDomains(db)) {

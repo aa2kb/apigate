@@ -14,7 +14,7 @@ vi.mock("../email/send", async () => (await import("../test/fake-email")).fakeEm
 vi.mock("../services/cloudflare-saas", async () => (await import("../test/fake-saas")).fakeSaasModule());
 
 const json = async (res: Response) => (await res.json()) as any;
-const db = () => createDb(env.HYPERDRIVE);
+const db = () => createDb(env);
 let n = 0;
 let upstream: ReturnType<typeof createFakeOAuthApi>;
 

@@ -80,7 +80,7 @@ describe("endpoint discovery", () => {
     expect((await create(integration.id)).status).toBe(409);
     expect((await create("in_1234567890123456")).status).toBe(404);
     expect((await request(url + "?gatewayId=gw_1234567890123456", { as })).status).toBe(404);
-    const db = createDb(env.HYPERDRIVE);
+    const db = createDb(env);
     const stale = await load(db, ctx.team.id);
     expect((await request(url, { as, method: "PATCH", json: { enabled: false } })).status).toBe(200);
     await expect(save(db, stale)).rejects.toThrow("Refresh");
@@ -109,7 +109,7 @@ describe("endpoint discovery", () => {
     const ctx = await setupEndpoint("review@example.com");
     const { integration } = await addEndpoint(ctx, { connectionId: null });
     const endpoint = integration.id;
-    const db = createDb(env.HYPERDRIVE);
+    const db = createDb(env);
     const sample = [
       row("/messages", { endpoint }),
       ...Array.from({ length: 14 }, (_, i) => row("/inbox/send/private" + String.fromCharCode(97 + i), { endpoint })),

@@ -1,4 +1,5 @@
-import { guardWrites } from "./read-only";
+import { ReadOnlyViolation } from "../db/read";
+import { guardWrites, writePaused } from "./read-only";
 import { publishChanges } from "./directory/publisher";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { timing } from "hono/timing";
@@ -166,6 +167,7 @@ export function createApp(options: { bridge?: boolean } = {}) {
     return c.env.ASSETS ? c.env.ASSETS.fetch(c.req.raw) : c.json(apiError("not_found", "Route not found"), 404);
   });
   app.onError((err, c) => {
+    if (err instanceof ReadOnlyViolation || err.cause instanceof ReadOnlyViolation) return writePaused(c);
     if (err instanceof HttpError) return c.json(apiError(err.code, err.message), err.status);
     // Query errors can include bound parameters and encrypted fields.
     console.error("Request failed", err.name);

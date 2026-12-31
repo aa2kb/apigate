@@ -23,7 +23,7 @@ describe("Clerk session on the API", () => {
 
   it("links an existing row (from before Clerk) by email instead of creating a new one", async () => {
     const address = email("old");
-    const db = createDb(env.HYPERDRIVE);
+    const db = createDb(env);
     const t = new Date();
     await db.insert(users).values({ id: "us_legacy000000001", email: address, firstName: "Old", lastName: "Name", createdAt: t, updatedAt: t });
     const user = await me((await signIn(address, "New", "Name")).as);

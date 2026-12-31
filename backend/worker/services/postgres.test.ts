@@ -6,7 +6,7 @@ import { pingDb } from "../../db/ping";
 import { gatewayReceipts } from "../../db/schema";
 
 it("checks the live database and rolls a failed transaction back in full", async () => {
-  const db = createDb(env.HYPERDRIVE);
+  const db = createDb(env);
   expect(await pingDb(db)).toBe(true);
   const receipt = { id: "rollbacktest", received: Date.now() };
   await expect(transaction(db, tx => [

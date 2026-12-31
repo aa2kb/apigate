@@ -24,7 +24,7 @@ export async function handleCallback(c: Context<AppEnv>): Promise<Response> {
   let brand: string | undefined;
   const done = (connected: boolean) => c.redirect(brandedLink(connectDoneUrl(c.env, connected), brand), 302);
   const { code, state, error, error_description: errorDescription } = c.req.query();
-  const db = createDb(c.env.HYPERDRIVE);
+  const db = createDb(c.env);
   const started = state ? await consumeState(db, state, connectionId) : null;
   if (!started || !state) return done(false);
   // Branding is optional and must never interrupt a valid token exchange.

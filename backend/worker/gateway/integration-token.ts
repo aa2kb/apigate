@@ -27,7 +27,7 @@ export class IntegrationToken extends DurableObject<Bindings> {
     if (!force && this.cache && this.cache.expiresAt - now() > minValidityMs) {
       return { ok: true, ...this.cache, refreshed: false };
     }
-    const deps = { db: createDb(this.env.HYPERDRIVE), cipher: await getCipher(this.env), publicUrl: this.env.PUBLIC_URL };
+    const deps = { db: createDb(this.env), cipher: await getCipher(this.env), publicUrl: this.env.PUBLIC_URL };
     const result = await ensureFreshToken({ ...deps, readOnly: readOnly(this.env) }, connectionId, trigger, minValidityMs, force);
     if (!readOnly(this.env) && this.env.GATEWAY_KV && (!result.ok || result.refreshed)) this.ctx.waitUntil(Promise.resolve(refreshDirectory(this.env)));
     this.cache = result.ok ? { accessToken: result.accessToken, expiresAt: result.expiresAt } : null;

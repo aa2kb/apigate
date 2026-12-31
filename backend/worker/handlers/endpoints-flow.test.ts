@@ -286,7 +286,7 @@ describe("endpoints that existed before connections", () => {
       select id, team_id, provider, name, status, client_id, client_secret_enc, provider_config, created_by, created_at, updated_at
       from integrations where id=$1`, [id]);
     await query(`update integrations set connection_id=id, upstream_url=provider_config->>'apiBaseUrl', timeout_seconds=120 where id=$1`, [id]);
-    await adoptLegacyTokens(createDb(env.HYPERDRIVE), id);
+    await adoptLegacyTokens(createDb(env), id);
 
     const integration = await json(await request(`/api/teams/${ctx.team.id}/integrations/${id}`, { as: ctx.owner.as }));
     expect(integration).toMatchObject({ id, name: "Old endpoint", status: "connected", authentication: "oauth", connectionId: id, upstreamUrl: ACME.apiBaseUrl, timeoutSeconds: 120, routePath: null, rateLimitPerMinute: 0, logRequests: true });

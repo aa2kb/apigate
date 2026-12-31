@@ -20,6 +20,6 @@ export default defineScheduled(async (_controller, env) => {
     await Promise.all([identityMaintenance(bindings), dailyReview(bindings), refreshExpiringTokens(bindings), checkPendingDomains(bindings)]);
   } finally {
     await refreshDirectory(bindings);
-    await createDb(bindings.HYPERDRIVE).delete(gatewayReceipts).where(lt(gatewayReceipts.received, Date.now() - 31 * 86_400_000));
+    await createDb(bindings).delete(gatewayReceipts).where(lt(gatewayReceipts.received, Date.now() - 31 * 86_400_000));
   }
 });

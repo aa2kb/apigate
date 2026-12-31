@@ -36,7 +36,7 @@ async function started(email: string) {
 describe("app host", () => {
   it("is the app, and no team may add it as a custom domain", async () => {
     const production = { ...env, APP_URL: "https://app.apigate.dev", PUBLIC_URL: "https://apigate.dev", UNKNOWN_HOSTS: "reject" } as unknown as Bindings;
-    expect(await resolveHost(createDb(env.HYPERDRIVE), production, "app.apigate.dev")).toEqual({ kind: "app" });
+    expect(await resolveHost(createDb(env), production, "app.apigate.dev")).toEqual({ kind: "app" });
     expect(blockedDomains(env)).toContain(APP_HOST);
     expect((await request("/api/health", { host: APP_HOST })).status).toBe(200);
   });

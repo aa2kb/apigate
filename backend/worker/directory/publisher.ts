@@ -13,7 +13,7 @@ import { directoryKey, directoryName, unpack, type DirectoryEnv, type Snapshot }
 // A repeatable-read transaction gives every host the same consistent view. Select only fields
 // the gateway uses. Never read recoverable gateway keys or refresh tokens.
 export async function projections(env: Bindings) {
-  const db = createDb(env.HYPERDRIVE);
+  const db = createDb(env);
   const [hosts, custom, keys, endpoints, credentials, tokens, rules] = await transaction(db, tx => [
     tx.select({ id: gateways.id, teamId: gateways.teamId, slug: gateways.slug }).from(gateways),
     tx.select({ id: teamDomains.gatewayId, teamId: teamDomains.teamId, hostname: teamDomains.hostname }).from(teamDomains)

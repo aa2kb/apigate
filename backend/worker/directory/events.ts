@@ -43,7 +43,7 @@ export async function applyEvent(env: Bindings, event: GatewayEvent) {
   if (at < Date.now() - 30 * 86_400_000 || at > Date.now() + 60_000) throw Error("Invalid event time");
 
   // The unique receipt serializes duplicate deliveries. A rollback also releases the receipt.
-  await createDb(env.HYPERDRIVE).transaction(async tx => {
+  await createDb(env).transaction(async tx => {
     const claimed = await tx.insert(gatewayReceipts).values({ id, received: Date.now() }).onConflictDoNothing().returning();
     if (!claimed.length) return;
     const touch = (table: typeof gatewayKeys | typeof integrations | typeof connections, row: string) =>
