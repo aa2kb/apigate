@@ -4,6 +4,7 @@ import { defineEnv, string } from "void/env";
 export default defineEnv({
   /** Clerk secret key: verifies session tokens (docs/auth.md). */
   CLERK_SECRET_KEY: string().optional(),
+  CLERK_WEBHOOK_SIGNING_SECRET: string().optional(),
   /** Optional Clerk PEM public key: verifies session tokens without fetching the JWKS. */
   CLERK_JWT_KEY: string().optional(),
   /** 32-byte base64 key that encrypts API secrets and OAuth tokens. */

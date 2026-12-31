@@ -98,6 +98,20 @@
           "database"
         ]
       },
+      "Ok": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
       "Me": {
         "type": "object",
         "properties": {
@@ -310,20 +324,6 @@
           "teams",
           "invitations",
           "createdTeam"
-        ]
-      },
-      "Ok": {
-        "type": "object",
-        "properties": {
-          "ok": {
-            "type": "boolean",
-            "enum": [
-              true
-            ]
-          }
-        },
-        "required": [
-          "ok"
         ]
       },
       "Avatar": {
@@ -3601,6 +3601,85 @@
             "source": "apigate health"
           }
         ]
+      }
+    },
+    "/api/webhooks/clerk": {
+      "post": {
+        "operationId": "clerkWebhook",
+        "tags": [
+          "System"
+        ],
+        "summary": "Receive signed Clerk user events on the app host",
+        "description": "Clerk only. Requires svix-id, svix-timestamp and svix-signature over the original JSON body. No CLI command.",
+        "x-cli": false,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "user.created",
+                      "user.updated",
+                      "user.deleted"
+                    ]
+                  },
+                  "instance_id": {
+                    "type": "string"
+                  },
+                  "timestamp": {
+                    "type": "number"
+                  },
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ],
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "type",
+                  "instance_id",
+                  "timestamp",
+                  "data"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Acknowledged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid signature or event"
+          },
+          "404": {
+            "description": "Not the HTTPS app host"
+          },
+          "413": {
+            "description": "Body exceeds 256 KiB"
+          },
+          "503": {
+            "description": "Retry delivery"
+          }
+        }
       }
     },
     "/api/me": {

@@ -20,14 +20,20 @@ type StoredRules = {
 export const users = pgTable("users", {
   id: text("id").primaryKey(), // us_…
   clerkUserId: text("clerk_user_id").unique(), // user_… (null until the first Clerk sign-in links the row)
-  email: text("email").notNull().unique(), // lower-case, synced from the Clerk session token
+  email: text("email").notNull(), // lower-case primary email
+  banned: boolean("banned").notNull().default(false),
+  locked: boolean("locked").notNull().default(false),
+  clerkUpdatedAt: bigint("clerk_updated_at", { mode: "number" }),
+  deletedAt: bigint("deleted_at", { mode: "number" }),
+  // Reject a still-valid JWT issued before a ban, even after an immediate unban.
+  sessionsRevokedAt: bigint("sessions_revoked_at", { mode: "number" }),
   firstName: text("first_name").notNull().default(""),
   lastName: text("last_name").notNull().default(""),
   imageUrl: text("image_url"),
   createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3 }).notNull(),
   lastSeenAt: bigint("last_seen_at", { mode: "number" }),
-});
+}, t => [uniqueIndex("users_active_email_idx").on(t.email).where(sql`${t.deletedAt} is null`)]);
 
 /** A team owns integrations and gateway keys. Each user has at most one personal team. */
 export const teams = pgTable(

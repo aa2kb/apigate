@@ -64,6 +64,12 @@ describe("API parity: every operation has a command and a CLI sample", () => {
       for (const [method, op] of Object.entries(item ?? {})) {
         const key = `${method.toUpperCase()} ${path}`;
         const o = op as any;
+        if (key === "POST /api/webhooks/clerk") {
+          expect(o["x-cli"]).toBe(false);
+          expect(o["x-codeSamples"]).toBeUndefined();
+          expect(CLI_COMMANDS[key]).toBeUndefined();
+          continue;
+        }
         expect(CLI_COMMANDS[key], `no CLI command for ${key}`).toBeTruthy();
         expect(o["x-cli"].command).toBe(CLI_COMMANDS[key]);
         expect(ids.has(o.operationId), `duplicate operationId ${o.operationId}`).toBe(false);

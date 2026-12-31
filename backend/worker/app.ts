@@ -22,6 +22,7 @@ import * as profile from "./handlers/profile";
 import * as system from "./handlers/system";
 import * as teams from "./handlers/teams";
 import { apiError, HttpError } from "./lib/errors";
+import { clerkWebhook } from "./handlers/clerk-webhook";
 import { withDb } from "./middleware/db";
 import { teamHost } from "./middleware/team-host";
 import * as gateways from "./handlers/gateways";
@@ -54,6 +55,9 @@ export function createApp(options: { bridge?: boolean } = {}) {
 
   // Routes (definitions in worker/routes.ts).
   app.openapi(routes.health, system.health);
+  // Register documentation separately. Only the signature verifier may parse this body.
+  app.openAPIRegistry.registerPath(routes.clerkWebhookDoc);
+  app.post("/api/webhooks/clerk", clerkWebhook);
   app.openapi(routes.getMe, me.getMe);
   app.openapi(routes.onboarding, me.onboarding);
   app.openapi(routes.listMyInvitations, me.listMyInvitations);

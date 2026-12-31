@@ -302,6 +302,11 @@ erDiagram
         text id PK
         text clerk_user_id UK "nullable"
         text email UK
+        boolean banned
+        boolean locked
+        bigint clerk_updated_at "nullable"
+        bigint deleted_at "nullable"
+        bigint sessions_revoked_at "nullable"
         text first_name
         text last_name
         text image_url "nullable"

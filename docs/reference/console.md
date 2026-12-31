@@ -34,3 +34,18 @@ console.example.com {
 Open `/api/health` and check for `status` equal to `ok`. In a fresh browser open `/` and look for the sign-in screen. A missing key or unavailable API produces a setup error. Use a separate operator-controlled Clerk instance. This process does not authorize your website to use the hosted service's accounts.
 
 For upgrades pin a reviewed public commit, replace the complete folder and reapply your configuration separately. Roll back by restoring the previous directory and its matching server. The console is a compiled end product, not a collection of reusable UI components.
+
+## Clerk account changes
+
+Set `CLERK_INSTANCE_ID` and `CLERK_SECRET_KEY` for the server's Clerk instance. Register
+`POST /api/webhooks/clerk` on the HTTPS origin configured in `APP_URL` for `user.created`,
+`user.updated` and `user.deleted`. Store the endpoint signing secret as
+`CLERK_WEBHOOK_SIGNING_SECRET` on the server only. Keep the original request bytes and
+Svix headers intact. This endpoint has no CLI command. An unsigned POST returns 400
+when configured and 503 when configuration is missing.
+
+Run the hourly schedule to fill existing profiles and reconcile at 04:00 UTC.
+Deleting an account retires the user row. A later signup with the same email has a
+different identity and no access to the previous teams. Bans and deletions expire
+personal API and CLI tokens. Unbanning requires fresh credentials. Team gateway
+keys and historical activity remain available.

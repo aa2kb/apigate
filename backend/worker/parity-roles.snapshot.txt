@@ -1,4 +1,5 @@
 GET /api/health | anonymous 200 | outsider 200 | member 200 | admin 200 | owner 200
+POST /api/webhooks/clerk | anonymous 404 | outsider 404 | member 404 | admin 404 | owner 404
 GET /api/me | anonymous 401 | outsider 200 | member 200 | admin 200 | owner 200
 POST /api/onboarding | anonymous 401 | outsider 200 | member 200 | admin 200 | owner 200
 GET /api/invitations | anonymous 401 | outsider 200 | member 200 | admin 200 | owner 200

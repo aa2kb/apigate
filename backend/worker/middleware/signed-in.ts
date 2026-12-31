@@ -33,8 +33,12 @@ export function signedIn() {
     }
     // Never link by email, provision, synchronize claims or record activity
     // during a snapshot. Only an existing link can identify the member.
-    const user = paused ? await findUserByClerkId(c.var.db, claims.clerkUserId) : await userForSession(c.var.db, claims);
+    const user = paused ? await findUserByClerkId(c.var.db, claims.clerkUserId) : await userForSession(c.var.db, claims, c.env.CLERK_SECRET_KEY);
     if (!user) return writePaused(c);
+    if (user.banned || user.deletedAt !== null || (user.sessionsRevokedAt !== null && (claims.issuedAt ?? 0) <= user.sessionsRevokedAt)) {
+      return c.json(apiError("unauthorized", "Sign in required"), 401);
+    }
+    if (!isEmailAllowed(user.email, toEmailPolicy(c.env))) return c.json(apiError("forbidden", "Your email is not allowed to use this app"), 403);
     if (!paused) c.executionCtx.waitUntil(touchUser(c.var.db, user));
     c.set("user", user);
     await next();

@@ -1,76 +1,131 @@
-/**
- * Keeps the users row in step with the Clerk session (docs/auth.md). Clerk owns sign-in, email and names;
- * our row (us_…) owns teams, memberships, photo and activity. Rows are linked by clerk_user_id. A row that
- * has none yet is linked on sign-in by its (Clerk-verified) email; a row linked to another Clerk user is never
- * taken over.
- */
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { SessionClaims } from "../auth/session-claims";
+import { clerkProfile, readClerkUser, readDirectory, type ClerkProfile } from "../auth/clerk-directory";
 import type { Db } from "../../db/client";
-import { users, type User } from "../../db/schema";
-import { conflict } from "../lib/errors";
+import { apiTokens, users, type User } from "../../db/schema";
+import { conflict, HttpError } from "../lib/errors";
 import { newId } from "../lib/ids";
 import { now } from "../lib/time";
 import { recordSignInRefused } from "./sign-in-refusals";
 import { findUserByEmail } from "./users";
 
-export function findUserByClerkId(db: Db, clerkUserId: string): Promise<User | undefined> {
-  return db.query.users.findFirst({ where: eq(users.clerkUserId, clerkUserId) });
+export function findUserByClerkId(db: Db, id: string): Promise<User | undefined> {
+  return db.query.users.findFirst({ where: eq(users.clerkUserId, id) });
 }
 
-/** Fields of `user` that differ from the claims. Empty names in the token never clear stored names. */
-export function changesFromClaims(user: User, claims: SessionClaims, emailTaken: boolean): Partial<User> {
-  const changes: Partial<User> = {};
-  if (user.email !== claims.email && !emailTaken) changes.email = claims.email;
-  if (claims.firstName && user.firstName !== claims.firstName) changes.firstName = claims.firstName;
-  if (claims.lastName && user.lastName !== claims.lastName) changes.lastName = claims.lastName;
-  return changes;
+type Update = ClerkProfile | SessionClaims;
+type Result = { status: "created" | "updated" | "ignored" | "deleted" | "conflict"; user?: User };
+
+// Serialize first login with a simultaneous webhook. No network calls in the transaction.
+async function lock(db: Db, id: string) {
+  await db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${id}, 0))`);
+  const [row] = await db.select().from(users).where(eq(users.clerkUserId, id)).for("update");
+  return row as User | undefined;
 }
 
-async function applyClaims(db: Db, user: User, claims: SessionClaims): Promise<User> {
-  const holder = user.email === claims.email ? undefined : await findUserByEmail(db, claims.email);
-  const changes = changesFromClaims(user, claims, Boolean(holder && holder.id !== user.id));
-  if (!Object.keys(changes).length) return user;
-  const updated = { ...changes, updatedAt: new Date(now()) };
-  await db.update(users).set(updated).where(eq(users.id, user.id));
-  return { ...user, ...updated };
+async function revoke(db: Db, userId: string) {
+  const at = now();
+  await db.update(apiTokens).set({ expiresAt: at }).where(and(
+    eq(apiTokens.userId, userId), or(isNull(apiTokens.expiresAt), gt(apiTokens.expiresAt, at)),
+  ));
 }
 
-/**
- * The row holding the session's email, for a Clerk id that no row had a moment ago: linked only while the row
- * has no clerk_user_id (of two parallel sign-ins one wins), else refused with 409.
- */
-async function linkByEmail(db: Db, user: User, claims: SessionClaims): Promise<User> {
-  if (!user.clerkUserId) {
-    await db
-      .update(users)
-      .set({ clerkUserId: claims.clerkUserId, updatedAt: new Date(now()) })
-      .where(and(eq(users.id, user.id), isNull(users.clerkUserId)));
-  }
-  const linked = await findUserByClerkId(db, claims.clerkUserId);
-  if (linked) return applyClaims(db, linked, claims);
-  await recordSignInRefused(db, user);
-  throw conflict("This email is linked to another account");
-}
-
-async function createUser(db: Db, claims: SessionClaims): Promise<User> {
+async function save(db: Db, data: Update, signIn = false): Promise<Result> {
+  const { clerkUserId, email, firstName, lastName } = data;
+  const remote = "clerkUpdatedAt" in data ? data : null;
   const t = new Date(now());
-  await db
-    .insert(users)
-    .values({ id: newId("us"), clerkUserId: claims.clerkUserId, email: claims.email, firstName: claims.firstName, lastName: claims.lastName, createdAt: t, updatedAt: t })
-    .onConflictDoNothing();
-  // A parallel first request may have created or linked the row: read whichever exists.
-  const own = await findUserByClerkId(db, claims.clerkUserId);
-  if (own) return own;
-  const holder = await findUserByEmail(db, claims.email);
-  if (!holder) throw new Error("Could not create the user");
-  return linkByEmail(db, holder, claims);
+  const state = remote ? { clerkUpdatedAt: remote.clerkUpdatedAt, banned: remote.banned, locked: remote.locked,
+    ...(remote.banned && { sessionsRevokedAt: remote.clerkUpdatedAt }) } : {};
+  let user = await lock(db, clerkUserId);
+  if (!user) {
+    const [added] = await db.insert(users).values({
+      id: newId("us"), clerkUserId, email, firstName, lastName, createdAt: t, updatedAt: t, ...state,
+    }).onConflictDoNothing().returning();
+    if (added) return { status: "created", user: added };
+    const [holder] = await db.select().from(users).where(and(eq(users.email, email), isNull(users.deletedAt))).for("update");
+    if (!holder) throw Error("Retry concurrent account change");
+    // A webhook alone can never claim the memberships of a legacy account.
+    if (holder.clerkUserId || holder.banned || !signIn || (remote && !remote.verified)) return { status: "conflict", user: holder };
+    user = holder;
+  }
+  if (user.deletedAt !== null) return { status: "ignored", user };
+  if (user.clerkUserId && user.clerkUpdatedAt !== null) {
+    const stale = "clerkUpdatedAt" in data
+      ? data.clerkUpdatedAt < user.clerkUpdatedAt || (data.clerkUpdatedAt === user.clerkUpdatedAt && user.email === email)
+      : (data.issuedAt ?? 0) <= user.clerkUpdatedAt;
+    if (stale) return { status: "ignored", user };
+  }
+  if (!remote && user.banned) return { status: "ignored", user };
+  const occupied = user.email !== email && await findUserByEmail(db, email);
+  const [saved] = await db.update(users).set({
+    clerkUserId, email: occupied ? user.email : email, ...state, updatedAt: t,
+    firstName: remote ? firstName : firstName || user.firstName,
+    lastName: remote ? lastName : lastName || user.lastName,
+  }).where(eq(users.id, user.id)).returning();
+  if (remote?.banned) await revoke(db, saved.id);
+  return { status: occupied && !signIn ? "conflict" : "updated", user: saved };
 }
 
-/** The users row of a verified Clerk session: found by Clerk id, else linked by email, else created. */
-export async function userForSession(db: Db, claims: SessionClaims): Promise<User> {
+async function remove(db: Db, id: string, timestamp: number): Promise<Result> {
+  const user = await lock(db, id);
+  if (!user || user.deletedAt !== null || (user.clerkUpdatedAt ?? 0) > timestamp) return { status: "ignored" };
+  await db.update(users).set({ deletedAt: timestamp, updatedAt: new Date(now()) }).where(eq(users.id, user.id));
+  await revoke(db, user.id);
+  return { status: "deleted" };
+}
+
+export async function syncEvent(db: Db, secret: string, id: string, data: unknown, deleted: boolean, timestamp: number) {
+  if (deleted) return db.transaction(async tx => (await remove(tx, id, timestamp)).status);
+  const known = await findUserByClerkId(db, id);
+  if (known?.deletedAt != null) return "ignored";
+  const profile = known ? clerkProfile(data) : await readClerkUser(secret, id);
+  if (!profile) return "unknown";
+  if (profile.clerkUserId !== id) throw Error("Unexpected Clerk id");
+  const result = await db.transaction(tx => save(tx, profile));
+  if (result.status === "conflict" && result.user?.clerkUserId) throw Error("Email unavailable");
+  return result.status;
+}
+
+/** Session-only installations retain the verified claims path. A stale JWT never undoes a newer webhook. */
+export async function userForSession(db: Db, claims: SessionClaims, secret?: string): Promise<User> {
   const own = await findUserByClerkId(db, claims.clerkUserId);
-  if (own) return applyClaims(db, own, claims);
-  const holder = await findUserByEmail(db, claims.email);
-  return holder ? linkByEmail(db, holder, claims) : createUser(db, claims);
+  if (own && (own.deletedAt !== null || own.banned ||
+      (own.clerkUpdatedAt !== null && (claims.issuedAt ?? 0) <= own.clerkUpdatedAt) ||
+      (own.email === claims.email && (!claims.firstName || own.firstName === claims.firstName) &&
+       (!claims.lastName || own.lastName === claims.lastName)))) return own;
+  const data = !own && secret ? await readClerkUser(secret, claims.clerkUserId) : claims;
+  if (!data || data.email !== claims.email) throw new HttpError(401, "unauthorized", "Sign in required");
+  const result = await db.transaction(tx => save(tx, data, true));
+  if (!result.user) throw Error("Missing account");
+  if (result.status === "conflict") {
+    if (result.user.clerkUserId !== claims.clerkUserId) await recordSignInRefused(db, result.user);
+    throw conflict("This email is linked to another account");
+  }
+  return result.user;
+}
+
+export async function reconcileUsers(db: Db, secret: string, instance: string) {
+  const started = now();
+  const local = await db.select({ id: users.clerkUserId }).from(users)
+    .where(and(isNotNull(users.clerkUserId), isNull(users.deletedAt)));
+  const profiles = await readDirectory(secret, instance);
+  const missing: string[] = [];
+  for (const { id } of local) {
+    if (!id || profiles.has(id)) continue;
+    if (await readClerkUser(secret, id)) throw Error("Incomplete directory");
+    missing.push(id);
+  }
+  if (missing.length > Math.max(1, Math.floor(local.length / 10))) {
+    console.warn("Clerk reconciliation stopped", { missing: missing.length, total: local.length });
+    return "stopped";
+  }
+  // Resolve removals before email reuse. Validate the entire scan before changing any row.
+  await db.transaction(async tx => {
+    for (const id of missing.sort()) await remove(tx, id, started);
+    for (const p of [...profiles.values()].sort((a, b) => a.clerkUserId.localeCompare(b.clerkUserId))) {
+      await save(tx, p);
+    }
+  });
+  console.log("Clerk reconciliation complete", { checked: profiles.size, missing: missing.length });
+  return "complete";
 }

@@ -42,6 +42,16 @@ const owner = () => ({ middleware: [signedIn(), teamAccess("owner")], security: 
 
 // ── Health ───────────────────────────────────────────────────────────────────
 
+export const clerkWebhookDoc = createRoute({
+  method: "post", path: "/api/webhooks/clerk", operationId: "clerkWebhook", tags: ["System"],
+  summary: "Receive signed Clerk user events on the app host",
+  description: "Clerk only. Requires svix-id, svix-timestamp and svix-signature over the original JSON body. No CLI command.",
+  "x-cli": false,
+  request: body(z.object({ type: z.enum(["user.created", "user.updated", "user.deleted"]), instance_id: z.string(), timestamp: z.number(), data: z.object({ id: z.string() }).passthrough() })),
+  responses: { 200: json(s.Ok, "Acknowledged"), 400: { description: "Invalid signature or event" },
+    404: { description: "Not the HTTPS app host" }, 413: { description: "Body exceeds 256 KiB" }, 503: { description: "Retry delivery" } },
+});
+
 export const health = createRoute({
   method: "get", path: "/api/health", tags: ["System"], summary: "Worker and database check",
   responses: { 200: json(s.HealthSchema, "Healthy"), 503: json(s.HealthSchema, "Database unavailable") },

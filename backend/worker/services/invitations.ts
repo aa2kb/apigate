@@ -1,4 +1,4 @@
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { transaction, type Db } from "../../db/client";
 import { teamInvitations, teamMembers, teams, users, type TeamInvitation, type User } from "../../db/schema";
 import { conflict, HttpError, notFound } from "../lib/errors";
@@ -52,7 +52,7 @@ export async function createInvitation(
     .select({ id: users.id })
     .from(teamMembers)
     .innerJoin(users, eq(users.id, teamMembers.userId))
-    .where(and(eq(teamMembers.teamId, input.teamId), eq(users.email, email)));
+    .where(and(eq(teamMembers.teamId, input.teamId), eq(users.email, email), isNull(users.deletedAt)));
   if (member.length) throw conflict("This person is already a member");
   const pending = await db.query.teamInvitations.findFirst({
     where: and(eq(teamInvitations.teamId, input.teamId), eq(teamInvitations.email, email), eq(teamInvitations.status, "pending"), gt(teamInvitations.expiresAt, now())),

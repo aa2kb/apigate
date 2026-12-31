@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { Db } from "../../db/client";
 import { users, type User } from "../../db/schema";
 import { MINUTE, now } from "../lib/time";
@@ -13,7 +13,7 @@ export function findUserById(db: Db, id: string): Promise<User | undefined> {
 }
 
 export function findUserByEmail(db: Db, email: string): Promise<User | undefined> {
-  return db.query.users.findFirst({ where: eq(users.email, email.trim().toLowerCase()) });
+  return db.query.users.findFirst({ where: and(isNull(users.deletedAt), eq(users.email, email.trim().toLowerCase())) });
 }
 
 /** Updates last_seen_at at most every 5 minutes. */

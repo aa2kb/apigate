@@ -2,7 +2,7 @@ import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
 import type { Db } from "../../db/client";
 import { apiTokens, users, type ApiToken, type User } from "../../db/schema";
 import { clerkOwnerDisabled } from "../auth/token-owner";
-import { badRequest, notFound } from "../lib/errors";
+import { badRequest, HttpError, notFound } from "../lib/errors";
 import { sha256Hex } from "../lib/hash";
 import { newId, randomSecret } from "../lib/ids";
 import { MINUTE, now } from "../lib/time";
@@ -19,11 +19,15 @@ export function toTokenDto({ tokenHash: _hash, ...rest }: ApiToken): ApiTokenDto
 export async function createApiToken(db: Db, input: { userId: string; name: string; expiresAt: number | null }): Promise<{ token: string; record: ApiToken }> {
   if (input.expiresAt !== null && input.expiresAt <= now()) throw badRequest("Expiry must be in the future");
   const token = `${TOKEN_PREFIX}${randomSecret(32)}`;
-  const [record] = await db
-    .insert(apiTokens)
-    .values({ id: newId("at"), userId: input.userId, name: input.name.trim(), prefix: token.slice(0, 12), tokenHash: await sha256Hex(token), createdAt: now(), expiresAt: input.expiresAt })
+  const tokenHash = await sha256Hex(token);
+  return db.transaction(async tx => {
+    const [owner] = await tx.select().from(users).where(eq(users.id, input.userId)).for("update");
+    if (!owner || owner.banned || owner.deletedAt !== null) throw new HttpError(401, "unauthorized", "Sign in required");
+    const [record] = await tx.insert(apiTokens)
+    .values({ id: newId("at"), userId: input.userId, name: input.name.trim(), prefix: token.slice(0, 12), tokenHash, createdAt: now(), expiresAt: input.expiresAt })
     .returning();
-  return { token, record };
+    return { token, record };
+  });
 }
 
 export function listApiTokens(db: Db, userId: string): Promise<ApiToken[]> {
@@ -42,7 +46,7 @@ export async function userForApiToken(db: Db, token: string, options: { readOnly
   const row = await db.query.apiTokens.findFirst({ where: eq(apiTokens.tokenHash, await sha256Hex(token)) });
   if (!row || (row.expiresAt !== null && row.expiresAt <= now())) return null;
   const owner = await db.query.users.findFirst({ where: eq(users.id, row.userId) });
-  if (!owner?.clerkUserId) return null;
+  if (!owner?.clerkUserId || owner.banned || owner.deletedAt !== null) return null;
 
   // Offline JWT-only installations have no Backend API credential. Hosted
   // instances always supply one. Check only after local token validation.

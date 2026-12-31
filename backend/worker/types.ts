@@ -15,6 +15,8 @@ export type Bindings = {
   AVATARS: R2Bucket;
   /** Clerk secret key: fetches the instance JWKS to verify session tokens (docs/auth.md). */
   CLERK_SECRET_KEY?: string;
+  CLERK_WEBHOOK_SIGNING_SECRET?: string;
+  CLERK_INSTANCE_ID?: string;
   /** Clerk PEM public key: verifies session tokens without a network call (tests set their own). */
   CLERK_JWT_KEY?: string;
   /** Origins allowed in the session token's azp claim, comma-separated (production: https://apigate.dev). */

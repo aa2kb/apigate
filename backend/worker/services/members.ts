@@ -1,4 +1,4 @@
-import { and, eq, ne, or, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
 import type { Db } from "../../db/client";
 import { teams, teamMembers, users, type TeamRole } from "../../db/schema";
 import { conflict, notFound } from "../lib/errors";
@@ -26,17 +26,18 @@ export async function listMembers(db: Db, teamId: string): Promise<MemberRow[]> 
     })
     .from(teamMembers)
     .innerJoin(users, eq(users.id, teamMembers.userId))
-    .where(eq(teamMembers.teamId, teamId))
+    .where(and(eq(teamMembers.teamId, teamId), isNull(users.deletedAt)))
     .orderBy(teamMembers.joinedAt);
 }
 
 async function ownerCount(db: Db, teamId: string): Promise<number> {
-  const rows = await db.select({ u: teamMembers.userId }).from(teamMembers).where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.role, "owner")));
+  const rows = await db.select({ u: teamMembers.userId }).from(teamMembers).innerJoin(users, eq(users.id, teamMembers.userId)).where(and(isNull(users.deletedAt), eq(teamMembers.teamId, teamId), eq(teamMembers.role, "owner")));
   return rows.length;
 }
 
 async function getRole(db: Db, teamId: string, userId: string): Promise<TeamRole> {
-  const row = await db.query.teamMembers.findFirst({ where: and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)) });
+  const [row] = await db.select({ role: teamMembers.role }).from(teamMembers).innerJoin(users, eq(users.id, teamMembers.userId))
+    .where(and(isNull(users.deletedAt), eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)));
   if (!row) throw notFound("Member");
   return row.role;
 }
@@ -50,7 +51,7 @@ const oneMember = (teamId: string, userId: string) => and(eq(teamMembers.teamId,
 const keepsAnOwner = (teamId: string) =>
   or(
     ne(teamMembers.role, "owner"),
-    sql`(select count(*) from ${teamMembers} as owners where owners.team_id = ${teamId} and owners.role = 'owner') > 1`,
+    sql`(select count(*) from ${teamMembers} as owners join users as u on owners.user_id = u.id where u.deleted_at is null and owners.team_id = ${teamId} and owners.role = 'owner') > 1`,
   );
 
 /** Why a guarded write changed nothing: the row is gone, or the guard refused it. */

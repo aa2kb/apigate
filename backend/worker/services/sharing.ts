@@ -1,4 +1,4 @@
-import { and, asc, count, eq, sql } from "drizzle-orm";
+import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { transaction, type Db } from "../../db/client";
 import { connections, gatewayKeys, gateways, integrations, pathGroups, teamMembers, users, type Team } from "../../db/schema";
@@ -8,7 +8,7 @@ import { defaultGatewayId } from "../lib/ids";
 
 const resources = { integrations, connections, keys: gatewayKeys, groups: pathGroups, gateways };
 const person = {
-  userId: teamMembers.userId, imageUrl: users.imageUrl,
+  userId: users.id, imageUrl: users.imageUrl,
   name: sql<string>`coalesce(nullif(trim(${users.firstName} || ' ' || ${users.lastName}), ''), 'Team member')`,
 };
 
@@ -24,11 +24,11 @@ export async function sharing(db: Db, team: Team, query: z.infer<typeof SharingQ
   const [rows, members, [total]] = await transaction(db, tx => [
     tx.select({ id: table.id, ...person }).from(table)
       .leftJoin(teamMembers, and(inTeam, eq(teamMembers.userId, owner)))
-      .leftJoin(users, eq(users.id, teamMembers.userId))
+      .leftJoin(users, and(eq(users.id, teamMembers.userId), isNull(users.deletedAt)))
       .where(and(eq(table.teamId, team.id), sql`${table.id} in (select value from jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))`)),
-    tx.select(person).from(teamMembers).innerJoin(users, eq(users.id, teamMembers.userId))
+    tx.select(person).from(teamMembers).innerJoin(users, and(eq(users.id, teamMembers.userId), isNull(users.deletedAt)))
       .where(inTeam).orderBy(asc(teamMembers.joinedAt), asc(teamMembers.userId)).limit(5),
-    tx.select({ n: count() }).from(teamMembers).where(inTeam),
+    tx.select({ n: count() }).from(teamMembers).innerJoin(users, and(eq(users.id, teamMembers.userId), isNull(users.deletedAt))).where(inTeam),
   ], true);
   if (rows.length !== ids.length) throw notFound("Resource");
   const owners = new Map(rows.map(({ id, userId, name, imageUrl }) => [id, userId ? { userId, name, imageUrl } : null]));
