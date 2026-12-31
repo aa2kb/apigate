@@ -1,7 +1,6 @@
-import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import type { Db } from "../../db/client";
 import { apiTokens, users, type ApiToken, type User } from "../../db/schema";
-import { clerkOwnerDisabled } from "../auth/token-owner";
 import { badRequest, HttpError, notFound } from "../lib/errors";
 import { sha256Hex } from "../lib/hash";
 import { newId, randomSecret } from "../lib/ids";
@@ -42,25 +41,18 @@ export async function deleteApiToken(db: Db, userId: string, tokenId: string): P
 }
 
 /** The owner of a valid, unexpired token (null otherwise). Updates last_used_at at most every 5 minutes. */
-export async function userForApiToken(db: Db, token: string, options: { readOnly: boolean; clerkSecret?: string }): Promise<User | null> {
-  const row = await db.query.apiTokens.findFirst({ where: eq(apiTokens.tokenHash, await sha256Hex(token)) });
-  if (!row || (row.expiresAt !== null && row.expiresAt <= now())) return null;
-  const owner = await db.query.users.findFirst({ where: eq(users.id, row.userId) });
-  if (!owner?.clerkUserId || owner.banned || owner.deletedAt !== null) return null;
-
-  // Offline JWT-only installations have no Backend API credential. Hosted
-  // instances always supply one. Check only after local token validation.
-  if (options.clerkSecret && await clerkOwnerDisabled(owner.clerkUserId, options.clerkSecret)) {
-    if (!options.readOnly) {
-      const at = now();
-      await db.update(apiTokens).set({ expiresAt: at }).where(and(
-        eq(apiTokens.userId, owner.id), or(isNull(apiTokens.expiresAt), gt(apiTokens.expiresAt, at)),
-      ));
-    }
-    return null;
-  }
+export async function userForApiToken(db: Db, token: string, options: { readOnly: boolean }): Promise<User | null> {
+  // Read the token and owner in one snapshot. A ban expires sibling tokens in
+  // the same transaction, so unbanning does not restore an old credential.
+  const [match] = await db.select({
+    id: apiTokens.id, expiresAt: apiTokens.expiresAt, lastUsedAt: apiTokens.lastUsedAt, owner: users,
+  }).from(apiTokens).innerJoin(users, eq(users.id, apiTokens.userId)).where(and(
+    eq(apiTokens.tokenHash, await sha256Hex(token)), eq(users.banned, false), isNull(users.deletedAt),
+  )).limit(1);
   const t = now();
-  if (row.expiresAt !== null && row.expiresAt <= t) return null;
-  if (!options.readOnly && (!row.lastUsedAt || t - row.lastUsedAt >= 5 * MINUTE)) await db.update(apiTokens).set({ lastUsedAt: t }).where(eq(apiTokens.id, row.id));
-  return owner;
+  if (!match?.owner.clerkUserId || (match.expiresAt !== null && match.expiresAt <= t)) return null;
+  if (!options.readOnly && (!match.lastUsedAt || t - match.lastUsedAt >= 5 * MINUTE)) {
+    await db.update(apiTokens).set({ lastUsedAt: t }).where(eq(apiTokens.id, match.id));
+  }
+  return match.owner;
 }
