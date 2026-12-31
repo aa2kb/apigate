@@ -1,3 +1,4 @@
+import { database } from "../../db/client";
 import { z } from "zod";
 import { getCipher } from "../lib/cipher";
 import { labels } from "../schemas-identity";
@@ -41,8 +42,9 @@ export async function applyEvent(env: Bindings, event: GatewayEvent) {
 
   // D1 commits the effects and receipt in one transaction. Every statement
   // tests the same id. A concurrent retry sees all effects or none.
+  const db = database(env);
   const sql = (text: string, ...args: unknown[]) =>
-    env.DB.prepare(text + " AND NOT EXISTS (SELECT 1 FROM gateway_receipts WHERE id=?)").bind(...args, id);
+    db.prepare(text + " AND NOT EXISTS (SELECT 1 FROM gateway_receipts WHERE id=?)").bind(...args, id);
   const touch = (table: string, row: string) => sql(
     "UPDATE " + table + " SET last_used_at=? WHERE team_id=? AND id=? AND (last_used_at IS NULL OR last_used_at<?)", at, teamId, row, at);
   const batch = [touch("gateway_keys", keyId), touch("integrations", endpointId)];
@@ -52,7 +54,7 @@ export async function applyEvent(env: Bindings, event: GatewayEvent) {
       WHERE r.team_id=? AND i.team_id=r.team_id AND r.endpoint_id=? AND r.revision=? AND i.log_requests=1)
       AND NOT EXISTS (SELECT 1 FROM gateway_receipts WHERE id=?)`;
     const guard = [teamId, endpointId, identity.revision, id];
-    if (identity.hints.length) batch.push(env.DB.prepare(`
+    if (identity.hints.length) batch.push(db.prepare(`
       INSERT INTO identity_hints(endpoint_id,revision,path,count,seen)
       SELECT ?,?,value,1,? FROM json_each(?) WHERE ${valid}
       ON CONFLICT(endpoint_id,revision,path) DO UPDATE SET count=CASE WHEN seen < excluded.seen-86400000
@@ -60,10 +62,10 @@ export async function applyEvent(env: Bindings, event: GatewayEvent) {
       .bind(endpointId, identity.revision, at, JSON.stringify(identity.hints), ...guard));
     const profile = identity.profile;
     if (profile) {
-      batch.push(env.DB.prepare(`INSERT INTO user_requests(team_id,profile_id,request_id,endpoint_id,gateway_id,at,route,status,ms)
+      batch.push(db.prepare(`INSERT INTO user_requests(team_id,profile_id,request_id,endpoint_id,gateway_id,at,route,status,ms)
         SELECT ?,?,?,?,?,?,?,?,? WHERE ${valid} ON CONFLICT(request_id) DO NOTHING`)
         .bind(teamId, profile.profileId, id, endpointId, gatewayId, at, profile.route, status, ms, ...guard));
-      batch.push(env.DB.prepare(`INSERT INTO profile_fields(team_id,profile_id,endpoint_id,field,source,value_enc,at)
+      batch.push(db.prepare(`INSERT INTO profile_fields(team_id,profile_id,endpoint_id,field,source,value_enc,at)
         SELECT ?,?,?,json_extract(value,'$.field'),json_extract(value,'$.source'),json_extract(value,'$.valueEnc'),?
         FROM json_each(?) WHERE ${valid}
         ON CONFLICT(team_id,profile_id,endpoint_id,field) DO UPDATE SET source=excluded.source,
@@ -71,6 +73,6 @@ export async function applyEvent(env: Bindings, event: GatewayEvent) {
         .bind(teamId, profile.profileId, endpointId, at, JSON.stringify(profile.records), ...guard));
     }
   }
-  batch.push(env.DB.prepare("INSERT INTO gateway_receipts(id,received) VALUES (?,?) ON CONFLICT(id) DO NOTHING").bind(id,Date.now()));
-  await env.DB.batch(batch);
+  batch.push(db.prepare("INSERT INTO gateway_receipts(id,received) VALUES (?,?) ON CONFLICT(id) DO NOTHING").bind(id,Date.now()));
+  await db.batch(batch);
 }

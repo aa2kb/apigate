@@ -106,7 +106,7 @@ export async function reviewTeam(
 
 export async function dailyReview(env: Bindings, now = Date.now()) {
   if (!env.CF_ANALYTICS_TOKEN || new Date(now).getUTCHours() !== 2) return;
-  const db = createDb(env.DB);
+  const db = createDb(env);
   const teams = await db.selectDistinct({ id: integrations.teamId }).from(integrations);
   for (let i = 0; i < teams.length; i += 4) {
     const results = await Promise.allSettled(teams.slice(i, i + 4).map((t) => reviewTeam(db, env, t.id, now)));

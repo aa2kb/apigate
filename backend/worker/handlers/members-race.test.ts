@@ -68,7 +68,7 @@ describe("an admin removing someone who is being made an owner", () => {
 
   it("is refused by the delete itself when the target is already an owner", async () => {
     const { p, b } = await twoOwners("race-guard");
-    await expect(removeMember(createDb(env.DB), p.teamId, b, { byAdmin: true })).rejects.toMatchObject({ status: 409, message: "Only owners can change another owner" });
+    await expect(removeMember(createDb(env), p.teamId, b, { byAdmin: true })).rejects.toMatchObject({ status: 409, message: "Only owners can change another owner" });
     expect((await list(p, p.owner)).find((m) => m.userId === b)?.role).toBe("owner");
   });
 });

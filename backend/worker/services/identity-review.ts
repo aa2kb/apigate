@@ -121,7 +121,7 @@ export async function reviewIdentity(db: Db, teamId: string, time: number, key?:
   }
 }
 export async function identityMaintenance(env: Bindings, time = Date.now()) {
-  const db = createDb(env.DB);
+  const db = createDb(env);
   await db.batch([
     db.delete(hints).where(lt(hints.seen, time - DAY)),
     db.delete(userRequests).where(sql`at < ${time}-${DAY}*coalesce((select days from identity_settings where team_id=user_requests.team_id),7)`),

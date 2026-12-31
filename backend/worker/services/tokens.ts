@@ -1,3 +1,4 @@
+import { isReadDatabase } from "../../db/read";
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import type { Db } from "../../db/client";
 import { connections, connectionTokens, type OAuthTokenRow } from "../../db/schema";
@@ -16,6 +17,7 @@ export type DecryptedTokens = { accessToken: string; refreshToken: string | null
  * One connection, or every connection when `connectionId` is left out.
  */
 export async function adoptLegacyTokens(db: Db, connectionId?: string): Promise<void> {
+  if (isReadDatabase(db)) return;
   const only = connectionId ? sql`AND o.integration_id = ${connectionId}` : sql``;
   const result = await db.run(sql`
     INSERT INTO connection_tokens (connection_id, access_token_enc, refresh_token_enc, token_type, access_expires_at, refreshed_at, refresh_failures, last_error, key_version)

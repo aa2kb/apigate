@@ -1,3 +1,4 @@
+import { database } from "../db/client";
 import { readOnly } from "../worker/read-only";
 import { refreshDirectory } from "../worker/directory/publisher";
 import {identityMaintenance} from "../worker/services/identity-review";
@@ -17,6 +18,6 @@ export default defineScheduled(async (_controller, env) => {
     await Promise.all([identityMaintenance(bindings), dailyReview(bindings), refreshExpiringTokens(bindings), checkPendingDomains(bindings)]);
   } finally {
     await refreshDirectory(bindings);
-    await bindings.DB.prepare("DELETE FROM gateway_receipts WHERE received < ?").bind(Date.now() - 31 * 86_400_000).run();
+    await database(bindings).prepare("DELETE FROM gateway_receipts WHERE received < ?").bind(Date.now() - 31 * 86_400_000).run();
   }
 });

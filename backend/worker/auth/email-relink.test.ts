@@ -8,7 +8,7 @@ import { request } from "../test/request";
 import { signIn } from "../test/sign-in";
 
 const MESSAGE = "This email is linked to another account";
-const db = createDb(env.DB);
+const db = createDb(env);
 let n = 0;
 const email = (name: string) => `${name}${++n}@example.com`;
 const row = async (address: string) => (await db.query.users.findFirst({ where: eq(users.email, address) }))!;
