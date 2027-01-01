@@ -1,17 +1,4 @@
 {
-  "problems": {
-    "docs/app/(cli)/cli/[[...slug]]/page.tsx": {
-      "react/only-export-components": 2
-    },
-    "docs/app/(guides)/[[...slug]]/page.tsx": {
-      "react/only-export-components": 2
-    },
-    "docs/app/(reference)/api-reference/page.tsx": {
-      "react/only-export-components": 1
-    },
-    "docs/app/layout.tsx": {
-      "react/only-export-components": 1
-    }
-  },
+  "problems": {},
   "rules": "a0bfbc4b57b3"
 }
