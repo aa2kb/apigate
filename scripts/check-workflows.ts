@@ -15,10 +15,39 @@ import { join } from "node:path";
 
 const LIMIT = 5;
 
-type Job = { name: string; keys: Map<string, string> };
+type Job = { name: string; keys: Map<string, string>; keyIndent?: number };
 
-const indent = (line: string) => line.length - line.trimStart().length;
-const meaningful = (line: string) => line.trim() !== "" && !line.trimStart().startsWith("#");
+const indent = (line: string): number => line.length - line.trimStart().length;
+const meaningful = (line: string): boolean =>
+  line.trim() !== "" && !line.trimStart().startsWith("#");
+
+function readJob(line: string): Job | undefined {
+  const header = /^\s*([\w-]+|"[^"]+"|'[^']+'):\s*(#.*)?$/.exec(line);
+  if (!header) return undefined;
+  return { name: (header[1] ?? "").replaceAll(/^["']|["']$/g, ""), keys: new Map() };
+}
+
+function readJobKey(job: Job, line: string, depth: number): void {
+  job.keyIndent ??= depth;
+  if (depth !== job.keyIndent) return; // nested content (steps, with:, run: | …)
+  const key = /^\s*([\w-]+):\s*(.*)$/.exec(line);
+  if (key) job.keys.set(key[1] ?? "", (key[2] ?? "").replace(/\s+#.*$/, "").trim());
+}
+
+type JobLine = { depth: number; line: string; number: number };
+
+/** Collect indented job lines, stopping at the next top-level section. */
+function jobLines(lines: readonly string[], start: number): JobLine[] {
+  const entries: JobLine[] = [];
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    if (!meaningful(line)) continue;
+    const depth = indent(line);
+    if (depth === 0) break; // next top-level key
+    entries.push({ depth, line, number: i + 1 });
+  }
+  return entries;
+}
 
 function jobsOf(text: string): Job[] | string {
   const lines = text.split(/\r?\n/);
@@ -26,27 +55,18 @@ function jobsOf(text: string): Job[] | string {
   if (start === -1) return "no block-style `jobs:` section";
   const jobs: Job[] = [];
   let jobIndent = -1;
-  let keyIndent = -1;
   let job: Job | undefined;
-  for (let i = start + 1; i < lines.length; i++) {
-    const line = lines[i] ?? "";
-    if (!meaningful(line)) continue;
-    const depth = indent(line);
-    if (depth === 0) break; // next top-level key
+  for (const { line, depth, number } of jobLines(lines, start)) {
     if (jobIndent < 0) jobIndent = depth;
     if (depth === jobIndent) {
-      const header = /^\s*([\w-]+|"[^"]+"|'[^']+'):\s*(#.*)?$/.exec(line);
-      if (!header) return `cannot read job line ${i + 1}`;
-      job = { name: (header[1] ?? "").replaceAll(/^["']|["']$/g, ""), keys: new Map() };
+      const parsed = readJob(line);
+      if (!parsed) return `cannot read job line ${number}`;
+      job = parsed;
       jobs.push(job);
-      keyIndent = -1;
       continue;
     }
-    if (depth < jobIndent) return `unexpected indentation on line ${i + 1}`;
-    if (keyIndent < 0) keyIndent = depth;
-    if (depth !== keyIndent || !job) continue; // nested content (steps, with:, run: | …)
-    const key = /^\s*([\w-]+):\s*(.*)$/.exec(line);
-    if (key) job.keys.set(key[1] ?? "", (key[2] ?? "").replace(/\s+#.*$/, "").trim());
+    if (depth < jobIndent) return `unexpected indentation on line ${number}`;
+    if (job) readJobKey(job, line, depth);
   }
   return jobs.length > 0 ? jobs : "no jobs found";
 }

@@ -1,14 +1,15 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { it, expect } from "vitest";
+import { it, expect, onTestFinished } from "vitest";
 
 const repo = path.resolve(import.meta.dirname, "..");
 
-function check(workflow: string, ...flags: string[]) {
+function checkWorkflow(workflow: string, ...flags: string[]): { ok: boolean; output: string } {
   const dir = mkdtempSync(path.join(tmpdir(), "workflows-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(path.join(dir, "w.yml"), workflow);
   const run = spawnSync(process.execPath, ["scripts/check-workflows.ts", ...flags, dir], {
     cwd: repo,
@@ -26,7 +27,7 @@ it("passes this repo's workflows", () => {
 });
 
 it("accepts 5 minutes or less and reusable-workflow callers", () => {
-  const result = check(`jobs:
+  const result = checkWorkflow(`jobs:
   a:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -44,7 +45,7 @@ it("accepts 5 minutes or less and reusable-workflow callers", () => {
 });
 
 it("fails a job without a limit, even when a step sets one", () => {
-  const result = check(`jobs:
+  const result = checkWorkflow(`jobs:
   a:
     runs-on: ubuntu-latest
     steps:
@@ -56,7 +57,7 @@ it("fails a job without a limit, even when a step sets one", () => {
 });
 
 it("fails any limit above 5, even with a reason, and a non-numeric limit", () => {
-  const result = check(`jobs:
+  const result = checkWorkflow(`jobs:
   a:
     runs-on: ubuntu-latest
     # Normal runs take 9 minutes.
@@ -71,7 +72,7 @@ it("fails any limit above 5, even with a reason, and a non-numeric limit", () =>
 });
 
 it("accepts GitHub-hosted runners and fails Sengi, self-hosted and other labels in every repo", () => {
-  const result = check(`jobs:
+  const result = checkWorkflow(`jobs:
   a:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -107,7 +108,7 @@ it("accepts GitHub-hosted runners and fails Sengi, self-hosted and other labels 
 });
 
 it("has no private-repo mode any more", () => {
-  const result = check(
+  const result = checkWorkflow(
     `jobs:
   a:
     runs-on: ubuntu-latest
@@ -119,5 +120,5 @@ it("has no private-repo mode any more", () => {
 });
 
 it("fails a workflow it cannot read", () => {
-  expect(check("jobs: { a: { runs-on: ubuntu-latest } }\n").ok).toBe(false);
+  expect(checkWorkflow("jobs: { a: { runs-on: ubuntu-latest } }\n").ok).toBe(false);
 });

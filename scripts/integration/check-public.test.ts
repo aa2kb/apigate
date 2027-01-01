@@ -30,8 +30,8 @@ function runCommand(cwd: string, command: string, args: readonly string[]): Comm
 
 /** Runs the public check on the staged files of the test repository. */
 function runPublicCheck(cwd: string, flags: readonly string[] = []): CommandResult {
-  const script = path.join(REPO, "scripts/check-public.py");
-  return runCommand(cwd, "python3", ["-B", script, ...flags]);
+  const script = path.join(REPO, "scripts/check-public.ts");
+  return runCommand(cwd, process.execPath, [script, ...flags]);
 }
 
 /** Creates a repository with two reviewed files and removes it after the test. */
@@ -86,4 +86,42 @@ it("refuses a file name that could look like a second line", () => {
   const check = runPublicCheck(dir, ["--record-review"]);
   expect(check.status).toBe(1);
   expect(check.output).toContain("Control character in a file name");
+});
+
+it.each(["src/code.ts", "docs/hosted/index.txt", "ui-registry.json", "app/secret.txt"])(
+  "rejects a restricted path %s before recording review",
+  (name) => {
+    const folder = createReviewedRepo();
+    const file = path.join(folder, name);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, "text");
+    runCommand(folder, "git", ["add", name]);
+    expect(runPublicCheck(folder, ["--record-review"])).toStrictEqual({
+      status: 1,
+      output: `Restricted source or asset: b'${name}'\n`,
+    });
+  },
+);
+
+it.each([["react", "bits"].join(" "), ["pika", "icons"].join("-"), "\0"])(
+  "refuses restricted source %j even when the working tree is clean",
+  (content) => {
+    const folder = createReviewedRepo();
+    writeFileSync(path.join(folder, "a.txt"), content);
+    runCommand(folder, "git", ["add", "a.txt"]);
+    writeFileSync(path.join(folder, "a.txt"), "a\n");
+    expect(runPublicCheck(folder)).toStrictEqual({
+      status: 1,
+      output: "Restricted source or asset: b'a.txt'\n",
+    });
+  },
+);
+
+it("rejects a short fingerprint list", () => {
+  const folder = createReviewedRepo();
+  writeFileSync(path.join(folder, BLOCKED_LIST), "");
+  expect(runPublicCheck(folder)).toStrictEqual({
+    status: 1,
+    output: "Incomplete registry fingerprints\n",
+  });
 });

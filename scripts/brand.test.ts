@@ -5,11 +5,11 @@ import path from "node:path";
 import { it, expect } from "vitest";
 
 const repo = path.resolve(import.meta.dirname, "..");
-const at = (file: string) => path.join(repo, file);
+const at = (file: string): string => path.join(repo, file);
 
 it("keeps the documentation, app paths and light and dark README artwork in sync", () => {
   expect(() =>
-    execFileSync(process.execPath, ["scripts/brand.mjs", "--check"], { cwd: repo }),
+    execFileSync(process.execPath, ["scripts/brand.ts", "--check"], { cwd: repo }),
   ).not.toThrow();
 });
 

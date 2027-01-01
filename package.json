@@ -11,13 +11,13 @@
     "docs:build": "node docs/scripts/cli.ts",
     "docs:dev": "pnpm --dir docs run dev",
     "db:diagram": "pnpm --dir backend run db:diagram",
-    "demo": "node scripts/demo.mjs",
+    "demo": "node scripts/demo.ts",
     "build": "pnpm run typecheck && node scripts/build.ts",
     "lint": "node scripts/lint/check/cli.ts",
-    "check:public": "python3 scripts/check-public.py",
+    "check:public": "node scripts/check-public.ts",
     "check:root": "node scripts/check-root.ts",
     "check:workflows": "node scripts/check-workflows.ts",
-    "prepare": "node scripts/githooks/install.mjs"
+    "prepare": "node scripts/githooks/install.ts"
   },
   "devDependencies": {
     "@scalar/api-reference": "1.87.0",

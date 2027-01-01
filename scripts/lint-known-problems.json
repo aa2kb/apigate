@@ -547,64 +547,6 @@
     },
     "docs/app/layout.tsx": {
       "react/only-export-components": 1
-    },
-    "scripts/brand.mjs": {
-      "typescript-only": 1
-    },
-    "scripts/brand.test.ts": {
-      "typescript/explicit-function-return-type": 1
-    },
-    "scripts/check-console.py": {
-      "ruff/ANN001": 1,
-      "ruff/ANN201": 1,
-      "ruff/D103": 1,
-      "ruff/E231": 1,
-      "ruff/E302": 1,
-      "ruff/E305": 1,
-      "ruff/E501": 2,
-      "ruff/EM101": 4,
-      "ruff/FURB167": 1,
-      "ruff/I001": 1,
-      "ruff/PLR0916": 1,
-      "ruff/PLR2004": 1,
-      "ruff/TRY003": 4
-    },
-    "scripts/check-public.py": {
-      "ruff/ANN001": 5,
-      "ruff/ANN201": 4,
-      "ruff/C901": 1,
-      "ruff/D103": 4,
-      "ruff/E225": 2,
-      "ruff/E226": 2,
-      "ruff/E231": 19,
-      "ruff/E302": 3,
-      "ruff/E305": 1,
-      "ruff/E401": 1,
-      "ruff/E501": 5,
-      "ruff/EM101": 4,
-      "ruff/I001": 1,
-      "ruff/PLC0415": 1,
-      "ruff/PLR2004": 1,
-      "ruff/PLR6201": 2,
-      "ruff/PLW1514": 1,
-      "ruff/RUF039": 1,
-      "ruff/S404": 1,
-      "ruff/TRY003": 4
-    },
-    "scripts/check-workflows.test.ts": {
-      "standard/clear-names": 1,
-      "typescript/explicit-function-return-type": 1
-    },
-    "scripts/check-workflows.ts": {
-      "complexity jobsOf": 8,
-      "typescript/explicit-function-return-type": 2
-    },
-    "scripts/demo.mjs": {
-      "typescript-only": 1,
-      "unicorn/no-nested-ternary": 1
-    },
-    "scripts/githooks/install.mjs": {
-      "typescript-only": 1
     }
   },
   "rules": "a0bfbc4b57b3"

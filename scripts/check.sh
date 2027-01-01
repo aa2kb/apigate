@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 export NEXT_TELEMETRY_DISABLED=1 WRANGLER_SEND_METRICS=false
-python3 scripts/check-public.py
+node scripts/check-public.ts
 pnpm install --frozen-lockfile
 pnpm audit --prod --audit-level high
 pnpm run check:root

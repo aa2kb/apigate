@@ -14,7 +14,7 @@ function checkout(): string {
 
 it("skips archives and reports an unusable Git directory without revealing the path", () => {
   const cwd = checkout();
-  const script = join(import.meta.dirname, "install.mjs");
+  const script = join(import.meta.dirname, "install.ts");
   const install = (): SpawnSyncReturns<string> =>
     spawnSync(process.execPath, [script], { cwd, encoding: "utf8" });
   expect(install().stderr).toBe("");
@@ -29,7 +29,7 @@ it("skips archives and reports an unusable Git directory without revealing the p
 it("sets the hooks directory for this checkout", () => {
   const cwd = checkout();
   execFileSync("git", ["init", "--quiet"], { cwd });
-  execFileSync(process.execPath, [join(import.meta.dirname, "install.mjs")], { cwd });
+  execFileSync(process.execPath, [join(import.meta.dirname, "install.ts")], { cwd });
   const hooks = execFileSync("git", ["config", "--local", "core.hooksPath"], { cwd });
   expect(hooks.toString().trim()).toBe("scripts/githooks");
 });
