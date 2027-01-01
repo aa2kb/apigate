@@ -17,8 +17,8 @@ def denied(b, path, forbidden):
         return True
     if forbidden.intersection((digest(b), digest(b.replace(b"\r\n",b"\n")), normalized(b))):
         return True
-    if path in (b"scripts/check-public.py", b".oxlintrc.json"):
-        return False  # these files contain the prohibited names as patterns
+    if path == b"scripts/check-public.py":
+        return False  # this file contains the prohibited names as patterns
     if re.search(vendors, b):
         return True
     return (b"\x00" in b and path not in (b".github/assets/inventory.gif", b".github/assets/inventory.png"))

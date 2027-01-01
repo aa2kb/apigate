@@ -32,60 +32,10 @@
     "jsx-a11y/no-autofocus": "off"
   },
   "ignorePatterns": [
-    "**/components/ui/**",
-    "**/components/blocks/**",
-    "**/components/react-bits/**",
-    "**/components/reui/**",
-    "**/components/examples/**",
-    "**/reui/**",
-    "**/templates/**",
-    "**/shared/hooks/use-mobile.ts",
-    "**/shared/hooks/use-file-upload.ts",
-    "**/shared/components/CountUp.tsx",
-    "**/shared/components/Magnet.tsx",
-    "**/shared/components/ProfileCard.tsx",
     "frontend/**",
     "backend/public/**",
-    "team/**",
     "**/dist/**",
     "**/.void/**",
     "**/worker-configuration.d.ts"
-  ],
-  "overrides": [
-    {
-      "files": [
-        "app/**"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "paths": [
-              {
-                "name": "lucide-react",
-                "message": "Use a ReUI Ultimate icon or a Pikaicon in a supported icon slot (see AGENTS.md)."
-              },
-              {
-                "name": "@phosphor-icons/react",
-                "message": "Use a ReUI Ultimate icon or a Pikaicon in a supported icon slot (see AGENTS.md)."
-              }
-            ],
-            "patterns": [
-              {
-                "group": [
-                  "@tabler/icons-react",
-                  "@hugeicons/*",
-                  "@remixicon/*",
-                  "react-icons",
-                  "react-icons/*",
-                  "@heroicons/*"
-                ],
-                "message": "Use a ReUI Ultimate icon or a Pikaicon in a supported icon slot (see AGENTS.md)."
-              }
-            ]
-          }
-        ]
-      }
-    }
   ]
 }
