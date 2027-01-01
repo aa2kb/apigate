@@ -647,10 +647,6 @@
       "typescript/promise-function-async": 3,
       "unicorn/no-nested-ternary": 2
     },
-    "backend/worker/lib/cipher.ts": {
-      "standard/no-global-state": 1,
-      "typescript/promise-function-async": 1
-    },
     "backend/worker/lib/crypto.test.ts": {
       "standard/short-names": 2,
       "unicorn/no-useless-undefined": 1
