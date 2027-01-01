@@ -1,0 +1,5 @@
+# Commits git blame skips: formatting and automatic fixes only.
+# Use: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# 2027-01-01 Format the code and apply the reviewed automatic lint fixes
+5baee142cf072c078aef9b85cf4ffe53e0a5d45f

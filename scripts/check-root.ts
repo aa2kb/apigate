@@ -23,6 +23,7 @@ const ALLOWED = new Set([
   "tsconfig.base.json",
   ".gitignore",
   ".gitattributes",
+  ".git-blame-ignore-revs",
   // hidden tool configs
   ".oxlintrc.json",
   ".gitleaks.toml",
