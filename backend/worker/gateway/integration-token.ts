@@ -1,13 +1,20 @@
 import { DurableObject } from "cloudflare:workers";
 
 import { createDb } from "../../db/client";
-import { projections, publish, refreshDirectory, seal } from "../directory/publisher";
+import { projections } from "../directory/projections";
+import { publish } from "../directory/publish";
+import type { Published } from "../directory/publish";
+import { refreshDirectory } from "../directory/refresh-directory";
+import { sealSnapshot } from "../directory/seal-snapshot";
 import { getCipher } from "../lib/cipher";
-import { now } from "../lib/time";
+import { MINUTE, now } from "../lib/time";
 import { readOnly } from "../read-only";
 import type { Bindings } from "../types";
-import { ensureFreshToken, MIN_VALIDITY } from "./token-manager";
-import type { RefreshTrigger, TokenResult } from "./token-manager";
+import { ensureFreshToken } from "./token-manager";
+import { MIN_VALIDITY } from "./token-request";
+import type { RefreshTrigger, TokenRequest, TokenResult } from "./token-request";
+
+const DIRECTORY_KEY = /^v1:[a-f0-9]{64}$/;
 
 /**
  * One instance per connection (idFromName(connectionId); endpoints that were migrated keep their id) and one per rate-limited endpoint (`rl:{endpointId}`). The only place tokens are refreshed:
@@ -17,38 +24,36 @@ import type { RefreshTrigger, TokenResult } from "./token-manager";
 export class IntegrationToken extends DurableObject<Bindings> {
   private cache: { accessToken: string; expiresAt: number } | null = null;
   private queue: Promise<unknown> = Promise.resolve();
+  private window = { start: 0, count: 0 };
 
-  /** Runs `fn` after every earlier call has finished (no interleaving across awaits). */
-  private serialize<T>(fn: () => Promise<T>): Promise<T> {
-    const run = this.queue.then(fn, fn);
+  /** Runs `work` after every earlier call has finished (no interleaving across awaits). */
+  private async serialize<T>(work: () => Promise<T>): Promise<T> {
+    const call = this.startAfter(this.queue, work);
     // The caller gets the failure of its own call. The queue only needs to know that the call has ended.
-    this.queue = Promise.allSettled([run]);
-    return run;
+    this.queue = Promise.allSettled([call]);
+    return call;
   }
 
-  private async load(
-    connectionId: string,
-    trigger: RefreshTrigger,
-    minValidityMs: number,
-    force: boolean,
-  ): Promise<TokenResult> {
-    if (!force && this.cache && this.cache.expiresAt - now() > minValidityMs) {
-      return { ok: true, ...this.cache, refreshed: false };
+  /** `earlier` never fails: it only tells that the calls before this one have ended. */
+  private async startAfter<T>(earlier: Promise<unknown>, work: () => Promise<T>): Promise<T> {
+    await earlier;
+    return work();
+  }
+
+  private async load(request: TokenRequest): Promise<TokenResult> {
+    const { cache, env } = this;
+    if (!request.force && cache && cache.expiresAt - now() > request.minValidityMs) {
+      return { ok: true, ...cache, refreshed: false };
     }
     const deps = {
-      db: createDb(this.env),
-      cipher: await getCipher(this.env),
-      publicUrl: this.env.PUBLIC_URL,
+      db: createDb(env),
+      cipher: await getCipher(env),
+      publicUrl: env.PUBLIC_URL,
+      readOnly: readOnly(env),
     };
-    const result = await ensureFreshToken(
-      { ...deps, readOnly: readOnly(this.env) },
-      connectionId,
-      trigger,
-      minValidityMs,
-      force,
-    );
-    if (!readOnly(this.env) && this.env.GATEWAY_KV && (!result.ok || result.refreshed)) {
-      this.ctx.waitUntil(Promise.resolve(refreshDirectory(this.env)));
+    const result = await ensureFreshToken(deps, request);
+    if (!deps.readOnly && env.GATEWAY_KV && (!result.ok || result.refreshed)) {
+      this.ctx.waitUntil(refreshDirectory(env));
     }
     this.cache = result.ok
       ? { accessToken: result.accessToken, expiresAt: result.expiresAt }
@@ -57,54 +62,59 @@ export class IntegrationToken extends DurableObject<Bindings> {
   }
 
   /** A token valid for at least `minValidityMs` (default 5 minutes). `trigger` is logged if this refreshes. */
-  getAccessToken(
+  async getAccessToken(
     connectionId: string,
     trigger: RefreshTrigger,
     minValidityMs = MIN_VALIDITY,
   ): Promise<TokenResult> {
-    return this.serialize(() => this.load(connectionId, trigger, minValidityMs, false));
+    const request = { connectionId, trigger, minValidityMs, force: false };
+    return this.serialize(async () => this.load(request));
   }
 
   /** Refresh now (admin button, or the router after an upstream 401). */
-  forceRefresh(connectionId: string, trigger: RefreshTrigger): Promise<TokenResult> {
-    return this.serialize(() => this.load(connectionId, trigger, MIN_VALIDITY, true));
+  async forceRefresh(connectionId: string, trigger: RefreshTrigger): Promise<TokenResult> {
+    const request = { connectionId, trigger, minValidityMs: MIN_VALIDITY, force: true };
+    return this.serialize(async () => this.load(request));
   }
 
-  // Only the directory instance receives these RPCs. Alarms retry partial
-  // publications, including rapid changes that hit the per-key write limit.
-  publishDirectory(audit: boolean) {
+  /**
+   * Publishes what changed. Only the directory instance receives this RPC. Alarms retry partial
+   * publications, including rapid changes that hit the per-key write limit.
+   */
+  async publishDirectory(audit: boolean): Promise<Published> {
     return this.serialize(async () => {
       const kv = this.env.GATEWAY_KV;
       if (!kv) throw new Error("Missing gateway directory");
-      return publish({ ...this.env, GATEWAY_KV: kv }, this.ctx.storage, audit);
+      return publish({ ...this.env, GATEWAY_KV: kv }, this.ctx.storage, { audit });
     });
   }
 
-  override async alarm() {
+  override async alarm(): Promise<void> {
     await this.publishDirectory(false);
   }
 
-  async resolveGateway(key: string) {
-    if (!/^v1:[a-f0-9]{64}$/.test(key) || !this.env.GATEWAY_KV) return null;
-    if (!(await this.ctx.storage.get(key))) return null;
-    const row = (await projections(this.env)).records.get(key);
-    return row ? seal(this.env, key, row) : null;
+  /** The sealed snapshot of a published gateway, for a proxy that did not find it in KV yet. */
+  async resolveGateway(key: string): Promise<string | null> {
+    if (!DIRECTORY_KEY.test(key) || !this.env.GATEWAY_KV) return null;
+    const published = await this.ctx.storage.get<string>(key);
+    if (!published) return null;
+    const { records } = await projections(this.env);
+    const row = records.get(key);
+    return row ? sealSnapshot(this.env, key, row) : null;
   }
-
-  private window = { start: 0, count: 0 };
 
   /**
    * Per-endpoint rate limit: a fixed one-minute window counted in memory. Named `rl:{endpointId}` (not a connection), so
    * endpoints that share a connection are limited separately. A restart of the object resets the count (at worst one extra window).
    */
   takeRateSlot(limit: number): { allowed: boolean; retryAfterSeconds: number } {
-    const t = now();
-    if (t - this.window.start >= 60_000) this.window = { start: t, count: 0 };
-    const window = this.window;
+    const at = now();
+    if (at - this.window.start >= MINUTE) this.window = { start: at, count: 0 };
+    const { window } = this;
     if (window.count >= limit) {
       return {
         allowed: false,
-        retryAfterSeconds: Math.max(1, Math.ceil((window.start + 60_000 - t) / 1000)),
+        retryAfterSeconds: Math.max(1, Math.ceil((window.start + MINUTE - at) / 1000)),
       };
     }
     window.count++;
@@ -112,11 +122,9 @@ export class IntegrationToken extends DurableObject<Bindings> {
   }
 
   /** Forget the cached token (after connect or disconnect). */
-  reset(): Promise<void> {
+  async reset(): Promise<void> {
     return this.serialize(async () => {
       this.cache = null;
     });
   }
 }
-
-export { tokenStub } from "./token-stub";

@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
 /** Only a local cluster may host a test run. Never connect to an existing application database. */
-export function testDatabase() {
+export function testDatabase(): string {
   const local = process.env.TEST_POSTGRES_URL;
   const input = new URL(local || "postgres://localhost/postgres");
   if (

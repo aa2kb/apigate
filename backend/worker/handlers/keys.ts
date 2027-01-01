@@ -1,7 +1,7 @@
 import type { RouteHandler } from "@hono/zod-openapi";
 
+import type * as routes from "../api/gateways";
 import { getCipher } from "../lib/cipher";
-import type * as routes from "../routes";
 import { recordAudit } from "../services/audit";
 import * as keys from "../services/gateway-keys";
 import type { AppEnv } from "../types";

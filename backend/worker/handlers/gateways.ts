@@ -1,8 +1,9 @@
 import type { RouteHandler } from "@hono/zod-openapi";
 import type { Context } from "hono";
 
-import type * as routes from "../routes";
+import type * as routes from "../api/gateways";
 import { recordAudit } from "../services/audit";
+import { network } from "../services/gateway-network";
 import * as service from "../services/gateways";
 import type { AppEnv } from "../types";
 
@@ -11,7 +12,7 @@ const audit = (
   action: string,
   targetId: string,
   metadata: Record<string, unknown>,
-) =>
+): Promise<void> =>
   recordAudit(c.var.db, {
     teamId: c.var.team.id,
     actorUserId: c.var.user.id,
@@ -28,12 +29,10 @@ export const listGateways: RouteHandler<typeof routes.listGateways, AppEnv> = as
 
 export const gatewayNetwork: RouteHandler<typeof routes.gatewayNetwork, AppEnv> = async (c) =>
   c.json(
-    await service.network(
-      c.var.db,
-      c.var.team.id,
-      c.env.GATEWAY_BASE_DOMAIN,
-      c.req.valid("query").gatewayId,
-    ),
+    await network(c.var.db, c.var.team.id, {
+      base: c.env.GATEWAY_BASE_DOMAIN,
+      id: c.req.valid("query").gatewayId,
+    }),
     200,
   );
 

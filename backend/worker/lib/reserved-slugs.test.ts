@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { isReservedSlug, RESERVED_SLUGS } from "./reserved-slugs";
-import { slugProblem } from "./slugs";
+import { slugProblem } from "./slug-problem";
 import usernames from "./username-blocklist.json";
 
 describe("reserved team domain labels", () => {
@@ -32,7 +32,9 @@ describe("reserved team domain labels", () => {
       expect(isReservedSlug(slug), slug).toBe(true);
     }
   });
+});
 
+describe("infrastructure and brand matching", () => {
   it("blocks numbered infrastructure names and brand look-alikes", () => {
     for (const slug of [
       "v1",

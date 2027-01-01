@@ -1,4 +1,4 @@
-/** OpenAPI security schemes. Routes reference them by name (worker/routes.ts). */
+/** OpenAPI security schemes. Routes reference them by name (worker/routes.ts and worker/api/). */
 export const SESSION_SCHEME = "session";
 export const API_TOKEN_SCHEME = "apiToken";
 export const GATEWAY_KEY_SCHEME = "gatewayKey";

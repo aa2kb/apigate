@@ -2,9 +2,9 @@ import type { RouteHandler } from "@hono/zod-openapi";
 import type { Context } from "hono";
 
 import type { TeamDomain } from "../../db/schema";
-import { blockedDomains } from "../gateway/host";
-import { hostOrigin } from "../lib/urls";
-import type * as routes from "../routes";
+import type * as routes from "../api/domains";
+import { blockedDomains } from "../gateway/blocked-domains";
+import { hostOrigin } from "../lib/host-origin";
 import { recordAudit } from "../services/audit";
 import { saasClient } from "../services/cloudflare-saas";
 import { getGateway } from "../services/gateways";
@@ -50,7 +50,7 @@ const audit = (
   action: string,
   targetId: string,
   metadata: Record<string, unknown>,
-) =>
+): Promise<void> =>
   recordAudit(c.var.db, {
     teamId: c.var.team.id,
     actorUserId: c.var.user.id,

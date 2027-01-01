@@ -2,15 +2,19 @@ import { env } from "cloudflare:workers";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { getCipher } from "../lib/cipher";
-import { defaultGatewayId, randomId } from "../lib/ids";
+import { defaultGatewayId } from "../lib/default-gateway-id";
+import { randomId } from "../lib/random-id";
 import { addEndpoint, createKey, setupEndpoint } from "../test/endpoint";
 import { query } from "../test/postgres";
 import { request } from "../test/request";
 import type { Bindings } from "../types";
-import { applyEvent, eventFor } from "./events";
-import { projections, publish } from "./publisher";
-import { directoryKey, unpack } from "./snapshot";
+import { applyEvent } from "./apply-event";
+import { eventFor } from "./event-for";
+import { projections } from "./projections";
+import { publish } from "./publish";
+import { directoryKey } from "./snapshot";
 import type { DirectoryEnv } from "./snapshot";
+import { unpackSnapshot } from "./unpack-snapshot";
 
 vi.mock("../email/send", async () => (await import("../test/fake-email")).fakeEmailModule());
 afterEach(() => vi.restoreAllMocks());
@@ -44,14 +48,14 @@ it("publishes scoped encrypted snapshots, compares, retries partial writes and r
       list: () => ({ list_complete: true, keys: Array.from(raw.keys(), (name) => ({ name })) }),
     },
   } as unknown as DirectoryEnv;
-  await expect(publish(bindings, storage)).rejects.toThrow("busy");
+  await expect(publish(bindings, storage, { audit: false })).rejects.toThrow("busy");
   expect(storage.deleteAlarm).not.toHaveBeenCalled();
-  const result = await publish(bindings, storage, true);
+  const result = await publish(bindings, storage, { audit: true });
   expect(result.compared).toBeGreaterThanOrEqual(4);
-  expect((await publish(bindings, storage, true)).written).toBe(0);
+  expect((await publish(bindings, storage, { audit: true })).written).toBe(0);
   const address = await directoryKey(`legacy:${teamId}`);
   const sealed = raw.get(address)!;
-  const row = await unpack(local, address, sealed);
+  const row = await unpackSnapshot(local, address, sealed);
   expect(sealed).not.toContain(teamId);
   expect(JSON.stringify(row)).not.toContain(key);
   expect(JSON.stringify(row)).not.toContain(foreign.teamId);
@@ -59,7 +63,7 @@ it("publishes scoped encrypted snapshots, compares, retries partial writes and r
   expect(row.grants[0]!.id).toBe(keyId);
   expect(row.grants[0]).not.toHaveProperty("keyEnc");
   await expect(
-    unpack(local, await directoryKey(`legacy:${foreign.teamId}`), sealed),
+    unpackSnapshot(local, await directoryKey(`legacy:${foreign.teamId}`), sealed),
   ).rejects.toThrow();
   expect(
     (
@@ -71,11 +75,11 @@ it("publishes scoped encrypted snapshots, compares, retries partial writes and r
   ).toBe(200);
   raw.set("v1:obsolete", "invalid");
   state.set("v1:obsolete", "obsolete");
-  await publish(bindings, storage, true);
+  await publish(bindings, storage, { audit: true });
   expect(raw.has("v1:obsolete")).toBe(false);
-  expect((await unpack(local, address, raw.get(address)!)).grants).toHaveLength(0);
+  expect((await unpackSnapshot(local, address, raw.get(address)!)).grants).toHaveLength(0);
   raw.set(address, "corrupt");
-  await expect(publish(bindings, storage, true)).rejects.toThrow();
+  await expect(publish(bindings, storage, { audit: true })).rejects.toThrow();
 });
 it("replayed and out-of-order activity is atomic, scoped and cannot double count a hint", async () => {
   const { ctx, teamId, endpointId, gatewayId, keyId, key } = await setup();
@@ -135,7 +139,7 @@ it("replayed and out-of-order activity is atomic, scoped and cannot double count
     local,
     await eventFor(local, randomId(12), { ...input, identity: undefined, at: at - 1 }),
   );
-  const count = async (table: string) =>
+  const count = async (table: string): Promise<unknown> =>
     (await query(`SELECT COUNT(*)::int AS n FROM ${table} WHERE endpoint_id=$1`, [endpointId])).n;
   expect(await count("user_requests")).toBe(1);
   expect(await count("profile_fields")).toBe(1);

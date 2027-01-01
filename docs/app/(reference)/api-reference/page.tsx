@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactElement } from "react";
 
 import { ApiReference } from "@/components/api-reference";
 
@@ -8,6 +9,7 @@ export const metadata: Metadata = {
     "Every endpoint of the APIGate API, with request examples in curl and the apigate CLI.",
 };
 
-export default function Page() {
+/** Display the self-hosted API reference. */
+export default function Page(): ReactElement {
   return <ApiReference />;
 }

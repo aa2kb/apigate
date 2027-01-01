@@ -1,5 +1,6 @@
 "use client";
 import { useTheme } from "next-themes";
+import type { ReactElement } from "react";
 import { useEffect, useRef } from "react";
 
 import scalarConfig from "@/lib/scalar-config.json";
@@ -20,13 +21,11 @@ const FONT_CSS = `
 `;
 
 /** Scalar's mobile menu button: its label flips between "Open Menu" and "Close Menu". */
-const closeMenuButton = (root: HTMLElement) =>
-  [...root.querySelectorAll("button")].find(
-    (button) => button.textContent?.trim() === "Close Menu",
-  );
+const closeMenuButton = (root: HTMLElement): HTMLButtonElement | undefined =>
+  [...root.querySelectorAll("button")].find((button) => button.textContent.trim() === "Close Menu");
 
 /** Scalar, self-hosted: its bundle comes from our own /assets/scalar and it reads our own /api/openapi.json. */
-export function ApiReference() {
+export function ApiReference(): ReactElement {
   const host = useRef<HTMLDivElement>(null);
   const { resolvedTheme } = useTheme();
   const dark = resolvedTheme === "dark";
@@ -61,7 +60,7 @@ export function ApiReference() {
   useEffect(() => {
     const element = host.current;
     if (!element) return;
-    const onClick = (event: MouseEvent) => {
+    const onClick = (event: MouseEvent): void => {
       const link = event.target instanceof Element ? event.target.closest("a[href^='#']") : null;
       if (!link || !closeMenuButton(element)) return;
       window.setTimeout(() => closeMenuButton(element)?.click(), 100);

@@ -14,19 +14,19 @@ vi.mock("../email/send", () => ({ sendEmail: vi.fn(), sendEmailLater: vi.fn() })
 const RUNS = 20;
 type Listed = { userId: string; role: string };
 
-const userId = async (u: TestUser) =>
+const userId = async (u: TestUser): Promise<string> =>
   ((await (await request("/api/me", { as: u.as })).json()) as { user: { id: string } }).user.id;
-const base = (p: TeamPeople) => `/api/teams/${p.teamId}/members`;
-const setRole = (p: TeamPeople, by: TestUser, target: string, role: string) =>
+const base = (p: TeamPeople): string => `/api/teams/${p.teamId}/members`;
+const setRole = (p: TeamPeople, by: TestUser, target: string, role: string): Promise<Response> =>
   request(`${base(p)}/${target}`, { method: "PATCH", as: by.as, json: { role } });
-const remove = (p: TeamPeople, by: TestUser, target: string) =>
+const remove = (p: TeamPeople, by: TestUser, target: string): Promise<Response> =>
   request(`${base(p)}/${target}`, { method: "DELETE", as: by.as });
 /** Read by the third person, who stays on the team in every case. */
-const list = async (p: TeamPeople, by: TestUser) =>
+const list = async (p: TeamPeople, by: TestUser): Promise<Listed[]> =>
   (await (await request(base(p), { as: by.as })).json()) as Listed[];
 
 /** A team with two owners (a, b) and a plain member. */
-async function twoOwners(tag: string) {
+async function twoOwners(tag: string): Promise<{ p: TeamPeople; a: string; b: string }> {
   const p = await teamWithRoles(tag);
   const [a, b] = [await userId(p.owner), await userId(p.admin)];
   expect((await setRole(p, p.owner, b, "owner")).status).toBe(200);

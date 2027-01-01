@@ -8,7 +8,8 @@ import { sentEmails } from "../test/fake-email";
 import { createFakeOAuthApi } from "../test/fake-oauth-api";
 import { FELL_THROUGH, request } from "../test/request";
 import type { Bindings } from "../types";
-import { blockedDomains, resolveHost } from "./host";
+import { blockedDomains } from "./blocked-domains";
+import { resolveHost } from "./resolve-host";
 
 vi.mock("../email/send", async () => (await import("../test/fake-email")).fakeEmailModule());
 

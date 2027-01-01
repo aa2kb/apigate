@@ -6,6 +6,8 @@ import { verifyToken } from "@clerk/backend";
 
 import { errorCode } from "../lib/error-code";
 import { writeLog } from "../write-log";
+import { authorizedParties } from "./authorized-parties";
+import { bearerToken } from "./bearer-token";
 import { toSessionClaims } from "./session-claims";
 import type { SessionClaims } from "./session-claims";
 
@@ -17,19 +19,9 @@ export type ClerkEnv = {
   CLERK_AUTHORIZED_PARTIES?: string;
 };
 
-/** The token after "Bearer ", if any. */
-export function bearerToken(headers: Headers): string | null {
-  const match = /^Bearer\s+(\S+)$/i.exec(headers.get("authorization") ?? "");
-  return match?.[1] ?? null;
-}
-
-export function authorizedParties(env: ClerkEnv): string[] | undefined {
-  const list = (env.CLERK_AUTHORIZED_PARTIES ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return list.length > 0 ? list : undefined;
-}
+/** An empty setting counts as not set. */
+const filled = (setting: string | undefined): string | undefined =>
+  setting === "" ? undefined : setting;
 
 /**
  * The signed-in user's claims, or null for a missing, invalid, expired or pending session.
@@ -46,8 +38,8 @@ export async function verifySession(
   }
   try {
     const payload = await verifyToken(token, {
-      jwtKey: env.CLERK_JWT_KEY || undefined,
-      secretKey: env.CLERK_SECRET_KEY || undefined,
+      jwtKey: filled(env.CLERK_JWT_KEY),
+      secretKey: filled(env.CLERK_SECRET_KEY),
       authorizedParties: authorizedParties(env),
     });
     return toSessionClaims(payload);

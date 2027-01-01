@@ -2,9 +2,10 @@ import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test"
 import { env } from "cloudflare:workers";
 import { describe, expect, it as bare, vi } from "vitest";
 
-import { applyEvent } from "../directory/events";
-import type { GatewayEvent } from "../directory/events";
-import { projections, seal } from "../directory/publisher";
+import type { GatewayEvent } from "../directory/activity";
+import { applyEvent } from "../directory/apply-event";
+import { projections } from "../directory/projections";
+import { sealSnapshot } from "../directory/seal-snapshot";
 import { directoryKey } from "../directory/snapshot";
 import { ErrorSchema } from "../schemas";
 import { TeamDomainsSchema } from "../schemas-domains";
@@ -24,7 +25,7 @@ const backend = env as unknown as Bindings;
 async function published(base = env) {
   const rows = new Map<string, string>();
   for (const [address, row] of (await projections(backend)).records) {
-    rows.set(address, await seal(backend, address, row));
+    rows.set(address, await sealSnapshot(backend, address, row));
   }
   const get = vi.fn(async (k: string) => rows.get(k) ?? null);
   const send = vi.fn((event: GatewayEvent) => applyEvent(backend, event));
@@ -55,7 +56,7 @@ const errorCode = async (res: Response): Promise<string> =>
 const proxyApp = createProxyApp();
 
 /** Sends a request to the proxy Worker's app the way the runtime does, and waits for background work. */
-async function viaProxy(path: string, init?: RequestInit & { host?: string }) {
+async function viaProxy(path: string, init?: RequestInit & { host?: string }): Promise<Response> {
   const origin = init?.host ? `http://${init.host}:5188` : "http://127.0.0.1:5188";
   const ctx = createExecutionContext();
   const { bindings } = await published();
@@ -205,11 +206,11 @@ describe("proxy Worker app", () => {
 // Streaming in both directions (docs/streaming.md). The provider's answer goes to the caller as it arrives, and the
 // analytics data point is written when the body ends, never in front of it.
 describe("streaming", () => {
-  const dataPoints = (proxyEnv: typeof env) =>
+  const dataPoints = (proxyEnv: typeof env): AnalyticsEngineDataPoint[] =>
     (proxyEnv.GATEWAY_ANALYTICS.writeDataPoint as ReturnType<typeof vi.fn>).mock.calls.map(
       (c) => c[0] as AnalyticsEngineDataPoint,
     );
-  const withAnalytics = () => {
+  const withAnalytics = (): Cloudflare.Env => {
     const writeDataPoint = vi.fn();
     return Object.assign(Object.create(env), {
       GATEWAY_ANALYTICS: { writeDataPoint },
@@ -452,7 +453,7 @@ describe("isolated gateway", () => {
     Object.defineProperty(bindings, "INTEGRATION_TOKEN", {
       value: { idFromName: String, get: () => ({ resolveGateway }) },
     });
-    const call = async () => {
+    const call = async (): Promise<number> => {
       const exec = createExecutionContext();
       const res = await proxyApp.fetch(
         new Request(`https://${ctx.host}${ctx.router}/items`, {
@@ -489,15 +490,11 @@ describe("isolated gateway", () => {
     const row = (await projections(backend)).records.get(key)!;
     for (const grant of row.grants) grant.expiresAt = Date.now() - 1;
     for (const grants of [row.grants, []]) {
-      rows.set(key, await seal(backend, key, { ...row, grants }));
+      rows.set(key, await sealSnapshot(backend, key, { ...row, grants }));
       const exec = createExecutionContext();
-      const res = await proxyApp.fetch(
-        new Request(`https://${ctx.host}${ctx.router}/items`, {
-          headers: { authorization: `Bearer ${ctx.key}` },
-        }),
-        bindings,
-        exec,
-      );
+      const headers = { authorization: `Bearer ${ctx.key}` };
+      const attempt = new Request(`https://${ctx.host}${ctx.router}/items`, { headers });
+      const res = await proxyApp.fetch(attempt, bindings, exec);
       expect(res.status).toBe(401);
       await res.text();
       await waitOnExecutionContext(exec);

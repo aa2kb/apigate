@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import type { ReactNode, ReactElement } from "react";
 
 import { SiteLayout } from "@/components/site-layout";
 
-export default function Layout({ children }: { children: ReactNode }) {
+/** Render the guides layout. */
+export default function Layout({ children }: { children: ReactNode }): ReactElement {
   return <SiteLayout current="guides">{children}</SiteLayout>;
 }

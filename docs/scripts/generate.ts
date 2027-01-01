@@ -5,9 +5,12 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { operations, sample, usage } from "../../cli/src/model.ts";
-import type { Field, Operation } from "../../cli/src/model.ts";
+import type { Field, Operation } from "../../cli/src/api/operation.ts";
+import { operations } from "../../cli/src/api/operations.ts";
+import { sample } from "../../cli/src/api/sample.ts";
+import { usage } from "../../cli/src/api/usage.ts";
 import { readApiDocument } from "../../cli/src/read-api-document.ts";
+import { GROUPS } from "./command-groups.ts";
 import { prepareDocs } from "./input.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -16,130 +19,85 @@ const OUT = path.join(ROOT, "generated/docs/cli/commands");
 const snapshot = readFileSync(path.resolve(ROOT, "openapi/openapi.snapshot.json"), "utf8");
 const doc = readApiDocument(JSON.parse(snapshot));
 
-/** Order and wording of the command groups (the first word after `apigate`). */
-const GROUPS: Readonly<Record<string, { title: string; about: string }>> = {
-  integrations: {
-    title: "integrations",
-    about:
-      "Endpoints: a destination URL, the authentication it uses, its own route, limits and logging, and request and response rules.",
-  },
-  connections: {
-    title: "connections",
-    about:
-      "Authentication: reusable connections (OAuth, API key, Bearer, Basic) that several endpoints share.",
-  },
-  keys: { title: "keys", about: "Gateway keys (`sgw_…`) that callers send to the router." },
-  teams: {
-    title: "teams",
-    about: "Teams: create, rename, delete and list the ones you belong to.",
-  },
-  members: { title: "members", about: "People in a team, their roles and invitations." },
-  invitations: { title: "invitations", about: "Invitations you received." },
-  gateways: {
-    title: "gateways",
-    about: "Create gateways, attach shared endpoints and keys, and inspect upstream relationships.",
-  },
-  branding: {
-    title: "branding",
-    about:
-      "Set the workspace logo, public header and colours. Use --public-header=false to hide the header and --custom-colors=false to use stock colours.",
-  },
-  sharing: {
-    title: "sharing",
-    about:
-      "Look up creators and team members who can see a list entry. This does not grant access.",
-  },
-  domains: { title: "domains", about: "Default addresses and custom domains for each gateway." },
-  analytics: { title: "analytics", about: "Traffic and logs of a team's gateway." },
-  users: {
-    title: "users",
-    about:
-      "List and inspect team users. Admins can erase profiles and set retention. See [Users](/guides/users).",
-  },
-  identity: {
-    title: "identity",
-    about: "Preview and configure one endpoint’s identity mapping. See [Users](/guides/users).",
-  },
-  discovery: {
-    title: "discovery",
-    about:
-      "Discover APIs per endpoint, review 24-hour traffic, create groups, assign routes and control daily review. Use --enabled=false to pause.",
-  },
-  groups: {
-    title: "groups",
-    about: "Path groups: fold paths that differ in an ID or a name into one API in Analytics.",
-  },
-  activity: { title: "activity", about: "The team's audit log." },
-  tokens: {
-    title: "tokens",
-    about: "Your personal API tokens (`apt_…`), used by this CLI and by scripts.",
-  },
-  me: { title: "me", about: "Your profile and photo." },
-  providers: { title: "providers", about: "Provider presets for new endpoints." },
-  oauth: { title: "oauth", about: "The OAuth callback every provider redirects to." },
-  call: { title: "call", about: "Send a request through a team's gateway with a gateway key." },
-  health: { title: "health", about: "Is the service up." },
-};
-
-const prose = (text: string) =>
+const prose = (text: string): string =>
   text
     .replaceAll("{", String.raw`\{`)
     .replaceAll("}", String.raw`\}`)
     .replaceAll("<", String.raw`\<`)
     .replaceAll(">", String.raw`\>`);
-const cell = (text: string) =>
+const cell = (text: string): string =>
   prose(text)
     .replaceAll("|", String.raw`\|`)
     .replaceAll("\n", " ");
 
+type Flag = readonly [name: string, kind: string, required: boolean, description: string];
+
 /** Flags the router command takes that no OpenAPI field describes. */
-const ROUTER_FLAGS: [string, string, boolean, string][] = [
+const ROUTER_FLAGS: readonly Flag[] = [
   ["--key", "sgw_…", true, "Gateway key; also `APIGATE_GATEWAY_KEY`."],
   ["--method", "GET, POST, …", false, "HTTP method of the forwarded call (default GET)."],
   ["--data", "text or @file", false, "Request body."],
   ["--header", "Name: value", false, "One extra request header."],
 ];
 
-function flagRows(op: Operation): string[] {
-  const rows: string[] = [];
-  const add = (name: string, type: string, required: boolean, text: string) =>
-    rows.push(`| \`${name}\` | ${type} | ${required ? "yes" : "no"} | ${cell(text)} |`);
-  const type = (f: Field) =>
-    f.choices ? f.choices.join(String.raw` \| `) : f.kind === "json" ? "JSON" : f.kind;
-  for (const f of op.positional) add(`<${f.name}>`, "argument", true, f.description ?? "");
-  if (op.teamScoped) {
-    add(
+function flagRow([name, kind, required, description]: Flag): string {
+  return `| \`${name}\` | ${kind} | ${required ? "yes" : "no"} | ${cell(description)} |`;
+}
+
+function fieldType(field: Field): string {
+  if (field.choices) return field.choices.join(String.raw` \| `);
+  return field.kind === "json" ? "JSON" : field.kind;
+}
+
+function flagRows(operation: Operation): string[] {
+  const flags: Flag[] = operation.positional.map((field): Flag => [
+    `<${field.name}>`,
+    "argument",
+    true,
+    field.description ?? "",
+  ]);
+  if (operation.teamScoped) {
+    flags.push([
       "--team",
       "team id",
       false,
       "Team to act on. Defaults to `APIGATE_TEAM`, then the team chosen with `apigate use`, then your only team.",
-    );
+    ]);
   }
-  for (const f of [...op.query, ...op.body]) {
-    add(`--${f.flag}`, type(f) + (f.nullable ? " or null" : ""), f.required, f.description ?? "");
+  for (const field of [...operation.query, ...operation.body]) {
+    const kind = fieldType(field) + (field.nullable ? " or null" : "");
+    flags.push([`--${field.flag}`, kind, field.required, field.description ?? ""]);
   }
-  if (op.path === "/api/logos/{file}") add("--out", "path", true, "Save the image here.");
-  if (op.path.endsWith("/branding/logo") && op.rawBody) {
-    add("--file", "path", true, "Static SVG, PNG or WebP under 512 KB.");
-  } else if (op.rawBody) add("--file", "path", true, `File to send (${op.rawBody}).`);
-  if (op.auth === "gatewayKey") {
-    for (const [name, type, required, text] of ROUTER_FLAGS) add(name, type, required, text);
+  if (operation.path === "/api/logos/{file}") {
+    flags.push(["--out", "path", true, "Save the image here."]);
   }
-  return rows;
+  if (operation.rawBody) {
+    const description = operation.path.endsWith("/branding/logo")
+      ? "Static SVG, PNG or WebP under 512 KB."
+      : `File to send (${operation.rawBody}).`;
+    flags.push(["--file", "path", true, description]);
+  }
+  if (operation.auth === "gatewayKey") flags.push(...ROUTER_FLAGS);
+  return flags.map((flag) => flagRow(flag));
 }
 
-function section(op: Operation): string {
-  const rows = flagRows(op);
+function signInNote(auth: Operation["auth"]): string {
+  if (auth === "none") return " (no sign-in needed)";
+  return auth === "gatewayKey" ? " with a gateway key" : "";
+}
+
+function section(operation: Operation): string {
+  const rows = flagRows(operation);
   return [
-    `## apigate ${op.command.join(" ")}`,
+    `## apigate ${operation.command.join(" ")}`,
     "",
-    prose(op.summary),
-    ...(op.description ? ["", prose(op.description)] : []),
+    prose(operation.summary),
+    ...(operation.description ? ["", prose(operation.description)] : []),
     "",
     "```bash",
-    op.auth === "gatewayKey"
-      ? `${usage(op)} --key <sgw_…> [--method <method>] [--data <body>]`
-      : usage(op),
+    operation.auth === "gatewayKey"
+      ? `${usage(operation)} --key <sgw_…> [--method <method>] [--data <body>]`
+      : usage(operation),
     "```",
     ...(rows.length > 0
       ? ["", "| Option | Type | Required | What it does |", "| --- | --- | --- | --- |", ...rows]
@@ -148,10 +106,10 @@ function section(op: Operation): string {
     "Example:",
     "",
     "```bash",
-    op.auth === "gatewayKey" ? `${sample(op)} --key sgw_…` : sample(op),
+    operation.auth === "gatewayKey" ? `${sample(operation)} --key sgw_…` : sample(operation),
     "```",
     "",
-    `Runs \`${op.method} ${op.path}\`${op.auth === "none" ? " (no sign-in needed)" : op.auth === "gatewayKey" ? " with a gateway key" : ""}.`,
+    `Runs \`${operation.method} ${operation.path}\`${signInNote(operation.auth)}.`,
     "",
   ].join("\n");
 }
@@ -165,7 +123,7 @@ const byGroup = Map.groupBy(ops, (operation) => {
   return group;
 });
 const known = Object.keys(GROUPS);
-const missing = [...byGroup.keys()].filter((g) => !known.includes(g));
+const missing = [...byGroup.keys()].filter((group) => !known.includes(group));
 if (missing.length > 0) {
   throw new Error(
     `Describe these command groups in docs/scripts/generate.ts: ${missing.join(", ")}`,
@@ -180,7 +138,7 @@ for (const { group, title, about, list } of groups) {
   const front = `---\ntitle: ${title}\ndescription: ${JSON.stringify(about)}\n---\n\n`;
   writeFileSync(
     path.join(OUT, `${group}.mdx`),
-    `${front}${prose(about)}\n\n${list.map(section).join("\n")}`,
+    `${front}${prose(about)}\n\n${list.map((operation) => section(operation)).join("\n")}`,
   );
 }
 

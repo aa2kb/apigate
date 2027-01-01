@@ -35,27 +35,20 @@ export type OAuthProvider = {
   id: string;
   label: string;
   fields: ProviderField[];
-  authorizeUrl(ctx: ProviderContext, state: string): string;
-  exchangeCode(ctx: ProviderContext, code: string, fetcher?: typeof fetch): Promise<TokenSet>;
-  refresh(ctx: ProviderContext, refreshToken: string, fetcher?: typeof fetch): Promise<TokenSet>;
-  upstreamUrl(ctx: ProviderContext, path: string, search: string): string;
-  signRequest(ctx: ProviderContext, headers: Headers, accessToken: string): void;
-  describeAccount?(
+  authorizeUrl: (ctx: ProviderContext, state: string) => string;
+  exchangeCode: (ctx: ProviderContext, code: string, fetcher?: typeof fetch) => Promise<TokenSet>;
+  refresh: (
+    ctx: ProviderContext,
+    refreshToken: string,
+    fetcher?: typeof fetch,
+  ) => Promise<TokenSet>;
+  upstreamUrl: (ctx: ProviderContext, path: string, search: string) => string;
+  signRequest: (ctx: ProviderContext, headers: Headers, accessToken: string) => void;
+  describeAccount?: (
     ctx: ProviderContext,
     accessToken: string,
     fetcher?: typeof fetch,
-  ): Promise<AccountInfo>;
+  ) => Promise<AccountInfo>;
   /** Path of a cheap "who am I" call used by the Test button (null = not supported). */
-  testPath(ctx: ProviderContext): string | null;
+  testPath: (ctx: ProviderContext) => string | null;
 };
-
-/** Thrown when the provider's token endpoint refuses a request. */
-export class TokenEndpointError extends Error {
-  readonly status: number;
-  readonly detail: string;
-  constructor(status: number, detail: string) {
-    super(`Token endpoint returned ${status}: ${detail}`);
-    this.status = status;
-    this.detail = detail;
-  }
-}

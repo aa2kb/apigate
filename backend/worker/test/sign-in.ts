@@ -23,19 +23,19 @@ export type TestUser = {
 const SESSION_TOKEN_CATEGORY = "cl_B7d4PD111AAA";
 
 const enc = new TextEncoder();
-const b64url = (bytes: Uint8Array) =>
+const b64url = (bytes: Uint8Array): string =>
   btoa(String.fromCharCode(...bytes))
     .replaceAll("+", "-")
     .replaceAll("/", "_")
     .replace(/=+$/, "");
-const json64 = (value: unknown) => b64url(enc.encode(JSON.stringify(value)));
+const json64 = (value: unknown): string => b64url(enc.encode(JSON.stringify(value)));
 
 function pemBody(pem: string): Uint8Array {
   const base64 = pem.replaceAll(/-----[^-]+-----/g, "").replaceAll(/\s+/g, "");
   return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 }
 
-function signingKey() {
+function signingKey(): Promise<CryptoKey> {
   return crypto.subtle.importKey(
     "pkcs8",
     pemBody(env.TEST_CLERK_PRIVATE_KEY),

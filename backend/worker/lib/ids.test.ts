@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { fromBase64Url, isId, newId, randomSecret, toBase64Url } from "./ids";
+import { fromBase64Url } from "./from-base64url";
+import { newId } from "./ids";
+import { isId } from "./is-id";
+import { randomSecret } from "./random-secret";
+import { toBase64Url } from "./to-base64url";
 
 describe("ids", () => {
   it("creates prefixed ids that validate", () => {

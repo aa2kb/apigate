@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { defaultGatewayId } from "../lib/ids";
+import { defaultGatewayId } from "../lib/default-gateway-id";
 import { DAY } from "../lib/time";
 import { AddressSchema, CooldownSchema, TeamDomainsSchema } from "../schemas-domains";
 import { Branding, PublicTheme, Sharing } from "../schemas-workspace";
@@ -23,7 +23,7 @@ const palette = {
 };
 const logo =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 64"><path fill="#fff" d="M0 0H240V64H0Z"/></svg>';
-const svg = (body: string) => new TextEncoder().encode(body);
+const svg = (body: string): Uint8Array => new TextEncoder().encode(body);
 const json = (res: Response): Promise<unknown> => res.json();
 
 async function createGateway(base: string, as: string, name: string): Promise<string> {
@@ -38,7 +38,7 @@ describe("workspace addresses", () => {
     const path = `${base}/domains`;
     const defaultId = defaultGatewayId(teamId);
     const explicit = `?gatewayId=${defaultId}`;
-    const change = (slug: string, query = "", as = admin.as) =>
+    const change = (slug: string, query = "", as = admin.as): Promise<Response> =>
       request(`${path}/slug${query}`, { as, method: "PATCH", json: { slug } });
     const [a, b] = await Promise.all([
       change("norwood-aa"),
@@ -77,10 +77,10 @@ describe("workspace branding", () => {
   it("validates colours and applies header, logo and accent to team mail and scoped public links", async () => {
     const { teamId, owner, member, admin, outsider } = await teamWithRoles("theme");
     const base = `/api/teams/${teamId}`;
-    const get = (as: string) => request(`${base}/branding`, { as });
-    const put = (data: object, as = admin.as) =>
+    const get = (as: string): Promise<Response> => request(`${base}/branding`, { as });
+    const put = (data: object, as = admin.as): Promise<Response> =>
       request(`${base}/branding`, { as, method: "PUT", json: data });
-    const upload = (body: Uint8Array, as = admin.as) =>
+    const upload = (body: Uint8Array, as = admin.as): Promise<Response> =>
       request(`${base}/branding/logo`, { as, method: "PUT", body });
     expect(Branding.parse(await json(await get(member.as)))).toMatchObject({
       customColors: false,
@@ -162,7 +162,7 @@ describe("workspace branding", () => {
 
   it("rejects active XML, external references, invalid images and the size boundary", async () => {
     const { owner, team } = await setupEndpoint("static-only@example.com");
-    const upload = (body: Uint8Array) =>
+    const upload = (body: Uint8Array): Promise<Response> =>
       request(`/api/teams/${team.id}/branding/logo`, { as: owner.as, method: "PUT", body });
     for (const attack of [
       "<script/>",
@@ -222,7 +222,7 @@ describe("list sharing", () => {
     const base = `/api/teams/${teamId}`;
     const id = defaultGatewayId(teamId);
     const second = await createGateway(base, admin.as, "Clients");
-    const read = (ids: string, as = member.as) =>
+    const read = (ids: string, as = member.as): Promise<Response> =>
       request(`${base}/sharing?kind=gateways&ids=${ids}`, { as });
     const response = await read(`${id},${second}`);
     expect(response.headers.has("server-timing")).toBe(true);

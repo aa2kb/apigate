@@ -2,7 +2,7 @@ import "@fontsource-variable/geist";
 import "./globals.css";
 import { RootProvider } from "fumadocs-ui/provider/next";
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
+import type { ReactNode, ReactElement } from "react";
 
 import SearchDialog from "@/components/search";
 import { PRODUCT_NAME } from "@/lib/site";
@@ -19,11 +19,12 @@ export const metadata: Metadata = {
  */
 const OLD_DEEP_LINKS = `(function(){var l=location;if(/^\\/docs\\/?$/.test(l.pathname)&&/^#(tag|operation|model|description|webhook)(\\/|$)/.test(l.hash)){l.replace("/docs/api-reference/"+l.hash);}})();`;
 
-export default function Layout({ children }: { children: ReactNode }) {
+/** Render the documentation layout. */
+export default function Layout({ children }: { children: ReactNode }): ReactElement {
   return (
     <html lang="en" suppressHydrationWarning>
       <body className="flex min-h-screen flex-col">
-        <script dangerouslySetInnerHTML={{ __html: OLD_DEEP_LINKS }} />
+        <script>{OLD_DEEP_LINKS}</script>
         <RootProvider search={{ SearchDialog }}>{children}</RootProvider>
       </body>
     </html>

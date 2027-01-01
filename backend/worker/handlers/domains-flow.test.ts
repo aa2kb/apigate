@@ -97,7 +97,7 @@ describe("team domain", () => {
     const a = await setup();
     const b = await setup();
     const bSlug = (await b.view()).slug;
-    const change = (slug: string) =>
+    const change = (slug: string): Promise<Response> =>
       request(`${a.base}/slug`, { method: "PATCH", as: a.owner.as, json: { slug } });
 
     expect((await change("x")).status).toBe(400);
@@ -200,7 +200,7 @@ describe("custom domains", () => {
   it("rejects bad, own, duplicate and too many domains", async () => {
     const ctx = await setup();
     const other = await setup();
-    const add = (c: typeof ctx, hostname: string) =>
+    const add = (c: typeof ctx, hostname: string): Promise<Response> =>
       request(c.base, { method: "POST", as: c.owner.as, json: { hostname } });
 
     expect((await add(ctx, "acme.com")).status).toBe(400);
@@ -373,7 +373,7 @@ describe("multiple gateways", () => {
     const call = async (host: string, path = `/${endpointId}/api/router/me`, key = ctx.key) =>
       (await request(path, { host, headers: { authorization: `Bearer ${key}` } })).status;
     expect(await call(secondary.host)).toBe(401);
-    const patch = (path: string, body: unknown) =>
+    const patch = (path: string, body: unknown): Promise<Response> =>
       request(path, { method: "PATCH", as, json: body });
     expect(
       (
@@ -454,9 +454,9 @@ describe("multiple gateways", () => {
       gatewayList,
     );
     const id = ctx.integration.id;
-    const change = async (path: string, body: unknown) =>
+    const change = async (path: string, body: unknown): Promise<number> =>
       (await request(path, { method: "PATCH", as, json: body })).status;
-    const add = (data: object) =>
+    const add = (data: object): Promise<Response> =>
       request(base, { method: "POST", as, json: { name: "New", ...data } });
     expect((await add({ endpointIds: foreign.endpointIds })).status).toBe(400);
     expect((await add({ keyIds: foreign.keyIds })).status).toBe(400);
@@ -510,7 +510,7 @@ describe("multiple gateways", () => {
         gatewayIds: [original.id, second.id],
       }),
     ).toBe(200);
-    const call = (host: string) =>
+    const call = (host: string): Promise<Response> =>
       request("/same/me", { host, headers: { authorization: `Bearer ${scoped.key}` } });
     expect((await call(original.host)).status).toBe(401);
     expect((await call(second.host)).status).toBe(200);

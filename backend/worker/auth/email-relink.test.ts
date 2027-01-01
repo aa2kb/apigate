@@ -19,7 +19,7 @@ const claims = (address: string, clerkUserId: string) => ({
   firstName: "Race",
   lastName: "Case",
 });
-const legacyRow = async (id: string, address: string) => {
+const legacyRow = async (id: string, address: string): Promise<void> => {
   const t = new Date();
   await db
     .insert(users)

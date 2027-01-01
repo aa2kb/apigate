@@ -1,6 +1,6 @@
 import type { RouteHandler } from "@hono/zod-openapi";
 
-import type * as routes from "../routes";
+import type * as routes from "../api/teams";
 import { recordAudit } from "../services/audit";
 import { getBrand, logoKey } from "../services/branding";
 import { saasClient } from "../services/cloudflare-saas";

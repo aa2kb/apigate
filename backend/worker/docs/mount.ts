@@ -1,9 +1,10 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { MiddlewareHandler } from "hono";
 
-import { isAppHost } from "../gateway/host";
-import { hostOf } from "../lib/hostnames";
-import { appOrigin, publicOrigin } from "../lib/urls";
+import { isAppHost } from "../gateway/is-app-host";
+import { hostOf } from "../lib/host-of";
+import { publicOrigin } from "../lib/public-origin";
+import { appOrigin } from "../lib/urls";
 import type { AppEnv } from "../types";
 import { llmsTxt } from "./llms";
 import { openApiDocument } from "./openapi";
@@ -16,7 +17,7 @@ const CACHE = { "Cache-Control": "public, max-age=300" };
  * (/docs, /docs/api-reference) are static files built from docs/, served by the platform from the apex.
  * Mount after every route is registered.
  */
-export function mountDocs(app: OpenAPIHono<AppEnv>) {
+export function mountDocs(app: OpenAPIHono<AppEnv>): void {
   const doc = (env: AppEnv["Bindings"]) =>
     openApiDocument(app, publicOrigin(env.PUBLIC_URL), appOrigin(env));
   app.get(OPENAPI_PATH, (c) => c.json(doc(c.env), 200, CACHE));

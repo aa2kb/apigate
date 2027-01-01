@@ -4,9 +4,10 @@ import type { Context } from "hono";
 
 import { transaction } from "../../db/client";
 import { teamBranding } from "../../db/schema";
-import { apiError, notFound } from "../lib/errors";
-import { randomId } from "../lib/ids";
-import type * as routes from "../routes";
+import type * as routes from "../api/workspace";
+import { apiError } from "../lib/errors";
+import { notFound } from "../lib/not-found";
+import { randomId } from "../lib/random-id";
 import { LogoParams } from "../schemas-workspace";
 import { recordAudit } from "../services/audit";
 import {
@@ -28,7 +29,7 @@ const view = (c: Context<AppEnv>, row: Parameters<typeof theme>[0]) => ({
   can: { edit: hasRole(c.var.role, "admin") },
 });
 
-const audit = (c: Context<AppEnv>, action: string) =>
+const audit = (c: Context<AppEnv>, action: string): Promise<void> =>
   recordAudit(c.var.db, {
     teamId: c.var.team.id,
     actorUserId: c.var.user.id,
@@ -93,7 +94,7 @@ export const publicBranding: Handler<typeof routes.publicBranding> = async (c) =
   return c.json({ ...result, logoUrl: result.publicHeader ? result.logoUrl : null }, 200);
 };
 
-export async function logo(c: Context<AppEnv>) {
+export async function logo(c: Context<AppEnv>): Promise<Response> {
   const input = LogoParams.safeParse(c.req.param());
   if (!input.success) return c.json(apiError("not_found", "Logo not found"), 404);
   const { file } = input.data;

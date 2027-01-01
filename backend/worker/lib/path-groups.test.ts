@@ -1,17 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  autoTemplate,
-  buildResolver,
-  compileRule,
-  inferFromSamples,
-  learnPositions,
-  previewRule,
-  resolvePath,
-  shapeOf,
-  validateName,
-} from "./path-groups";
-import type { GroupRule } from "./path-groups";
+import { validateName } from "./path-groups";
+import { autoTemplate } from "./path-groups/auto-template";
+import { buildResolver } from "./path-groups/build-resolver";
+import { compileRule } from "./path-groups/compile-rule";
+import { inferFromSamples } from "./path-groups/infer-from-samples";
+import { learnPositions } from "./path-groups/learn-positions";
+import type { GroupRule } from "./path-groups/model";
+import { previewRule } from "./path-groups/preview-rule";
+import { resolvePath } from "./path-groups/resolve-path";
+import { shapeOf } from "./path-groups/shape-of";
 
 const rule = (over: Partial<GroupRule>): GroupRule => ({
   id: "pg_1",
@@ -62,7 +60,7 @@ describe("learned positions", () => {
     expect(autoTemplate("/users/zed/orders", learnPositions(names.slice(0, 5))).template).toBe(
       "/users/zed/orders",
     );
-    const words = learnPositions(names.concat(["/users/search/orders"]));
+    const words = learnPositions([...names, "/users/search/orders"]);
     expect(autoTemplate("/users/search/orders", words).template).toBe("/users/search/orders");
   });
 });
@@ -103,26 +101,34 @@ describe("rules", () => {
 
 describe("resolving", () => {
   it("applies explicit rules before auto grouping, oldest first, with the method", () => {
-    const r = buildResolver([
+    const resolver = buildResolver([
       rule({}),
       rule({ id: "pg_2", name: "Any task", method: "ANY", pattern: "/task/{x}/dessert" }),
     ]);
-    expect(resolvePath(r, "GET", "/task/8841/dessert")).toMatchObject({
+    expect(resolvePath(resolver, { method: "GET", path: "/task/8841/dessert" })).toMatchObject({
       template: "/task/{id}/dessert",
       source: "Direct",
       name: "Task desserts",
     });
-    expect(resolvePath(r, "POST", "/task/8841/dessert")).toMatchObject({ name: "Any task" });
-    expect(resolvePath(r, "GET", "/task/8841/other")).toMatchObject({
+    expect(resolvePath(resolver, { method: "POST", path: "/task/8841/dessert" })).toMatchObject({
+      name: "Any task",
+    });
+    expect(resolvePath(resolver, { method: "GET", path: "/task/8841/other" })).toMatchObject({
       template: "/task/{id}/other",
       source: "Auto",
     });
   });
   it("applies rules saved without regroup only to newer traffic", () => {
-    const r = buildResolver([rule({ appliesFrom: 1000 })]);
-    expect(resolvePath(r, "GET", "/task/search/dessert", 500).source).toBe("Direct");
-    expect(resolvePath(r, "GET", "/task/search/dessert", 500).name).toBeUndefined();
-    expect(resolvePath(r, "GET", "/task/search/dessert", 1500).name).toBe("Task desserts");
+    const resolver = buildResolver([rule({ appliesFrom: 1000 })]);
+    expect(
+      resolvePath(resolver, { method: "GET", path: "/task/search/dessert", at: 500 }).source,
+    ).toBe("Direct");
+    expect(
+      resolvePath(resolver, { method: "GET", path: "/task/search/dessert", at: 500 }).name,
+    ).toBeUndefined();
+    expect(
+      resolvePath(resolver, { method: "GET", path: "/task/search/dessert", at: 1500 }).name,
+    ).toBe("Task desserts");
   });
 });
 
@@ -135,27 +141,27 @@ describe("preview", () => {
     { method: "GET", path: "/health", requests: 1 },
   ];
   it("counts matches, nearby non-matches and overlaps", () => {
-    const p = previewRule(
+    const preview = previewRule(
       { method: "GET", kind: "pattern", pattern: "/task/{id}/dessert" },
       rows,
-      [],
+      { existing: [] },
     );
-    expect(p).toMatchObject({ requests: 22, paths: 3, unmatched: 1 });
-    expect(p.nonMatches).toEqual(["/task/8841/other"]);
-    expect(p.overlaps).toEqual([{ source: "Auto", label: "/task/{id}/dessert" }]);
-    expect(p.numericHint).toEqual({ kind: "regex", pattern: "^/task/[0-9]{1,4}/dessert$" });
+    expect(preview).toMatchObject({ requests: 22, paths: 3, unmatched: 1 });
+    expect(preview.nonMatches).toEqual(["/task/8841/other"]);
+    expect(preview.overlaps).toEqual([{ source: "Auto", label: "/task/{id}/dessert" }]);
+    expect(preview.numericHint).toEqual({ kind: "regex", pattern: "^/task/[0-9]{1,4}/dessert$" });
   });
   it("throws a readable error for an unsupported rule", () => {
-    expect(() => previewRule({ method: "ANY", kind: "regex", pattern: "^/a+$" }, rows, [])).toThrow(
-      /bounded/,
-    );
+    expect(() =>
+      previewRule({ method: "ANY", kind: "regex", pattern: "^/a+$" }, rows, { existing: [] }),
+    ).toThrow(/bounded/);
   });
 });
 
 describe("drafts from samples", () => {
   it("marks changing segments as parameters", () => {
-    const r = inferFromSamples(["/task/1/dessert", "/task/2/dessert", "/task/3/dessert"]);
-    expect(r).toMatchObject({ ok: true, pattern: "/task/{id}/dessert" });
+    const draft = inferFromSamples(["/task/1/dessert", "/task/2/dessert", "/task/3/dessert"]);
+    expect(draft).toMatchObject({ ok: true, pattern: "/task/{id}/dessert" });
   });
   it("needs 3 to 5 paths of the same shape that differ", () => {
     expect(inferFromSamples(["/a/1", "/a/2"])).toMatchObject({ ok: false });

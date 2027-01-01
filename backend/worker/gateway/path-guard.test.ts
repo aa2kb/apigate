@@ -14,7 +14,7 @@ const it = bare.extend("upstream", { auto: true }, fakeProvider);
 async function connected() {
   const ctx = await connectedEndpoint(uniqueEmail("path"));
   const { key } = await createKey(ctx);
-  const call = (path: string) =>
+  const call = (path: string): Promise<Response> =>
     request(`/${ctx.team.id}/${ctx.integration.id}/api/router${path}`, {
       headers: { authorization: `Bearer ${key}` },
     });
@@ -22,7 +22,7 @@ async function connected() {
 }
 
 /** URLs the provider was called on, without the token requests. */
-const apiCalls = (upstream: TestProvider) =>
+const apiCalls = (upstream: TestProvider): string[] =>
   upstream.state.calls.map((c) => c.url).filter((url) => url !== ACME.tokenUrl);
 
 describe("gateway path guard", () => {

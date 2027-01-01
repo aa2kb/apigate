@@ -18,7 +18,7 @@ const db = createDb(env);
 const instance = "ins_test";
 const origin = "https://app.example.test";
 const bytes = crypto.getRandomValues(new Uint8Array(32));
-const base64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
+const base64 = (b: Uint8Array): string => btoa(String.fromCharCode(...b));
 const signingSecret = `whsec_${base64(bytes)}`;
 const encoder = new TextEncoder();
 const missing = () => Response.json({ errors: [{ code: "resource_not_found" }] }, { status: 404 });
@@ -50,7 +50,7 @@ async function send<T extends { id: string }>(
     pause?: boolean;
     size?: number;
   } = {},
-) {
+): Promise<number | undefined> {
   const id = `msg_${crypto.randomUUID()}`;
   const time = Math.floor(Date.now() / 1000) - (options.age ?? 0);
   const body = JSON.stringify({
@@ -142,7 +142,7 @@ describe("signed Clerk updates", () => {
     const id = "user_lifecycle";
     const address = `${id}@example.com`;
     const owner = await signIn(address, "Test", "Old", id);
-    const status = async (as: string) => (await request("/api/me", { as })).status;
+    const status = async (as: string): Promise<number> => (await request("/api/me", { as })).status;
     const setup = await request("/api/onboarding", { as: owner.as, method: "POST" });
     const team = ((await setup.json()) as { teams: { id: string }[] }).teams[0]!.id;
     const user = (await findUserByClerkId(db, id))!;
@@ -215,7 +215,7 @@ describe("daily account comparison", () => {
       .filter((u) => !u.deletedAt)
       .map((u) => profile(u.clerkUserId!));
     const account = profile("user_import");
-    const compare = (count: number, page: unknown[]) => {
+    const compare = (count: number, page: unknown[]): void => {
       count += existing.length;
       page = [...existing, ...page];
       lookup
@@ -226,7 +226,7 @@ describe("daily account comparison", () => {
         lookup.mockResolvedValueOnce(Response.json({ total_count: count }));
       }
     };
-    const run = () => reconcileUsers(db, "test", instance);
+    const run = (): Promise<"complete" | "stopped"> => reconcileUsers(db, "test", instance);
     compare(2, [account]);
     await expect(run()).rejects.toThrow();
     expect(await findUserByClerkId(db, account.id)).toBeUndefined();

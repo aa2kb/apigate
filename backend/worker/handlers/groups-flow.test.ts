@@ -64,7 +64,7 @@ describe("path groups", () => {
 
   it("refuses rules that are unsupported, unsafe or ambiguous", async () => {
     const { teamId, admin } = await teamWithRoles("grp3");
-    const post = (payload: unknown) =>
+    const post = (payload: unknown): Promise<Response> =>
       request(`/api/teams/${teamId}/groups`, { method: "POST", as: admin.as, json: payload });
     expect((await post({ name: "x", pattern: "/a/b" })).status).toBe(400);
     expect((await post({ name: "x", regex: "^/(a+)+$" })).status).toBe(400);

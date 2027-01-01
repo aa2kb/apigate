@@ -1,6 +1,6 @@
 import type { RouteHandler } from "@hono/zod-openapi";
 
-import type * as routes from "../routes";
+import type * as routes from "../api/activity";
 import { listActivity as loadActivity } from "../services/audit";
 import type { AppEnv } from "../types";
 

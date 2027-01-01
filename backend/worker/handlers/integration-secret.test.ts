@@ -23,7 +23,7 @@ async function saved() {
       }
     ).connection;
   };
-  const storedSecret = async () =>
+  const storedSecret = async (): Promise<string | null> =>
     (
       await query<{ client_secret_enc: string | null }>(
         "select client_secret_enc from connections where id = $1",

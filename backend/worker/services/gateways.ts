@@ -1,9 +1,8 @@
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 
 import { transaction } from "../../db/client";
 import type { Db } from "../../db/client";
 import {
-  connections,
   gatewayAccess,
   gatewayEndpoints,
   gatewayKeys,
@@ -11,13 +10,21 @@ import {
   integrations,
   teamDomains,
 } from "../../db/schema";
-import { badRequest, conflict, notFound } from "../lib/errors";
+import { badRequest, notFound } from "../lib/errors";
 import { defaultGatewayId, newId } from "../lib/ids";
+import { requirePresent } from "../lib/require-present";
 import { now } from "../lib/time";
+import { applyGatewayEdit } from "./apply-gateway-edit";
+import type { Batch } from "./apply-gateway-edit";
 import { teamHost } from "./team-gateway";
 import { uniqueRandomSlug } from "./team-slugs";
 
-export async function getGateway(db: Db, teamId: string, id = defaultGatewayId(teamId)) {
+/** Find a gateway only if the team owns it. */
+export async function getGateway(
+  db: Db,
+  teamId: string,
+  id = defaultGatewayId(teamId),
+): Promise<typeof gateways.$inferSelect> {
   const row = await db.query.gateways.findFirst({
     where: and(eq(gateways.id, id), eq(gateways.teamId, teamId)),
   });
@@ -25,7 +32,37 @@ export async function getGateway(db: Db, teamId: string, id = defaultGatewayId(t
   return row;
 }
 
-export async function listGateways(db: Db, teamId: string, base: string, id?: string) {
+export type GatewayListing = Pick<
+  typeof gateways.$inferSelect,
+  "id" | "teamId" | "slug" | "name" | "createdAt"
+> & {
+  host: string;
+  isDefault: boolean;
+  primaryHost: string;
+  endpointIds: string[];
+  keyIds: string[];
+};
+
+function activeDomains(tx: Db, teamId: string): PromiseLike<(typeof teamDomains.$inferSelect)[]> {
+  return tx
+    .select()
+    .from(teamDomains)
+    .where(
+      and(
+        eq(teamDomains.teamId, teamId),
+        eq(teamDomains.isPrimary, true),
+        eq(teamDomains.status, "active"),
+      ),
+    );
+}
+
+/** List a team’s gateways with the endpoint and key links in a single snapshot. */
+export async function listGateways(
+  db: Db,
+  teamId: string,
+  base: string,
+  id?: string,
+): Promise<GatewayListing[]> {
   const owned = and(eq(gateways.teamId, teamId), id ? eq(gateways.id, id) : undefined);
   const [rows, endpoints, keys, domains] = await transaction(
     db,
@@ -41,16 +78,7 @@ export async function listGateways(db: Db, teamId: string, base: string, id?: st
         .from(gateways)
         .innerJoin(gatewayAccess, eq(gateways.id, gatewayAccess.gatewayId))
         .where(owned),
-      tx
-        .select()
-        .from(teamDomains)
-        .where(
-          and(
-            eq(teamDomains.teamId, teamId),
-            eq(teamDomains.isPrimary, true),
-            eq(teamDomains.status, "active"),
-          ),
-        ),
+      activeDomains(tx, teamId),
     ],
     true,
   );
@@ -72,68 +100,35 @@ export async function listGateways(db: Db, teamId: string, base: string, id?: st
   });
 }
 
-/** Only names and relationship fields. Never select key material or provider configuration. */
-export async function network(db: Db, teamId: string, base: string, id?: string) {
-  const rows = await listGateways(db, teamId, base, id);
-  const [endpoints, keys, auth] = await transaction(
-    db,
-    (tx) => [
-      tx
-        .select({
-          id: integrations.id,
-          name: integrations.name,
-          routePath: integrations.routePath,
-          connectionId: integrations.connectionId,
-        })
-        .from(integrations)
-        .where(eq(integrations.teamId, teamId)),
-      tx
-        .select({
-          id: gatewayKeys.id,
-          name: gatewayKeys.name,
-          integrationId: gatewayKeys.integrationId,
-          expiresAt: gatewayKeys.expiresAt,
-        })
-        .from(gatewayKeys)
-        .where(and(eq(gatewayKeys.teamId, teamId), isNull(gatewayKeys.revokedAt))),
-      tx
-        .select({ id: connections.id, name: connections.name })
-        .from(connections)
-        .where(eq(connections.teamId, teamId)),
-    ],
-    true,
-  );
-  const visible = endpoints.filter((e) => rows.some((g) => g.endpointIds.includes(e.id)));
-  return {
-    gateways: rows,
-    endpoints: visible,
-    keys: keys.filter((k) => rows.some((g) => g.keyIds.includes(k.id))),
-    auth: auth.filter((a) => visible.some((e) => e.connectionId === a.id)),
-  };
-}
-
 type Change = {
   name?: string | undefined;
   endpointIds?: string[] | undefined;
   keyIds?: string[] | undefined;
 };
-type Item = PromiseLike<unknown>;
-type Batch = [Item, ...Item[]];
-
-async function apply(db: Db, changes: (tx: Db) => Batch) {
-  try {
-    await transaction(db, changes);
-  } catch (error) {
-    const message = String((error as Error).cause ?? error);
-    if (message.includes("Gateway route conflict")) {
-      throw conflict("Two endpoints would use the same method and path on this gateway.");
-    }
-    if (/Invalid gateway assignment|foreign key/i.test(message)) {
-      throw badRequest("Select resources in this team.");
-    }
-    if (/duplicate key/i.test(message)) throw conflict("Choose a unique gateway name or address.");
-    throw error;
+function replaceLinks(tx: Db, id: string, input: Change): PromiseLike<unknown>[] {
+  const changes: PromiseLike<unknown>[] = [];
+  if (input.endpointIds) {
+    changes.push(
+      tx.delete(gatewayEndpoints).where(eq(gatewayEndpoints.gatewayId, id)),
+      tx
+        .insert(gatewayEndpoints)
+        .select(
+          sql`SELECT ${id}, value FROM jsonb_array_elements_text(${JSON.stringify(input.endpointIds)}::jsonb)`,
+        ),
+    );
   }
+  if (input.keyIds) {
+    changes.push(
+      tx.delete(gatewayAccess).where(eq(gatewayAccess.gatewayId, id)),
+      tx
+        .insert(gatewayAccess)
+        .select(
+          sql`SELECT ${id}, value FROM jsonb_array_elements_text(${JSON.stringify(input.keyIds)}::jsonb)`,
+        ),
+    );
+  }
+
+  return changes;
 }
 
 /** jsonb_array_elements_text binds an entire selection once, including large teams. The database checks
@@ -144,12 +139,12 @@ export async function saveGateway(
   input: Change,
   actor: string,
   existing?: string,
-) {
+): Promise<string> {
   const id = existing ?? newId("gw");
   if (existing) await getGateway(db, teamId, id);
   if (!existing && !input.name) throw badRequest("Enter a gateway name.");
   const slug = existing ? "" : await uniqueRandomSlug(db);
-  await apply(db, (tx) => {
+  await applyGatewayEdit(db, (tx) => {
     const changes: Batch = existing
       ? [
           tx
@@ -158,42 +153,29 @@ export async function saveGateway(
             .where(and(eq(gateways.teamId, teamId), eq(gateways.id, id))),
         ]
       : [
-          tx
-            .insert(gateways)
-            .values({ id, teamId, createdBy: actor, name: input.name!, slug, createdAt: now() }),
+          tx.insert(gateways).values({
+            id,
+            teamId,
+            createdBy: actor,
+            name: requirePresent(input.name, "gateway name"),
+            slug,
+            createdAt: now(),
+          }),
         ];
-    if (input.endpointIds) {
-      changes.push(tx.delete(gatewayEndpoints).where(eq(gatewayEndpoints.gatewayId, id)));
-      changes.push(
-        tx
-          .insert(gatewayEndpoints)
-          .select(
-            sql`SELECT ${id}, value FROM jsonb_array_elements_text(${JSON.stringify(input.endpointIds)}::jsonb)`,
-          ),
-      );
-    }
-    if (input.keyIds) {
-      changes.push(tx.delete(gatewayAccess).where(eq(gatewayAccess.gatewayId, id)));
-      changes.push(
-        tx
-          .insert(gatewayAccess)
-          .select(
-            sql`SELECT ${id}, value FROM jsonb_array_elements_text(${JSON.stringify(input.keyIds)}::jsonb)`,
-          ),
-      );
-    }
+    changes.push(...replaceLinks(tx, id, input));
     return changes;
   });
   return id;
 }
 
+/** Replace the gateways for a team-owned resource in one transaction. */
 export async function assign(
   db: Db,
   teamId: string,
   type: "key" | "endpoint",
   id: string,
   ids: string[],
-) {
+): Promise<void> {
   const resource = type === "key" ? gatewayKeys : integrations;
   const [owned] = await db
     .select({ id: resource.id })
@@ -201,7 +183,7 @@ export async function assign(
     .where(and(eq(resource.id, id), eq(resource.teamId, teamId)));
   if (!owned) throw notFound("Resource");
   const selection = JSON.stringify(ids);
-  await apply(db, (tx) =>
+  await applyGatewayEdit(db, (tx) =>
     type === "key"
       ? [
           tx.delete(gatewayAccess).where(eq(gatewayAccess.keyId, id)),

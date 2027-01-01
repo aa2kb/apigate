@@ -1,7 +1,8 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
 
-import { operations, sample } from "../../../cli/src/model";
-import type { OpenApiLike } from "../../../cli/src/model";
+import type { OpenApiLike } from "../../../cli/src/api/open-api";
+import { operations } from "../../../cli/src/api/operations";
+import { sample } from "../../../cli/src/api/sample";
 import { readApiDocument } from "../../../cli/src/read-api-document";
 import { CLI_COMMANDS } from "../cli/commands";
 import type { AppEnv } from "../types";

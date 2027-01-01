@@ -2,7 +2,8 @@ import { verifyWebhook } from "@clerk/backend/webhooks";
 import type { Context } from "hono";
 import { z } from "zod";
 
-import { clerkId } from "../auth/clerk-directory";
+import { clerkId } from "../auth/clerk-profile";
+import { requireBytes } from "../lib/require-bytes";
 import { appOrigin } from "../lib/urls";
 import { logFailure } from "../log-failure";
 import { syncEvent } from "../services/clerk-users";
@@ -18,22 +19,23 @@ const envelope = z.object({
 const limit = 256 * 1024;
 
 // Cap the actual bytes even when the sender omits Content-Length. Do not decode or parse the body here.
-async function bounded(request: Request) {
+async function bounded(request: Request): Promise<Request<unknown, CfProperties> | null> {
   if (!request.body || Number(request.headers.get("content-length")) > limit) return null;
   const reader = request.body.getReader();
   const chunks: Uint8Array<ArrayBuffer>[] = [];
   let size = 0;
   for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
+    const read: ReadableStreamReadResult<unknown> = await reader.read();
+    if (read.done) break;
+    const chunk = requireBytes(read.value);
+    size += chunk.byteLength;
     if (size > limit) {
       void reader
         .cancel()
         .catch(logFailure({ operation: "clerk.webhook.cancel", fallback: undefined }));
       return null;
     }
-    chunks.push(new Uint8Array(value));
+    chunks.push(new Uint8Array(chunk));
   }
   return new Request(request.url, {
     headers: request.headers,

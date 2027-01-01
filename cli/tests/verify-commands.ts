@@ -2,8 +2,9 @@ import { expect } from "vitest";
 
 import { CLI_COMMANDS } from "../../backend/worker/cli/commands";
 import { cliShapes } from "../../backend/worker/test/cli-shapes";
-import { operations, sample } from "../src/model";
-import type { OpenApiLike } from "../src/model";
+import type { OpenApiLike } from "../src/api/open-api";
+import { operations } from "../src/api/operations";
+import { sample } from "../src/api/sample";
 
 function verifyOperation(key: string, operation: unknown, ids: Set<string>): void {
   const command = CLI_COMMANDS[key];

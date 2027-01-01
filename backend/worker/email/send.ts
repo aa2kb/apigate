@@ -1,3 +1,4 @@
+import { errorMessage } from "../lib/error-message";
 import { PRODUCT_NAME } from "./templates";
 
 /** A composed email: who it goes to, and its subject and bodies. */
@@ -28,9 +29,12 @@ export function sendEmailLater(
   waitUntil: (p: Promise<unknown>) => void,
   email: OutgoingEmail,
 ): void {
-  waitUntil(
-    sendEmail(env, email).catch((error: unknown) =>
-      console.error("Email failed", email.subject, (error as Error).message),
-    ),
-  );
+  const sendOrLog = async (): Promise<void> => {
+    try {
+      await sendEmail(env, email);
+    } catch (error) {
+      console.error("Email failed", email.subject, errorMessage(error));
+    }
+  };
+  waitUntil(sendOrLog());
 }

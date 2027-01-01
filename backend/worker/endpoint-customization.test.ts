@@ -45,7 +45,7 @@ async function endpoint() {
   const ctx = await connectedEndpoint(uniqueEmail("custom"));
   const { key } = await createKey(ctx, ctx.integration.id);
   const router = `/${ctx.team.id}/${ctx.integration.id}/api/router`;
-  const save = async (transform: unknown) =>
+  const save = async (transform: unknown): Promise<Response> =>
     request(ctx.ebase, { method: "PATCH", as: ctx.owner.as, json: { transform } });
   return { ...ctx, router, as: `Bearer ${key}`, save };
 }
@@ -195,7 +195,7 @@ describe("endpoint customization: rules in the gateway", () => {
 
   it("refuses bad rules with a clear message", async () => {
     const ctx = await endpoint();
-    const bad = async (transform: unknown) => {
+    const bad = async (transform: unknown): Promise<string> => {
       const res = await ctx.save(transform);
       expect(res.status).toBe(400);
       return (await readReply(res, ErrorSchema)).error.message;
@@ -307,7 +307,7 @@ describe("endpoint customization: saved credentials", () => {
 
   async function team() {
     const ctx = await endpoint();
-    const create = async (json: Record<string, unknown>) =>
+    const create = async (json: Record<string, unknown>): Promise<Response> =>
       request(`/api/teams/${ctx.team.id}/connections`, { method: "POST", as: ctx.owner.as, json });
     const attach = async (connectionId: string, extra: Record<string, unknown> = {}) => {
       const res = await request(`/api/teams/${ctx.team.id}/integrations`, {

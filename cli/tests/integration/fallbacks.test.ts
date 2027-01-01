@@ -2,8 +2,9 @@ import { channel } from "node:diagnostics_channel";
 
 import { expect, it } from "vitest";
 
-import { configPaths, readStoreFile } from "../../src/files";
 import { runCli } from "../../src/run";
+import { configPaths } from "../../src/store/config-paths";
+import { readStoreFile } from "../../src/store/read-store-file";
 
 function unavailable(): never {
   throw new Error("Unexpected I/O");

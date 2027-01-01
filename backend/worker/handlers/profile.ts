@@ -1,8 +1,9 @@
 import type { RouteHandler } from "@hono/zod-openapi";
 import type { Context } from "hono";
 
-import { apiError, badRequest } from "../lib/errors";
-import type * as routes from "../routes";
+import type * as routes from "../api/account";
+import { badRequest } from "../lib/bad-request";
+import { apiError } from "../lib/errors";
 import { AVATAR_MAX_BYTES, isAvatarKey } from "../services/avatar-files";
 import { removeAvatar, saveAvatar } from "../services/avatars";
 import type { AppEnv } from "../types";
@@ -24,7 +25,7 @@ export const deleteAvatar: RouteHandler<typeof routes.deleteAvatar, AppEnv> = as
 };
 
 /** GET /api/avatars/{userId}/{file} — public; every upload gets a new name, so it caches forever. */
-export async function getAvatar(c: Context<AppEnv>) {
+export async function getAvatar(c: Context<AppEnv>): Promise<Response> {
   const key = `${c.req.param("userId")}/${c.req.param("file")}`;
   const object = isAvatarKey(key) ? await c.env.AVATARS.get(key) : null;
   if (!object) return c.json(apiError("not_found", "Photo not found"), 404);

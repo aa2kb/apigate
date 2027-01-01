@@ -1,77 +1,62 @@
 import type { Context } from "hono";
 
 import { createDb } from "../../db/client";
-import { getCipher } from "../lib/cipher";
-import { isConnectionId, isId } from "../lib/ids";
-import { connectDoneUrl } from "../lib/urls";
+import type { Db } from "../../db/client";
+import { connectDoneUrl } from "../lib/connect-done-url";
+import { isConnectionId } from "../lib/is-connection-id";
+import { isId } from "../lib/is-id";
 import { logFailure } from "../log-failure";
-import { getProvider } from "../providers/registry";
-import { TokenEndpointError } from "../providers/types";
-import type { AccountInfo } from "../providers/types";
-import { readOnly, writePaused } from "../read-only";
-import { recordAudit } from "../services/audit";
+import { TokenEndpointError } from "../providers/token-endpoint-error";
+import { readOnly } from "../read-only";
 import { brandedLink, callbackBrand } from "../services/branding";
-import { getConnection, providerContext } from "../services/connections";
-import { consumeState, finishState } from "../services/oauth-states";
-import { markConnected, saveTokens } from "../services/tokens";
+import { consumeState } from "../services/oauth-states/consume-state";
+import { finishState } from "../services/oauth-states/finish-state";
 import type { AppEnv } from "../types";
-import { tokenStub } from "./integration-token";
+import { writePaused } from "../write-paused";
+import { finishSignIn } from "./finish-sign-in";
 
-const accountFailure = logFailure({ operation: "callback.account", fallback: {} });
 const brandFailure = logFailure({ operation: "callback.brand", fallback: undefined });
+
+type Started = { teamId: string; connectionId: string; userId: string; state: string };
+
+/** Ends the sign-in. Returns what went wrong, or null when the connection is connected. */
+async function signInProblem(c: Context<AppEnv>, db: Db, started: Started): Promise<string | null> {
+  const { code, error, error_description: errorDescription } = c.req.query();
+  if (error && errorDescription) return errorDescription;
+  if (error) return error;
+  if (!code) return "The provider didn't return an authorization code.";
+  try {
+    await finishSignIn(c.env, db, { ...started, code });
+    await finishState(db, started.state, { result: "connected" });
+    return null;
+  } catch (error_) {
+    return error_ instanceof TokenEndpointError
+      ? `The provider refused the sign-in (${error_.detail}).`
+      : "Couldn't finish the sign-in. Try again.";
+  }
+}
+
+function idsInPath(c: Context<AppEnv>): { teamId: string; connectionId: string } | null {
+  const { teamId = "", connectionId = "" } = c.req.param();
+  return isId("tm", teamId) && isConnectionId(connectionId) ? { teamId, connectionId } : null;
+}
 
 /** GET /{teamId}/{connectionId}/api/callback — finishes the OAuth sign-in of a connection (an in_… id for connections that came from an endpoint). */
 export async function handleCallback(c: Context<AppEnv>): Promise<Response> {
   if (readOnly(c.env)) return writePaused(c);
-  const teamId = c.req.param("teamId") ?? "";
-  const connectionId = c.req.param("connectionId") ?? "";
-  if (!isId("tm", teamId) || !isConnectionId(connectionId)) return c.text("Not found", 404);
+  const ids = idsInPath(c);
+  if (!ids) return c.text("Not found", 404);
+  const { teamId, connectionId } = ids;
   // Opened on any device: the link itself (the one-time state) is the proof. The page it lands on shows nothing about the connection.
-  let brand: string | undefined;
-  const done = (connected: boolean) =>
-    c.redirect(brandedLink(connectDoneUrl(c.env, connected), brand), 302);
-  const { code, state, error, error_description: errorDescription } = c.req.query();
+  const { state } = c.req.query();
   const db = createDb(c.env);
   const started = state ? await consumeState(db, state, connectionId) : null;
-  if (!started || !state) return done(false);
+  if (!started || !state) return c.redirect(connectDoneUrl(c.env, "waiting"), 302);
   // Branding is optional and must never interrupt a valid token exchange.
-  brand = await callbackBrand(db, teamId, connectionId).catch(brandFailure);
-  const fail = async (message: string) => {
-    await finishState(db, state, { result: "failed", error: message });
-    return done(false);
-  };
-  if (error) return fail(errorDescription || error);
-  if (!code) return fail("The provider didn't return an authorization code.");
-
-  try {
-    const { connection } = await getConnection(db, teamId, connectionId);
-    const provider = getProvider(connection.provider)!;
-    const cipher = await getCipher(c.env);
-    const ctx = await providerContext(connection, cipher, c.env.PUBLIC_URL);
-    const tokens = await provider.exchangeCode(ctx, code);
-    await saveTokens(db, connectionId, tokens, cipher);
-    const account: AccountInfo =
-      (await provider.describeAccount?.(ctx, tokens.accessToken).catch(accountFailure)) ?? {};
-    await markConnected(db, connectionId, account);
-    await tokenStub(c.env, connectionId).reset();
-    await recordAudit(db, {
-      teamId,
-      actorUserId: started.userId,
-      action: "connection.connected",
-      targetId: connectionId,
-      metadata: {
-        connectionId,
-        name: connection.name,
-        account: account.email ?? account.name ?? null,
-      },
-    });
-    await finishState(db, state, { result: "connected" });
-    return done(true);
-  } catch (error_) {
-    const message =
-      error_ instanceof TokenEndpointError
-        ? `The provider refused the sign-in (${error_.detail}).`
-        : "Couldn't finish the sign-in. Try again.";
-    return fail(message);
-  }
+  const brand = await callbackBrand(db, teamId, connectionId).catch(brandFailure);
+  const signIn = { teamId, connectionId, userId: started.userId, state };
+  const problem = await signInProblem(c, db, signIn);
+  if (problem !== null) await finishState(db, state, { result: "failed", error: problem });
+  const page = connectDoneUrl(c.env, problem === null ? "connected" : "waiting");
+  return c.redirect(brandedLink(page, brand), 302);
 }

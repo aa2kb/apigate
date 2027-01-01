@@ -14,7 +14,7 @@ function startCluster(url: URL) {
   const folder = mkdtempSync(path.join(tmpdir(), "gateway-pg-"));
   const data = path.join(folder, "db");
   const password = path.join(folder, "password");
-  const ctl = (...args: string[]) =>
+  const ctl = (...args: string[]): Buffer =>
     execFileSync(path.join(bin, "pg_ctl"), ["-D", data, "-w", ...args], { stdio: "ignore" });
   writeFileSync(password, url.password, { mode: 0o600 });
   try {
@@ -52,7 +52,7 @@ function startCluster(url: URL) {
   };
 }
 
-export default async function setup() {
+export default async function setup(): Promise<() => Promise<void>> {
   const connectionString = process.env.APIGATE_TEST_DATABASE!;
   const url = new URL(connectionString);
   const name = url.pathname.slice(1);
@@ -67,7 +67,7 @@ export default async function setup() {
   url.pathname = "/postgres";
   const admin = new Client({ connectionString: url.href });
   let created = false;
-  const cleanup = async () => {
+  const cleanup = async (): Promise<void> => {
     try {
       if (created) await admin.query(`DROP DATABASE ${name} WITH (FORCE)`);
     } finally {

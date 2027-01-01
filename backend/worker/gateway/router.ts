@@ -3,19 +3,18 @@ import type { Context } from "hono";
 
 import { gatewayEndpoints, connections, integrations } from "../../db/schema";
 import { now } from "../lib/time";
-import { readOnly, writePaused } from "../read-only";
+import { readOnly } from "../read-only";
 import { touchGatewayKey, verifyGatewayKey } from "../services/gateway-keys";
 import { observeIdentity } from "../services/identity";
 import type { AppEnv } from "../types";
-import { route } from "./forward";
-
-export { RETRY_BODY_LIMIT, gatewayKeyFrom, routerTarget } from "./forward";
+import { writePaused } from "../write-paused";
+import { routeCall } from "./route-call";
 
 /** The Backend still supports the original, path-based router and single-Worker installations. */
-export async function handleRouter(c: Context<AppEnv>) {
+export async function handleRouter(c: Context<AppEnv>): Promise<Response> {
   if (readOnly(c.env)) return writePaused(c);
   const db = c.var.db;
-  return route(c, async (teamId, gatewayId, integrationId) => ({
+  return routeCall(c, async (teamId, gatewayId, integrationId) => ({
     attached: Boolean(
       await db.query.gatewayEndpoints.findFirst({
         where: and(
@@ -24,7 +23,7 @@ export async function handleRouter(c: Context<AppEnv>) {
         ),
       }),
     ),
-    verify: (raw) => verifyGatewayKey(db, raw, teamId, integrationId, gatewayId),
+    verify: async (raw) => verifyGatewayKey(db, raw, teamId, integrationId, gatewayId),
     async endpoint() {
       const target = await db.query.integrations.findFirst({
         where: and(eq(integrations.id, integrationId), eq(integrations.teamId, teamId)),
@@ -37,7 +36,7 @@ export async function handleRouter(c: Context<AppEnv>) {
         : null;
       return { target, connection: connection ?? null, access: null, identity: null };
     },
-    async record(usage, req, buffer, endpoint) {
+    async record(usage, { req, body, endpoint }) {
       await Promise.all([
         touchGatewayKey(db, usage.keyId),
         db
@@ -50,7 +49,9 @@ export async function handleRouter(c: Context<AppEnv>) {
               .set({ lastUsedAt: now() })
               .where(eq(connections.id, usage.connectionId))
           : undefined,
-        endpoint.target.logRequests ? observeIdentity(db, c.env, usage, req, buffer) : undefined,
+        endpoint.target.logRequests
+          ? observeIdentity({ db, env: c.env }, usage, { request: req, buffer: body })
+          : undefined,
       ]);
     },
   }));

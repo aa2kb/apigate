@@ -21,7 +21,7 @@ export function createFakeOAuthApi() {
     calls: [] as { url: string; method: string; headers: Record<string, string>; body: string }[],
   };
 
-  function issue(expiresIn: number) {
+  function issue(expiresIn: number): Response {
     state.issued++;
     state.access = `at${state.issued}`;
     state.refresh = `rt${state.issued}`;

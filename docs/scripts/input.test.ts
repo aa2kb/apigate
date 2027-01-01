@@ -29,7 +29,7 @@ function createDocsSite(): { site: string; external: string } {
 
 it("uses release pages by default and refuses to mix sources", () => {
   const { site, external } = createDocsSite();
-  prepareDocs(site, undefined);
+  prepareDocs(site);
   expect(readFileSync(path.join(site, "generated/docs/index.mdx"), "utf8")).toContain("pnpm demo");
   expect(() => prepareDocs(site, external)).toThrow(/clean checkout/);
 });
@@ -42,7 +42,7 @@ it("takes only the selected input and removes obsolete generated pages", () => {
   prepareDocs(site, external);
   expect(existsSync(file)).toBe(false);
   expect(readFileSync(path.join(site, "generated/docs/index.mdx"), "utf8")).toBe("test input");
-  expect(() => prepareDocs(site, undefined)).toThrow(/clean checkout/);
+  expect(() => prepareDocs(site)).toThrow(/clean checkout/);
 });
 
 it("rejects empty, incomplete and symlinked input without falling back", () => {

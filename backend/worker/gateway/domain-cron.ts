@@ -34,6 +34,6 @@ export async function checkPendingDomains(env: DomainBindings): Promise<DomainCr
       writeLog({ level: "error", operation: "domains.check", error, traceId: domain.id });
     }
   }
-  console.log(JSON.stringify({ event: "domain_check_cron", ...summary }));
+  writeLog({ level: "log", result: { event: "domain_check_cron", ...summary } });
   return summary;
 }

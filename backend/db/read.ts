@@ -6,7 +6,7 @@ export class ReadOnlyViolation extends Error {
   }
 }
 
-export function requireRead(text: string) {
+export function requireRead(text: string): void {
   if (
     typeof text !== "string" ||
     !/^\s*(select|with)\b/i.test(text) ||

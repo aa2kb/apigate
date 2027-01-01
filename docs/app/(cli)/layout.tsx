@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import type { ReactNode, ReactElement } from "react";
 
 import { SiteLayout } from "@/components/site-layout";
 
-export default function Layout({ children }: { children: ReactNode }) {
+/** Render the CLI reference layout. */
+export default function Layout({ children }: { children: ReactNode }): ReactElement {
   return <SiteLayout current="cli">{children}</SiteLayout>;
 }

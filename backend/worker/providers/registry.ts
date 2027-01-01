@@ -1,13 +1,7 @@
-import { genericOAuth2Provider } from "./oauth2";
+import { listProviders } from "./list-providers";
 import type { OAuthProvider } from "./types";
 
-/** All providers. To add an API with special handling, add one file and list it here. */
-const PROVIDERS: OAuthProvider[] = [genericOAuth2Provider];
-
-export function listProviders(): OAuthProvider[] {
-  return PROVIDERS;
-}
-
+/** The provider with this id, or undefined for a saved credential or an unknown id. */
 export function getProvider(id: string): OAuthProvider | undefined {
-  return PROVIDERS.find((p) => p.id === id);
+  return listProviders().find((provider) => provider.id === id);
 }

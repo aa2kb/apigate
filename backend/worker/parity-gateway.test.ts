@@ -1,6 +1,6 @@
 import { describe, expect, it as bare, vi } from "vitest";
 
-import { RETRY_BODY_LIMIT } from "./gateway/router";
+import { RETRY_BODY_LIMIT } from "./gateway/read-body";
 import { ErrorSchema } from "./schemas";
 import { connectedEndpoint, createKey } from "./test/endpoint";
 import { fakeProvider } from "./test/fake-provider";
@@ -150,7 +150,7 @@ describe("parity: gateway", () => {
 
   it("answers 409 when there is no connection or it has lapsed", async ({ upstream }) => {
     const ctx = await connected(upstream);
-    const state = async (status: string) => {
+    const state = async (status: string): Promise<(string | number)[]> => {
       await query("update connections set status = $1 where id = $2", [status, ctx.connection.id]);
       const res = await request(`${ctx.router}/items`, { as: ctx.as });
       return [res.status, await errorCode(res)];

@@ -14,6 +14,7 @@ const PUBLIC_DIR =
   path.join(ROOT, existsSync(path.join(ROOT, "void.config.ts")) ? "public" : "backend/public");
 export const CLI_OUT = path.join(PUBLIC_DIR, "cli/apigate.mjs");
 
+/** Bundles the CLI into one file. */
 export async function buildCli(outfile = CLI_OUT): Promise<void> {
   await build({
     entryPoints: [path.join(ROOT, "cli/src/main.ts")],

@@ -6,7 +6,7 @@ export const sentEmails: OutgoingEmail[] = (g.__sentEmails ??= []);
 
 /** Stand-in for worker/email/send: vi.mock("../email/send", async () => (await import("./fake-email")).fakeEmailModule()) */
 export function fakeEmailModule() {
-  const sendEmail = async (_env: unknown, email: OutgoingEmail) => {
+  const sendEmail = async (_env: unknown, email: OutgoingEmail): Promise<void> => {
     sentEmails.push(email);
   };
   return {

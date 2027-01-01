@@ -1,12 +1,13 @@
-import { fromBase64Url, toBase64Url } from "./ids";
+import { fromBase64Url } from "./from-base64url";
+import { toBase64Url } from "./to-base64url";
 
 /** Current encryption key version (stored next to encrypted values for rotation). */
 export const KEY_VERSION = 1;
 
 export type Cipher = {
   version: number;
-  encrypt(plain: string): Promise<string>;
-  decrypt(payload: string): Promise<string>;
+  encrypt: (plain: string) => Promise<string>;
+  decrypt: (payload: string) => Promise<string>;
 };
 
 /** Imports a 32-byte AES-GCM key given as base64 / base64url. */
@@ -14,13 +15,6 @@ async function importKey(secret: string): Promise<CryptoKey> {
   const raw = fromBase64Url(secret.trim());
   if (raw.length !== 32) throw new Error("TOKEN_ENCRYPTION_KEY must be 32 bytes (base64)");
   return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
-}
-
-/** Length of the plain text inside an encrypted value (AES-GCM adds a 16-byte tag), without decrypting it. */
-export function encryptedLength(payload: string | null): number | null {
-  const data = payload?.split(".")[2];
-  if (!data) return null;
-  return Math.max(0, Math.floor((data.length * 3) / 4) - 16);
 }
 
 /** AES-256-GCM cipher. Output: `v{version}.{iv}.{ciphertext}` (base64url). */
@@ -52,3 +46,5 @@ export async function createCipher(secret: string | undefined): Promise<Cipher> 
     },
   };
 }
+
+export { encryptedLength } from "./encrypted-length";

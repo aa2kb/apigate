@@ -1,7 +1,8 @@
 import { createDb } from "../../db/client";
 import { HOUR, now } from "../lib/time";
-import { findExpiringConnectionIds } from "../services/tokens";
-import { tokenStub } from "./integration-token";
+import { findExpiringConnectionIds } from "../services/tokens/find-expiring-connection-ids";
+import { writeLog } from "../write-log";
+import { tokenStub } from "./token-stub";
 
 /** The hourly job looks ahead to the end of the next hour. */
 export const REFRESH_WINDOW = 2 * HOUR;
@@ -21,13 +22,18 @@ export async function refreshExpiringTokens(env: RefreshBindings): Promise<CronS
   for (let i = 0; i < ids.length; i += CONCURRENCY) {
     const batch = ids.slice(i, i + CONCURRENCY);
     const results = await Promise.allSettled(
-      batch.map((id) => tokenStub(env, id).getAccessToken(id, { source: "cron" }, REFRESH_WINDOW)),
+      batch.map(async (id) =>
+        tokenStub(env, id).getAccessToken(id, { source: "cron" }, REFRESH_WINDOW),
+      ),
     );
-    for (const r of results) {
-      if (r.status === "fulfilled" && r.value.ok && r.value.refreshed) summary.refreshed++;
-      else if (r.status === "rejected" || !r.value.ok) summary.failed++;
+    for (const result of results) {
+      if (result.status === "rejected" || !result.value.ok) {
+        summary.failed++;
+      } else if (result.value.refreshed) {
+        summary.refreshed++;
+      }
     }
   }
-  console.log(JSON.stringify({ event: "token_refresh_cron", ...summary }));
+  writeLog({ level: "log", result: { event: "token_refresh_cron", ...summary } });
   return summary;
 }

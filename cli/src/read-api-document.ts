@@ -1,4 +1,4 @@
-import type { OpenApiLike } from "./model.ts";
+import type { OpenApiLike } from "./api/open-api.ts";
 import { replyField } from "./reply-field.ts";
 import { replyText } from "./reply-text.ts";
 

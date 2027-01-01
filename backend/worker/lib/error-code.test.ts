@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { errorCode } from "./error-code";
-import { HttpError } from "./errors";
+import { HttpError } from "./http-error";
 
 describe("errorCode", () => {
   it("reads the code, the reason, the code of the cause, or the name", () => {

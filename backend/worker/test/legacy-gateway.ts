@@ -1,4 +1,5 @@
-import { projections, seal } from "../directory/publisher";
+import { projections } from "../directory/projections";
+import { sealSnapshot } from "../directory/seal-snapshot";
 import { directoryKey } from "../directory/snapshot";
 import type { Bindings } from "../types";
 
@@ -10,6 +11,6 @@ export async function legacyGateway(
   const address = await directoryKey(`legacy:${teamId}`);
   const record = (await projections(env)).records.get(address);
   if (!record) throw new Error("Missing legacy gateway");
-  const sealed = await seal(env, address, record);
+  const sealed = await sealSnapshot(env, address, record);
   return { address, sealed, gatewayId: record.gatewayId };
 }

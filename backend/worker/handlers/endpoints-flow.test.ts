@@ -26,10 +26,10 @@ const failure = (res: Response): Promise<ReturnType<typeof ErrorSchema.parse>> =
   readReply(res, ErrorSchema);
 const cipherConfig = z.object({ TOKEN_ENCRYPTION_KEY: z.string() });
 
-const setup = () => setupEndpoint(uniqueEmail("ep"));
+const setup = (): Promise<Endpoint> => setupEndpoint(uniqueEmail("ep"));
 
 /** A signed-in team with a connected connection. */
-async function connectedTeam() {
+async function connectedTeam(): Promise<Endpoint> {
   const ctx = await setup();
   await fill(ctx);
   await connect(ctx);
@@ -207,7 +207,7 @@ describe("one connection on several endpoints", () => {
 
   it("refuses a destination outside the connection's allowed host, and a connection that isn't connected", async () => {
     const ctx = await connectedTeam();
-    const post = (json: object) =>
+    const post = (json: object): Promise<Response> =>
       request(`/api/teams/${ctx.team.id}/integrations`, { method: "POST", as: ctx.owner.as, json });
     const wrong = await post({
       upstreamUrl: "https://evil.test/v1",
@@ -417,7 +417,7 @@ describe("per endpoint settings at the gateway", () => {
     const { integration } = await addEndpoint(ctx, { allowedOrigins: ["https://app.example.com"] });
     const { key } = await createKey(ctx);
     const url = `/${ctx.team.id}/${integration.id}/api/router/me`;
-    const preflight = (origin: string) =>
+    const preflight = (origin: string): Promise<Response> =>
       request(url, {
         method: "OPTIONS",
         headers: {

@@ -1,15 +1,18 @@
 import type { Db } from "../db/client";
 import type { Team, TeamRole, User } from "../db/schema";
+import type { GatewayEvent } from "./directory/activity";
+import type { IntegrationToken } from "./gateway/integration-token";
 
 /** Bindings and secrets available to the Worker (see wrangler.jsonc + Cloudflare secrets). */
 export type Bindings = {
   APIGATE_READ_ONLY?: string;
   HYPERDRIVE: Hyperdrive;
   GATEWAY_KV?: KVNamespace;
-  QUEUE_EVENTS?: Queue<import("./directory/events").GatewayEvent>;
-  GATEWAY_EVENTS?: Queue<import("./directory/events").GatewayEvent>;
-  ASSETS: Fetcher;
-  INTEGRATION_TOKEN: DurableObjectNamespace<import("./gateway/integration-token").IntegrationToken>;
+  QUEUE_EVENTS?: Queue<GatewayEvent>;
+  GATEWAY_EVENTS?: Queue<GatewayEvent>;
+  /** Available only when the Worker serves static assets. */
+  ASSETS?: Fetcher;
+  INTEGRATION_TOKEN: DurableObjectNamespace<IntegrationToken>;
   GATEWAY_ANALYTICS?: AnalyticsEngineDataset;
   /** R2 bucket with profile photos (worker/services/avatars.ts). */
   AVATARS: R2Bucket;

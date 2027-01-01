@@ -1,20 +1,22 @@
 import { Socket } from "node:net";
 
 import { drizzle } from "drizzle-orm/node-postgres";
-import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+import type { NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
+import type { PgDatabase } from "drizzle-orm/pg-core";
 import { Pool } from "pg";
-import type { PoolClient, QueryConfig } from "pg";
+import type { QueryConfig, PoolClient } from "pg";
 
 import { markReadDatabase, ReadOnlyViolation, requireRead } from "./read";
 import * as schema from "./schema";
 
-export type Db = NodePgDatabase<typeof schema>;
+/** The database, or an open transaction on it. */
+export type Db = PgDatabase<NodePgQueryResultHKT, typeof schema>;
 
 // Use a database-enforced read-only transaction for every checkout. A
 // connection option alone is unsafe with transaction pooling. Drizzle uses
 // pool.query for ordinary reads and pool.connect for explicit transactions.
 function readPool(pool: Pool): Pool {
-  async function checkout() {
+  async function checkout(): Promise<PoolClient> {
     const client = await pool.connect();
     let active = false;
     const query = async (statement: string | QueryConfig, params?: unknown[]) => {
@@ -34,7 +36,13 @@ function readPool(pool: Pool): Pool {
       else requireRead(text);
       return client.query(statement, params);
     };
-    return { query, release: () => client.release(true) } as unknown as PoolClient;
+    // Everything else stays hidden, so a caller cannot get around the checks above.
+    return new Proxy(client, {
+      get(_target, key) {
+        if (key === "query") return query;
+        return key === "release" ? () => client.release(true) : undefined;
+      },
+    });
   }
   return new Proxy(pool, {
     get(_target, key) {
@@ -77,18 +85,32 @@ export function createDb(env: {
   return drizzle(pool, { schema });
 }
 
+type Results<T extends readonly PromiseLike<unknown>[]> = {
+  -readonly [K in keyof T]: Awaited<T[K]>;
+};
+
+/** Results are collected in query order, so a full list has the type of each query at its own position. */
+function isComplete<T extends readonly PromiseLike<unknown>[]>(
+  results: unknown[],
+  queries: T,
+): results is Results<T> {
+  return results.length === queries.length;
+}
+
 /** Build on the transaction client and execute in order. A failed statement
  * aborts the entire unit before the next statement can run. */
 export async function transaction<const T extends readonly PromiseLike<unknown>[]>(
   db: Db,
   build: (tx: Db) => T,
   snapshot = false,
-): Promise<{ -readonly [K in keyof T]: Awaited<T[K]> }> {
+): Promise<Results<T>> {
   return db.transaction(
     async (tx) => {
-      const result = [];
-      for (const query of build(tx)) result.push(await query);
-      return result as { -readonly [K in keyof T]: Awaited<T[K]> };
+      const queries = build(tx);
+      const results: unknown[] = [];
+      for (const query of queries) results.push(await query);
+      if (!isComplete(results, queries)) throw new Error("Incomplete transaction");
+      return results;
     },
     snapshot ? { isolationLevel: "repeatable read", accessMode: "read only" } : undefined,
   );

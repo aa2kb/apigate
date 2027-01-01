@@ -3,6 +3,8 @@
  * Production: API token CF_SAAS_TOKEN (zone SSL and Certificates Edit) + CF_ZONE_ID.
  * Local: SAAS_MODE=simulate makes every hostname active at once, without calling Cloudflare.
  */
+import { z } from "zod";
+
 import { HttpError } from "../lib/errors";
 import { randomId } from "../lib/ids";
 import { logFailure } from "../log-failure";
@@ -18,18 +20,32 @@ export type SaasHostname = {
   errors: string[];
 };
 
-export interface SaasClient {
-  create(hostname: string): Promise<SaasHostname>;
-  get(id: string): Promise<SaasHostname | null>;
-  remove(id: string): Promise<void>;
-}
-
-type CfHostname = {
-  id: string;
-  status?: string;
-  verification_errors?: string[];
-  ssl?: { status?: string; validation_errors?: { message?: string }[] };
+export type SaasClient = {
+  create: (hostname: string) => Promise<SaasHostname>;
+  get: (id: string) => Promise<SaasHostname | null>;
+  remove: (id: string) => Promise<void>;
 };
+
+const validationError = z.object({ message: z.string().nullish() });
+const hostnameSchema = z.object({
+  id: z.string(),
+  status: z.string().nullish(),
+  verification_errors: z.array(z.string()).nullish(),
+  ssl: z
+    .object({
+      status: z.string().nullish(),
+      validation_errors: z.array(validationError).nullish(),
+    })
+    .nullish(),
+});
+type CfHostname = z.infer<typeof hostnameSchema>;
+
+const responseSchema = z.object({
+  success: z.boolean().optional(),
+  result: z.unknown().optional(),
+  errors: z.array(z.object({ message: z.string().optional() })).nullish(),
+});
+type CfResponse = z.infer<typeof responseSchema>;
 
 const FAILED_HOSTNAME: ReadonlySet<string> = new Set([
   "blocked",
@@ -46,21 +62,40 @@ const FAILED_SSL: ReadonlySet<string> = new Set([
 ]);
 
 /** Maps a Cloudflare custom hostname to pending / active / failed. */
-export function toSaasHostname(h: CfHostname): SaasHostname {
-  const ssl = h.ssl?.status ?? null;
-  const errors = [
-    ...(h.verification_errors ?? []),
-    ...(h.ssl?.validation_errors ?? []).map((e) => e.message ?? ""),
-  ].filter(Boolean);
+export function toSaasHostname(hostname: CfHostname): SaasHostname {
+  const ssl = hostname.ssl?.status ?? null;
+  const errors = hostnameErrors(hostname);
   let status: HostnameStatus = "pending";
-  if (h.status === "active" && ssl === "active") status = "active";
-  else if (FAILED_HOSTNAME.has(h.status ?? "") || FAILED_SSL.has(ssl ?? "")) status = "failed";
-  return { id: h.id, status, sslStatus: ssl, errors };
+  if (hostname.status === "active" && ssl === "active") status = "active";
+  else if (FAILED_HOSTNAME.has(hostname.status ?? "") || FAILED_SSL.has(ssl ?? "")) {
+    status = "failed";
+  }
+  return { id: hostname.id, status, sslStatus: ssl, errors };
+}
+
+function hostnameErrors(hostname: CfHostname): string[] {
+  return [
+    ...(hostname.verification_errors ?? []),
+    ...(hostname.ssl?.validation_errors ?? []).map((e) => e.message ?? ""),
+  ].filter(Boolean);
 }
 
 type FetchFn = typeof fetch;
 
 const answerFailure = logFailure({ operation: "cloudflare.hostnames.answer", fallback: {} });
+
+function failure(body: CfResponse): HttpError {
+  return new HttpError(
+    502,
+    "cloudflare_error",
+    body.errors?.[0]?.message ?? "Cloudflare didn't accept this domain",
+  );
+}
+function hostnameResult(body: CfResponse): SaasHostname {
+  const result = hostnameSchema.safeParse(body.result);
+  if (!body.success || !result.success) throw failure(body);
+  return toSaasHostname(result.data);
+}
 
 /** Client for the Custom Hostnames API. `fetchFn` is replaceable in tests. */
 export function createCloudflareSaas(
@@ -74,20 +109,15 @@ export function createCloudflareSaas(
     init: RequestInit = {},
   ): Promise<{
     status: number;
-    body: { success?: boolean; result?: CfHostname; errors?: { message: string }[] };
+    body: CfResponse;
   }> {
     const res = await fetchFn(`${base}${path}`, {
       ...init,
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     });
-    return { status: res.status, body: (await res.json().catch(answerFailure)) as never };
+    const result = responseSchema.safeParse(await res.json().catch(answerFailure));
+    return { status: res.status, body: result.success ? result.data : {} };
   }
-  const failure = (body: { errors?: { message: string }[] }) =>
-    new HttpError(
-      502,
-      "cloudflare_error",
-      body.errors?.[0]?.message ?? "Cloudflare didn't accept this domain",
-    );
 
   return {
     async create(hostname) {
@@ -98,14 +128,12 @@ export function createCloudflareSaas(
           ssl: { method: "http", type: "dv", settings: { min_tls_version: "1.2" } },
         }),
       });
-      if (!body.success || !body.result) throw failure(body);
-      return toSaasHostname(body.result);
+      return hostnameResult(body);
     },
     async get(id) {
       const { status, body } = await call(`/${id}`);
       if (status === 404) return null;
-      if (!body.success || !body.result) throw failure(body);
-      return toSaasHostname(body.result);
+      return hostnameResult(body);
     },
     async remove(id) {
       const { status, body } = await call(`/${id}`, { method: "DELETE" });

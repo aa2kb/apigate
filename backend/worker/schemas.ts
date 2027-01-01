@@ -1,7 +1,7 @@
-/** Request and response schemas used by worker/routes.ts (also the OpenAPI components). */
+/** Request and response schemas used by worker/routes.ts and worker/api/ (also the OpenAPI components). */
 import { z } from "@hono/zod-openapi";
 
-const id = (prefix: string, example: string) =>
+const id = (prefix: string, example: string): z.ZodString =>
   z
     .string()
     .regex(new RegExp(`^${prefix}_[0-9a-z]{16}$`))

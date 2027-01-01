@@ -1,10 +1,9 @@
-import { DocPage, docMetadata, isCliSlug } from "@/components/doc-page";
 import { source } from "@/lib/source";
 
-export default DocPage;
-export const generateMetadata = docMetadata;
+export { DocPage as default } from "@/components/doc-page";
+export { docMetadata as generateMetadata } from "@/lib/doc-metadata";
 
 /** Every page except the CLI reference, which has its own route group (`app/(cli)`). */
-export function generateStaticParams() {
-  return source.generateParams().filter((p) => !isCliSlug(p.slug));
+export function generateStaticParams(): (Record<"slug", string[]> & Record<"lang", string>)[] {
+  return source.generateParams().filter(({ slug }) => slug[0] !== "cli");
 }

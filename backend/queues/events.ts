@@ -1,11 +1,11 @@
 import { defineQueue } from "void";
 
-import { applyEvent } from "../worker/directory/events";
-import type { GatewayEvent } from "../worker/directory/events";
+import { bindingsFrom } from "../worker/bindings";
+import type { GatewayEvent } from "../worker/directory/activity";
+import { applyEvent } from "../worker/directory/apply-event";
 import { directoryName } from "../worker/directory/snapshot";
 import { tokenStub } from "../worker/gateway/token-stub";
 import { readOnly } from "../worker/read-only";
-import type { Bindings } from "../worker/types";
 import { writeLog } from "../worker/write-log";
 
 export const maxBatchSize = 10;
@@ -15,7 +15,7 @@ export const retryDelay = 20;
 
 type Command = { kind: "publish" | "compare"; id: string };
 export default defineQueue<GatewayEvent | Command>(async (batch, bindings) => {
-  const env = bindings as unknown as Bindings;
+  const env = bindingsFrom(bindings);
   // Delivery is paused before the snapshot. Defer any in-flight batch
   // without acknowledging it or consuming the normal retry budget rapidly.
   if (readOnly(env)) {
@@ -33,14 +33,10 @@ export default defineQueue<GatewayEvent | Command>(async (batch, bindings) => {
           const result = await tokenStub(env, directoryName).publishDirectory(
             event.kind === "compare",
           );
-          console.log(
-            JSON.stringify({
-              event: "gateway_directory",
-              operation: event.kind,
-              id: event.id,
-              ...result,
-            }),
-          );
+          writeLog({
+            level: "log",
+            result: { event: "gateway_directory", operation: event.kind, id: event.id, ...result },
+          });
         } else if (event.kind === "activity") {
           await applyEvent(env, event);
         } else throw new Error("Invalid gateway event");

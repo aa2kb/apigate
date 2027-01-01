@@ -16,8 +16,8 @@ export const stock = {
 export const defaults = { publicHeader: false, ...stock, logoFile: null };
 type Brand = typeof teamBranding.$inferSelect;
 
-function luminance(hex: string) {
-  const channel = (i: number) => {
+function luminance(hex: string): number {
+  const channel = (i: number): number => {
     const n = parseInt(hex.slice(i, i + 2), 16) / 255;
     return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
   };
@@ -25,7 +25,7 @@ function luminance(hex: string) {
 }
 
 /** Choose whichever of white and black gives the larger contrast ratio. */
-export const accentText = (hex: string) =>
+export const accentText = (hex: string): "#000000" | "#ffffff" =>
   luminance(hex) + 0.05 >= Math.sqrt(0.0525) ? "#000000" : "#ffffff";
 
 export function validateColors(input: z.infer<typeof ThemeInput>) {
@@ -75,7 +75,11 @@ export async function saveBrand(
   return row;
 }
 
-export async function callbackBrand(db: Db, teamId: string, connectionId: string) {
+export async function callbackBrand(
+  db: Db,
+  teamId: string,
+  connectionId: string,
+): Promise<string | undefined> {
   const [row] = await db
     .select({ id: teamBranding.publicId })
     .from(teamBranding)
@@ -84,11 +88,11 @@ export async function callbackBrand(db: Db, teamId: string, connectionId: string
   return row?.id;
 }
 
-export function brandedLink(link: string, publicId?: string) {
+export function brandedLink(link: string, publicId?: string): string {
   if (!publicId) return link;
   const url = new URL(link);
   url.searchParams.set("brand", publicId);
   return url.href;
 }
 
-export const logoKey = (file: string) => `logos/${file}`;
+export const logoKey = (file: string): string => `logos/${file}`;

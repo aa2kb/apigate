@@ -17,7 +17,7 @@ function parseBody(body: unknown): unknown {
 }
 
 /** A fake Custom Hostnames API that answers with `reply`. */
-function fakeApi(reply: (call: Call) => Response) {
+function fakeApi(reply: (call: Call) => Response): { calls: Call[]; fetchFn: typeof fetch } {
   const calls: Call[] = [];
   const fetchFn: typeof fetch = async (input, init) => {
     if (typeof input !== "string") throw new TypeError("Expected a hostname API URL");
@@ -33,7 +33,7 @@ function fakeApi(reply: (call: Call) => Response) {
   return { calls, fetchFn };
 }
 
-const ok = (result: unknown) => Response.json({ success: true, errors: [], result });
+const ok = (result: unknown): Response => Response.json({ success: true, errors: [], result });
 
 describe("Cloudflare for SaaS client", () => {
   it("maps hostname and certificate states", () => {
@@ -59,7 +59,9 @@ describe("Cloudflare for SaaS client", () => {
       }).errors,
     ).toEqual(["no CNAME", "bad"]);
   });
+});
 
+describe("Custom hostname requests", () => {
   it("creates a hostname with HTTP validation and the zone token", async () => {
     const api = fakeApi(() =>
       ok({ id: "cf1", status: "pending", ssl: { status: "initializing" } }),
@@ -91,7 +93,15 @@ describe("Cloudflare for SaaS client", () => {
       "DELETE gone",
     ]);
   });
+});
 
+describe("Custom hostname failures", () => {
+  it("rejects an invalid hostname instead of storing an invalid ID", async () => {
+    const api = fakeApi(() => ok({ id: 8 }));
+    await expect(
+      createCloudflareSaas("tok", "zone1", api.fetchFn).get("cf1"),
+    ).rejects.toMatchObject({ status: 502, code: "cloudflare_error" });
+  });
   it("turns Cloudflare errors into a 502 with Cloudflare's message", async () => {
     const api = fakeApi(() =>
       Response.json(

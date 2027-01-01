@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeSlug, randomSlug, slugProblem } from "./slugs";
+import { normalizeSlug } from "./normalize-slug";
+import { slugProblem } from "./slug-problem";
+import { randomSlug } from "./slugs";
 
 describe("team domain slugs", () => {
   it("creates random 8-character valid slugs", () => {

@@ -1,17 +1,13 @@
-import { DocPage, docMetadata } from "@/components/doc-page";
-import { source } from "@/lib/source";
+import type { ReactElement } from "react";
 
-export default async function Page({ params }: { params: Promise<{ slug?: string[] }> }) {
-  return DocPage({ params: params.then((p) => ({ slug: ["cli", ...(p.slug ?? [])] })) });
-}
+import { DocPage } from "@/components/doc-page";
+import { cliParams } from "@/lib/cli-params";
+import type { Props } from "@/lib/cli-params";
 
-export async function generateMetadata({ params }: { params: Promise<{ slug?: string[] }> }) {
-  return docMetadata({ params: params.then((p) => ({ slug: ["cli", ...(p.slug ?? [])] })) });
-}
+export { generateMetadata } from "@/lib/cli-metadata";
+export { generateStaticParams } from "@/lib/cli-routes";
 
-export function generateStaticParams() {
-  return source
-    .generateParams()
-    .filter((p) => p.slug?.[0] === "cli")
-    .map((p) => ({ slug: p.slug.slice(1) }));
+/** Render a CLI page from the shared documentation source. */
+export default async function Page({ params }: Props): Promise<ReactElement> {
+  return DocPage({ params: cliParams(params) });
 }

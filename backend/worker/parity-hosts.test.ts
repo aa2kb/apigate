@@ -55,7 +55,7 @@ async function answer(res: Response): Promise<string> {
  * Method and path on each kind of host. After an intended change:
  * `pnpm exec vitest run --project worker parity-hosts -u` and review the diff.
  */
-const requestsOf = (teamId: string) => [
+const requestsOf = (teamId: string): string[] => [
   "GET /",
   "GET /app/teams/x/dashboard",
   "GET /teams/x/dashboard",

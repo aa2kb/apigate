@@ -26,12 +26,12 @@ const ClaimsSchema = z.object({
 export function toSessionClaims(payload: unknown): SessionClaims | null {
   const parsed = ClaimsSchema.safeParse(payload);
   if (!parsed.success || (parsed.data.sts && parsed.data.sts !== "active")) return null;
-  const c = parsed.data;
+  const claims = parsed.data;
   return {
-    ...(c.iat ? { issuedAt: c.iat * 1000 } : {}),
-    clerkUserId: c.sub,
-    email: c.email,
-    firstName: c.first_name?.trim() ?? "",
-    lastName: c.last_name?.trim() ?? "",
+    ...(claims.iat === undefined || claims.iat === 0 ? {} : { issuedAt: claims.iat * 1000 }),
+    clerkUserId: claims.sub,
+    email: claims.email,
+    firstName: claims.first_name?.trim() ?? "",
+    lastName: claims.last_name?.trim() ?? "",
   };
 }

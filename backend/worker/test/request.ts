@@ -13,7 +13,7 @@ export const FELL_THROUGH = 599;
 export async function request(
   path: string,
   init?: RequestInit & { as?: string; json?: unknown; host?: string },
-) {
+): Promise<Response> {
   const headers = new Headers(init?.headers);
   if (init?.as) headers.set("authorization", init.as);
   if (!headers.has("origin")) headers.set("origin", TEST_ORIGIN);

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { isEmailAllowed, parseList, toEmailPolicy } from "./email-policy";
+import { isEmailAllowed } from "./email-policy";
+import { parseList } from "./parse-list";
+import { toEmailPolicy } from "./to-email-policy";
 
 const policy = toEmailPolicy({
   ALLOWED_EMAIL_DOMAINS: "example.com",
@@ -10,7 +12,10 @@ const policy = toEmailPolicy({
 describe("email policy", () => {
   it("parses comma-separated lists", () => {
     expect(parseList(" a.com, B.com ,,")).toEqual(["a.com", "b.com"]);
-    expect(parseList(undefined)).toEqual([]);
+  });
+
+  it.each([undefined, "", "   "])("treats an empty setting (%s) as no entries", (setting) => {
+    expect(parseList(setting)).toEqual([]);
   });
 
   it("allows the configured domain, case-insensitively", () => {

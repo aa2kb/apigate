@@ -10,7 +10,7 @@
  * so the app host never shows the marketing site. On the public host the console has no pages at all.
  * Without a separate app host (APP_URL empty, self-hosting and local dev) both share one host and the root stays the landing page.
  */
-import { hostOf } from "./lib/hostnames";
+import { hostOf } from "./lib/host-of";
 
 const CONNECT_DONE_PATH = "/connect/done";
 const SIGN_IN_PATH = "/sign-in";

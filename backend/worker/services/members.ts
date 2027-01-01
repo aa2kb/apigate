@@ -4,6 +4,8 @@ import type { Db } from "../../db/client";
 import { teams, teamMembers, users } from "../../db/schema";
 import type { TeamRole } from "../../db/schema";
 import { conflict, notFound } from "../lib/errors";
+import type { HttpError } from "../lib/errors";
+import type { ServiceTransaction } from "./service-transaction";
 
 export type MemberRow = {
   userId: string;
@@ -15,6 +17,7 @@ export type MemberRow = {
   joinedAt: number;
 };
 
+/** List active members in the order they joined. */
 export async function listMembers(db: Db, teamId: string): Promise<MemberRow[]> {
   return db
     .select({
@@ -32,7 +35,7 @@ export async function listMembers(db: Db, teamId: string): Promise<MemberRow[]> 
     .orderBy(teamMembers.joinedAt);
 }
 
-async function ownerCount(db: Db, teamId: string): Promise<number> {
+async function ownerCount(db: ServiceTransaction, teamId: string): Promise<number> {
   const rows = await db
     .select({ u: teamMembers.userId })
     .from(teamMembers)
@@ -43,7 +46,7 @@ async function ownerCount(db: Db, teamId: string): Promise<number> {
   return rows.length;
 }
 
-async function getRole(db: Db, teamId: string, userId: string): Promise<TeamRole> {
+async function getRole(db: ServiceTransaction, teamId: string, userId: string): Promise<TeamRole> {
   const [row] = await db
     .select({ role: teamMembers.role })
     .from(teamMembers)
@@ -55,21 +58,26 @@ async function getRole(db: Db, teamId: string, userId: string): Promise<TeamRole
   return row.role;
 }
 
-const oneMember = (teamId: string, userId: string) =>
+const oneMember = (teamId: string, userId: string): ReturnType<typeof and> =>
   and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId));
 
 /**
  * SQL guard for a write that takes ownership away: it matches an owner's row only while another owner exists.
  * The team lock ensures the count sees the preceding commit, even for changes to different rows.
  */
-const keepsAnOwner = (teamId: string) =>
+const keepsAnOwner = (teamId: string): ReturnType<typeof or> =>
   or(
     ne(teamMembers.role, "owner"),
     sql`(select count(*) from ${teamMembers} as owners join users as u on owners.user_id = u.id where u.deleted_at is null and owners.team_id = ${teamId} and owners.role = 'owner') > 1`,
   );
 
 /** Why a guarded write changed nothing: the row is gone, or the guard refused it. */
-async function refused(db: Db, teamId: string, userId: string, byAdmin = false) {
+async function refused(
+  db: ServiceTransaction,
+  teamId: string,
+  userId: string,
+  byAdmin = false,
+): Promise<HttpError> {
   const row = await db.query.teamMembers.findFirst({ where: oneMember(teamId, userId) });
   if (!row) return conflict("This person is no longer on the team");
   if (byAdmin && row.role === "owner") return conflict("Only owners can change another owner");

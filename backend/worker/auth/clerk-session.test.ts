@@ -9,7 +9,9 @@ import { readReply } from "../test/read-reply";
 import { request } from "../test/request";
 import { sessionToken, signIn } from "../test/sign-in";
 import { uniqueEmail } from "../test/unique-email";
-import { authorizedParties, bearerToken, verifySession } from "./clerk";
+import { authorizedParties } from "./authorized-parties";
+import { bearerToken } from "./bearer-token";
+import { verifySession } from "./clerk";
 import { toSessionClaims } from "./session-claims";
 
 const currentOrLegacyId = UserId.or(z.literal("us_legacy000000001"));

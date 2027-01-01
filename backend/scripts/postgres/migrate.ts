@@ -49,7 +49,7 @@ export async function migrateDatabase(connectionString: string, expectedDatabase
       }
     }
     if (expectedDatabase) {
-      const { rows } = await client.query("select current_database() as name");
+      const { rows } = await client.query<{ name: string }>("select current_database() as name");
       if (rows[0]?.name !== expectedDatabase) {
         throw Object.assign(new Error("Unexpected migration target"), {
           code: "MIGRATION_DATABASE",

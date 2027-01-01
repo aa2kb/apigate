@@ -15,7 +15,7 @@ const WEBP = new Uint8Array([
 ]);
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9, 9]);
 
-const upload = (as: string, body: Uint8Array) =>
+const upload = (as: string, body: Uint8Array): Promise<Response> =>
   request("/api/me/avatar", { method: "PUT", as, body, headers: { "content-type": "image/webp" } });
 const me = async (as: string) => (await readReply(await request("/api/me", { as }), MeSchema)).user;
 

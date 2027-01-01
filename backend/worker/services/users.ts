@@ -10,11 +10,16 @@ export function displayName(user: Pick<User, "firstName" | "lastName" | "email">
   return `${user.firstName} ${user.lastName}`.trim() || user.email.replace(/@.*$/s, "");
 }
 
-export function findUserById(db: Db, id: string): Promise<User | undefined> {
+/** Find a user, including a deactivated account. */
+export async function findUserById(db: Db, id: string): Promise<User | undefined> {
   return db.query.users.findFirst({ where: eq(users.id, id) });
 }
 
-export function findUserByEmail(db: Db, email: string): Promise<User | undefined> {
+/** Find the live account using this normalized address. */
+export async function findUserByEmail(
+  db: Pick<Db, "query">,
+  email: string,
+): Promise<User | undefined> {
   return db.query.users.findFirst({
     where: and(isNull(users.deletedAt), eq(users.email, email.trim().toLowerCase())),
   });

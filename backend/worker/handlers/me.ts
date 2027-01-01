@@ -1,12 +1,13 @@
 import type { RouteHandler } from "@hono/zod-openapi";
 
-import { readOnly, writePaused } from "../read-only";
-import type * as routes from "../routes";
+import type * as routes from "../api/account";
+import { readOnly } from "../read-only";
 import * as apiTokens from "../services/api-tokens";
 import { recordAudit } from "../services/audit";
 import * as invitations from "../services/invitations";
 import { ensurePersonalTeam, getMembership, listMemberships } from "../services/teams";
 import type { AppEnv } from "../types";
+import { writePaused } from "../write-paused";
 import { invitationDto, membershipDto, teamDto, userDto } from "./dto";
 
 export const getMe: RouteHandler<typeof routes.getMe, AppEnv> = async (c) => {

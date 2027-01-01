@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { forwardToExistingApp } from "./bridge";
 
 /** Runs one request through the bridge (middleware/01.existing-app.ts) and returns its answer, or null when Void serves it. */
-async function bridge(path: string, init?: RequestInit) {
+async function bridge(path: string, init?: RequestInit): Promise<Response | null> {
   const ctx = createExecutionContext();
   const response = await forwardToExistingApp(
     new Request(`http://127.0.0.1:5188${path}`, init),

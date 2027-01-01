@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { runCli } from "../../src/run";
-import type { Store } from "../../src/run";
+import type { Store } from "../../src/store/store";
 
 function unexpected(): never {
   throw new Error("Unexpected I/O");

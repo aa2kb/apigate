@@ -6,7 +6,7 @@ import { readOnly } from "../read-only";
 import type { Bindings } from "../types";
 import { reconcileUsers } from "./clerk-users";
 
-export async function clerkCatchUp(env: Bindings, scheduledTime: number) {
+export async function clerkCatchUp(env: Bindings, scheduledTime: number): Promise<void> {
   if (readOnly(env) || !env.CLERK_INSTANCE_ID || !env.CLERK_SECRET_KEY) return;
   try {
     const db = createDb(env);

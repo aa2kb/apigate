@@ -66,7 +66,7 @@ describe("isConsolePath", () => {
 });
 
 describe("consoleShell", () => {
-  const html = () =>
+  const html = (): Response =>
     new Response("<html></html>", { status: 200, headers: { "content-type": "text/html" } });
 
   it("serves the app shell with status 200, uncached and noindex", async () => {

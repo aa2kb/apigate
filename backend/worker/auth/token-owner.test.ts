@@ -7,10 +7,11 @@ import { forwardToExistingApp } from "../bridge";
 import { syncEvent } from "../services/clerk-users";
 import { request, TEST_ORIGIN } from "../test/request";
 import { signIn } from "../test/sign-in";
+import type { TestUser } from "../test/sign-in";
 
 afterEach(() => vi.restoreAllMocks());
 
-async function read(token: string, paused = false) {
+async function read(token: string, paused = false): Promise<number | undefined> {
   const ctx = createExecutionContext();
   const res = await forwardToExistingApp(
     new Request(`${TEST_ORIGIN}/api/me`, {
@@ -23,11 +24,11 @@ async function read(token: string, paused = false) {
   return res?.status;
 }
 
-async function setup(name: string) {
+async function setup(name: string): Promise<{ owner: TestUser; one: string; two: string }> {
   const owner = await signIn(`${name}@example.com`);
   const { as } = owner;
   expect((await request("/api/onboarding", { method: "POST", as })).status).toBe(200);
-  const issue = async (label: string) => {
+  const issue = async (label: string): Promise<string> => {
     const res = await request("/api/me/tokens", { as, method: "POST", json: { name: label } });
     expect(res.status).toBe(201);
     return ((await res.json()) as { token: string }).token;

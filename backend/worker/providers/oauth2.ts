@@ -1,10 +1,21 @@
-import { joinUrl, postTokenForm } from "./oauth2-token";
+import { joinUrl } from "./join-url";
+import { postTokenForm } from "./oauth2-token";
+import type { TokenForm } from "./oauth2-token";
 import type { OAuthProvider, ProviderContext } from "./types";
 
+type OAuthSettings = {
+  authorizeUrl: string;
+  tokenUrl: string;
+  apiBaseUrl: string;
+  scope: string;
+  clientAuth: "basic" | "body";
+  apiKeyHeader: string;
+};
+
 /** Required URL settings of a custom OAuth2 integration (stored in provider_config). */
-function config(ctx: ProviderContext) {
+function config(ctx: ProviderContext): OAuthSettings {
   const c = ctx.providerConfig ?? {};
-  const required = (key: string) => {
+  const required = (key: string): string => {
     if (!c[key]) throw new Error(`Missing ${key} in provider settings`);
     return c[key];
   };
@@ -18,10 +29,7 @@ function config(ctx: ProviderContext) {
   };
 }
 
-function tokenRequest(
-  ctx: ProviderContext,
-  form: Record<string, string>,
-): { url: string; form: Record<string, string>; headers: Record<string, string> } {
+function tokenRequest(ctx: ProviderContext, form: Record<string, string>): TokenForm {
   const c = config(ctx);
   const base = { ...form, redirect_uri: ctx.redirectUri };
   if (c.clientAuth === "basic") {
@@ -77,14 +85,13 @@ export const genericOAuth2Provider: OAuthProvider = {
     return url.toString();
   },
 
-  exchangeCode(ctx, code, fetcher) {
-    const r = tokenRequest(ctx, { grant_type: "authorization_code", code });
-    return postTokenForm(r.url, r.form, fetcher, r.headers);
+  async exchangeCode(ctx, code, fetcher) {
+    return postTokenForm(tokenRequest(ctx, { grant_type: "authorization_code", code }), fetcher);
   },
 
-  refresh(ctx, refreshToken, fetcher) {
-    const r = tokenRequest(ctx, { grant_type: "refresh_token", refresh_token: refreshToken });
-    return postTokenForm(r.url, r.form, fetcher, r.headers);
+  async refresh(ctx, refreshToken, fetcher) {
+    const form = { grant_type: "refresh_token", refresh_token: refreshToken };
+    return postTokenForm(tokenRequest(ctx, form), fetcher);
   },
 
   upstreamUrl(ctx, path, search) {
@@ -98,6 +105,7 @@ export const genericOAuth2Provider: OAuthProvider = {
   },
 
   testPath(ctx) {
-    return ctx.providerConfig?.testPath || null;
+    const path = ctx.providerConfig?.testPath;
+    return path === undefined || path === "" ? null : path;
   },
 };

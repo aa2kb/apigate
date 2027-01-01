@@ -29,7 +29,7 @@ const it = bare.extend("upstream", { auto: true }, fakeProvider);
 const json = (res: Response): Promise<unknown> => res.json();
 const connection = async (ctx: Endpoint) =>
   readReply(await request(`${ctx.base}/status`, { as: ctx.owner.as }), SignInStatusSchema);
-const setup = () => setupEndpoint(uniqueEmail("int"));
+const setup = (): Promise<Endpoint> => setupEndpoint(uniqueEmail("int"));
 const details = async (ctx: Endpoint) =>
   readReply(await request(ctx.base, { as: ctx.owner.as }), ConnectionRecordSchema);
 const sectionReply = z.record(z.string(), z.unknown());
@@ -360,7 +360,7 @@ describe("router", () => {
 });
 
 describe("token refresh", () => {
-  async function connectedWithExpiry(msFromNow: number) {
+  async function connectedWithExpiry(msFromNow: number): Promise<Endpoint> {
     const ctx = await setup();
     await fill(ctx);
     await connect(ctx);

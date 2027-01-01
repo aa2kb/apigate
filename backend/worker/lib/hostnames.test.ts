@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { customHostnameProblem, hostOf, normalizeHostname, slugFromHost } from "./hostnames";
-import { hostOrigin, hostRouterUrl } from "./urls";
+import { customHostnameProblem } from "./custom-hostname-problem";
+import { hostOf } from "./host-of";
+import { hostOrigin } from "./host-origin";
+import { hostRouterUrl } from "./host-router-url";
+import { normalizeHostname } from "./hostnames";
+import { slugFromHost } from "./slug-from-host";
 
 const BLOCKED = ["apigate.dev", "edge.apigate.dev"];
 

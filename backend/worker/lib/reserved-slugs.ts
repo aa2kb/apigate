@@ -18,11 +18,11 @@ const protectedWords =
   );
 
 export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
-  ...labels.map((s) => s.toLowerCase()),
+  ...labels.map((label) => label.toLowerCase()),
   ...infrastructure,
   ...protectedWords,
-  ...usernames.map((s) =>
-    s
+  ...usernames.map((username) =>
+    username
       .toLowerCase()
       .replace(/^[._]+/, "")
       .replaceAll(".", "-"),
@@ -68,8 +68,8 @@ export const RESERVED_PARTS = [
   "gitlab",
 ];
 const numbered = new RegExp(`^(?:v|${infrastructure.join("|")})-?[0-9]+$`);
-const skeleton = (s: string) =>
-  s
+const skeleton = (label: string): string =>
+  label
     .replaceAll("-", "")
     .replaceAll(/[1l]/g, "i")
     .replaceAll("0", "o")
@@ -78,8 +78,9 @@ const skeleton = (s: string) =>
     .replaceAll("5", "s")
     .replaceAll("7", "t")
     .replaceAll("8", "b");
-const brands = RESERVED_PARTS.map(skeleton);
+const brands = RESERVED_PARTS.map((brand) => skeleton(brand));
 
+/** Checks normalized labels against protected words, infrastructure and brand look-alikes. */
 export function isReservedSlug(value: string): boolean {
   const slug = value.trim().toLowerCase();
   if (

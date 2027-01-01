@@ -1,3 +1,4 @@
+import { requireBytes } from "../lib/require-bytes";
 import { logFailure } from "../log-failure";
 import { writeLog } from "../write-log";
 import type { ResponseOutcome } from "./request-log";
@@ -9,13 +10,13 @@ import type { ResponseOutcome } from "./request-log";
  * `done` runs inside the stream callbacks, after the last chunk has been handed on, so it never delays a chunk.
  */
 export function observeBody(
-  body: ReadableStream<Uint8Array>,
+  body: ReadableStream<unknown>,
   done: (outcome: ResponseOutcome, bytes: number) => void,
 ): ReadableStream<Uint8Array> {
   const reader = body.getReader();
   let bytes = 0;
   let finished = false;
-  const finish = (outcome: ResponseOutcome) => {
+  const finish = (outcome: ResponseOutcome): void => {
     if (finished) return;
     finished = true;
     try {
@@ -28,21 +29,22 @@ export function observeBody(
   return new ReadableStream<Uint8Array>(
     {
       async pull(controller) {
-        let chunk: ReadableStreamReadResult<Uint8Array>;
+        let chunk: Uint8Array | null;
         try {
-          chunk = await reader.read();
+          const read = await reader.read();
+          chunk = read.done ? null : requireBytes(read.value);
         } catch (error) {
           finish("failed");
           controller.error(error);
           return;
         }
-        if (chunk.done) {
+        if (chunk === null) {
           controller.close();
           finish("completed");
           return;
         }
-        bytes += chunk.value.byteLength;
-        controller.enqueue(chunk.value);
+        bytes += chunk.byteLength;
+        controller.enqueue(chunk);
       },
       async cancel(reason) {
         finish("aborted");

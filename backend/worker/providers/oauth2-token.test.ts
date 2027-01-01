@@ -4,7 +4,7 @@ import { postTokenForm } from "./oauth2-token";
 
 function tokenReply(text: string, status = 200): ReturnType<typeof postTokenForm> {
   const reply = (): Promise<Response> => Promise.resolve(new Response(text, { status }));
-  return postTokenForm("https://example.test/token", {}, reply);
+  return postTokenForm({ url: "https://example.test/token", form: {}, headers: {} }, reply);
 }
 
 it("accepts string expiry and supplies defaults for omitted token fields", async () => {

@@ -1,5 +1,5 @@
 import { DocsLayout } from "fumadocs-ui/layouts/notebook";
-import type { ReactNode } from "react";
+import type { ReactNode, ReactElement } from "react";
 
 import { baseOptions, sectionTabs } from "@/lib/layout.shared";
 import type { Section } from "@/lib/layout.shared";
@@ -14,7 +14,7 @@ export function SiteLayout({
   children: ReactNode;
   sidebar?: boolean;
   current: Section;
-}) {
+}): ReactElement {
   const base = baseOptions();
   return (
     <DocsLayout

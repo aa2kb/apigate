@@ -7,7 +7,7 @@ const GatewayId = z
   .regex(/^gw_[a-z0-9]{16}$/)
   .openapi({ example: "gw_k3j9x2ab45678901" });
 const name = z.string().trim().min(1).max(80);
-const ids = (type: z.ZodString) =>
+const ids = (type: z.ZodString): z.ZodArray<z.ZodString> =>
   z.array(type).refine((a) => new Set(a).size === a.length, "Choose each resource once.");
 export const Params = z.object({ teamId: TeamId, gatewayId: GatewayId });
 export const Create = z

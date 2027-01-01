@@ -19,7 +19,7 @@ const log = pnpm(
   "run",
   "--project",
   "worker",
-  "../cli/tests/cli.test.ts",
+  "../cli/tests/integration/demo.test.ts",
   "-t",
   "local inventory demo",
   "--reporter=verbose",
