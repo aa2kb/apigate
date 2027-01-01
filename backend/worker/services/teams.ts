@@ -1,6 +1,9 @@
 import { and, eq } from "drizzle-orm";
-import { transaction, type Db } from "../../db/client";
-import { teamMembers, teams, type Team, type TeamRole, type User } from "../../db/schema";
+
+import { transaction } from "../../db/client";
+import type { Db } from "../../db/client";
+import { teamMembers, teams } from "../../db/schema";
+import type { Team, TeamRole, User } from "../../db/schema";
 import { newId } from "../lib/ids";
 import { now } from "../lib/time";
 import { uniqueRandomSlug } from "./team-slugs";
@@ -9,11 +12,24 @@ import { displayName } from "./users";
 export type Membership = { team: Team; role: TeamRole };
 
 /** Creates a team with `user` as its owner. */
-export async function createTeam(db: Db, user: User, name: string, isPersonal = false): Promise<Team> {
+export async function createTeam(
+  db: Db,
+  user: User,
+  name: string,
+  isPersonal = false,
+): Promise<Team> {
   const t = now();
   const slug = await uniqueRandomSlug(db);
-  const team: Team = { id: newId("tm"), name: name.trim(), slug, isPersonal, createdBy: user.id, createdAt: t, updatedAt: t };
-  await transaction(db, tx => [
+  const team: Team = {
+    id: newId("tm"),
+    name: name.trim(),
+    slug,
+    isPersonal,
+    createdBy: user.id,
+    createdAt: t,
+    updatedAt: t,
+  };
+  await transaction(db, (tx) => [
     tx.insert(teams).values(team),
     tx.insert(teamMembers).values({ teamId: team.id, userId: user.id, role: "owner", joinedAt: t }),
   ]);
@@ -31,7 +47,11 @@ export async function listMemberships(db: Db, userId: string): Promise<Membershi
   return rows;
 }
 
-export async function getMembership(db: Db, teamId: string, userId: string): Promise<Membership | undefined> {
+export async function getMembership(
+  db: Db,
+  teamId: string,
+  userId: string,
+): Promise<Membership | undefined> {
   const [row] = await db
     .select({ team: teams, role: teamMembers.role })
     .from(teamMembers)
@@ -41,7 +61,11 @@ export async function getMembership(db: Db, teamId: string, userId: string): Pro
 }
 
 export async function renameTeam(db: Db, teamId: string, name: string): Promise<Team> {
-  const [row] = await db.update(teams).set({ name: name.trim(), updatedAt: now() }).where(eq(teams.id, teamId)).returning();
+  const [row] = await db
+    .update(teams)
+    .set({ name: name.trim(), updatedAt: now() })
+    .where(eq(teams.id, teamId))
+    .returning();
   return row;
 }
 
@@ -52,11 +76,16 @@ export async function deleteTeam(db: Db, teamId: string): Promise<void> {
 
 /** Creates the personal "First Last" team unless the user already has one. */
 function findPersonalTeam(db: Db, userId: string) {
-  return db.query.teams.findFirst({ where: and(eq(teams.createdBy, userId), eq(teams.isPersonal, true)) });
+  return db.query.teams.findFirst({
+    where: and(eq(teams.createdBy, userId), eq(teams.isPersonal, true)),
+  });
 }
 
 /** Returns the user's personal team, creating it once (a unique index stops concurrent duplicates). */
-export async function ensurePersonalTeam(db: Db, user: User): Promise<{ team: Team; created: boolean }> {
+export async function ensurePersonalTeam(
+  db: Db,
+  user: User,
+): Promise<{ team: Team; created: boolean }> {
   const existing = await findPersonalTeam(db, user.id);
   if (existing) return { team: existing, created: false };
   try {

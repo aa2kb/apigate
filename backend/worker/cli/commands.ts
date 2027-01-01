@@ -50,7 +50,8 @@ export const CLI_COMMANDS: Record<string, string> = {
   "PATCH /api/teams/{teamId}/integrations/{integrationId}": "integrations update",
   "DELETE /api/teams/{teamId}/integrations/{integrationId}": "integrations delete",
   "GET /api/teams/{teamId}/integrations/{integrationId}/analytics": "integrations analytics",
-  "POST /api/teams/{teamId}/integrations/{integrationId}/transform-preview": "integrations transform-preview",
+  "POST /api/teams/{teamId}/integrations/{integrationId}/transform-preview":
+    "integrations transform-preview",
   "GET /api/teams/{teamId}/connections": "connections list",
   "POST /api/teams/{teamId}/connections": "connections create",
   "GET /api/teams/{teamId}/connections/{connectionId}": "connections show",

@@ -1,13 +1,16 @@
 /** Endpoints: a gateway URL (in_…) that forwards to an upstream URL, with or without a connection. The table is still called integrations. */
 import { and, desc, eq, isNotNull } from "drizzle-orm";
+
 import type { Db } from "../../db/client";
-import { gatewayEndpoints, connections, integrations, type Connection, type Integration } from "../../db/schema";
+import { gatewayEndpoints, connections, integrations } from "../../db/schema";
+import type { Connection, Integration } from "../../db/schema";
 import { badRequest, conflict, notFound } from "../lib/errors";
 import { defaultGatewayId, newId } from "../lib/ids";
 import { now } from "../lib/time";
+import { normalizeTransform, parseStoredTransform, validateTransform } from "../lib/transform";
+import type { Transform } from "../lib/transform";
 import { hostRouterUrl, routerUrl } from "../lib/urls";
 import { credentialHeader } from "../providers/static";
-import { normalizeTransform, parseStoredTransform, validateTransform, type Transform } from "../lib/transform";
 import { allowedHostOf, connectionsByIds, hostOfUrl } from "./connections";
 
 export const ROUTE_METHODS = ["ANY", "GET", "POST", "PUT", "PATCH", "DELETE"] as const;
@@ -30,8 +33,16 @@ export type EndpointSettings = {
   transform?: Transform;
 };
 
-export type EndpointInput = EndpointSettings & { name?: string; upstreamUrl: string; connectionId?: string | null };
-export type EndpointPatch = EndpointSettings & { name?: string; upstreamUrl?: string; connectionId?: string | null };
+export type EndpointInput = EndpointSettings & {
+  name?: string;
+  upstreamUrl: string;
+  connectionId?: string | null;
+};
+export type EndpointPatch = EndpointSettings & {
+  name?: string;
+  upstreamUrl?: string;
+  connectionId?: string | null;
+};
 
 /** Public shape of an endpoint (never includes secrets or tokens). */
 export type IntegrationDto = {
@@ -43,7 +54,13 @@ export type IntegrationDto = {
   authentication: "none" | "oauth" | "api_key" | "bearer" | "basic";
   upstreamUrl: string | null;
   connectionId: string | null;
-  connection: { id: string; name: string; provider: string; status: Connection["status"]; allowedHost: string | null } | null;
+  connection: {
+    id: string;
+    name: string;
+    provider: string;
+    status: Connection["status"];
+    allowedHost: string | null;
+  } | null;
   routeMethod: RouteMethod;
   routePath: string | null;
   timeoutSeconds: number;
@@ -60,23 +77,43 @@ export type IntegrationDto = {
 };
 
 /** The state of an endpoint follows its connection; a public upstream is always usable, no URL means a draft. */
-export function endpointStatus(i: Pick<Integration, "upstreamUrl" | "connectionId">, connection: Pick<Connection, "status"> | null | undefined): EndpointStatus {
+export function endpointStatus(
+  i: Pick<Integration, "upstreamUrl" | "connectionId">,
+  connection: Pick<Connection, "status"> | null | undefined,
+): EndpointStatus {
   if (!i.upstreamUrl) return "draft";
   if (!i.connectionId) return "connected";
   if (!connection) return "draft";
   return connection.status === "draft" ? "draft" : connection.status;
 }
 
-export function toIntegrationDto(i: Integration, connection: Connection | null | undefined, publicUrl: string, gatewayOrigin?: string): IntegrationDto {
+export function toIntegrationDto(
+  i: Integration,
+  connection: Connection | null | undefined,
+  publicUrl: string,
+  gatewayOrigin?: string,
+): IntegrationDto {
   return {
     id: i.id,
     teamId: i.teamId,
     name: i.name,
     status: endpointStatus(i, connection),
-    authentication: !i.connectionId ? "none" : connection && connection.provider !== "oauth2" ? (connection.provider as IntegrationDto["authentication"]) : "oauth",
+    authentication: i.connectionId
+      ? connection && connection.provider !== "oauth2"
+        ? (connection.provider as IntegrationDto["authentication"])
+        : "oauth"
+      : "none",
     upstreamUrl: i.upstreamUrl,
     connectionId: i.connectionId,
-    connection: connection ? { id: connection.id, name: connection.name, provider: connection.provider, status: connection.status, allowedHost: allowedHostOf(connection.providerConfig) } : null,
+    connection: connection
+      ? {
+          id: connection.id,
+          name: connection.name,
+          provider: connection.provider,
+          status: connection.status,
+          allowedHost: allowedHostOf(connection.providerConfig),
+        }
+      : null,
     routeMethod: i.routeMethod as RouteMethod,
     routePath: i.routePath,
     timeoutSeconds: i.timeoutSeconds,
@@ -84,8 +121,11 @@ export function toIntegrationDto(i: Integration, connection: Connection | null |
     allowedOrigins: i.allowedOrigins,
     logRequests: i.logRequests,
     transform: parseStoredTransform(JSON.stringify(i.transform)),
-    routerUrl: gatewayOrigin ? hostRouterUrl(gatewayOrigin, i.id) : routerUrl(publicUrl, i.teamId, i.id),
-    routeUrl: gatewayOrigin && i.routePath ? `${gatewayOrigin.replace(/\/+$/, "")}${i.routePath}` : null,
+    routerUrl: gatewayOrigin
+      ? hostRouterUrl(gatewayOrigin, i.id)
+      : routerUrl(publicUrl, i.teamId, i.id),
+    routeUrl:
+      gatewayOrigin && i.routePath ? `${gatewayOrigin.replace(/\/+$/, "")}${i.routePath}` : null,
     createdAt: i.createdAt,
     updatedAt: i.updatedAt,
     lastUsedAt: i.lastUsedAt,
@@ -101,10 +141,19 @@ export function normalizeUpstreamUrl(value: string): string {
     throw badRequest("Enter the destination as a full https:// URL.");
   }
   if (url.protocol !== "https:") throw badRequest("The destination must be an https:// URL.");
-  if (url.username || url.password) throw badRequest("The destination can't contain a user name or password.");
+  if (url.username || url.password) {
+    throw badRequest("The destination can't contain a user name or password.");
+  }
   if (url.hash) throw badRequest("The destination can't contain a # fragment.");
   const host = url.hostname.toLowerCase();
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || /^[\d.]+$/.test(host) || host.startsWith("[")) {
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    /^[\d.]+$/.test(host) ||
+    host.startsWith("[")
+  ) {
     throw badRequest("Use a public host name, not an IP address or a local name.");
   }
   return url.href.replace(/\/+$/, "") || url.origin;
@@ -123,7 +172,11 @@ export function normalizeRoutePath(value: string | null | undefined): string | n
   if (value === null || value === undefined) return null;
   const trimmed = value.trim().replace(/\/+$/, "");
   if (trimmed === "") return null;
-  if (!ROUTE_PATH.test(trimmed) || trimmed.split("/").some((s) => s === "..") || /^\/in_[0-9a-z]{16}(\/|$)/.test(trimmed)) {
+  if (
+    !ROUTE_PATH.test(trimmed) ||
+    trimmed.split("/").some((s) => s === "..") ||
+    /^\/in_[0-9a-z]{16}(\/|$)/.test(trimmed)
+  ) {
     throw badRequest("Enter a gateway path beginning with /, without a query or fragment.");
   }
   return trimmed;
@@ -137,10 +190,21 @@ export function normalizeOrigins(list: string[]): string[] {
     let origin: string;
     try {
       const url = new URL(text);
-      if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.pathname !== "/" || url.search || url.hash) throw new Error("shape");
+      if (
+        !/^https?:$/.test(url.protocol) ||
+        url.username ||
+        url.password ||
+        url.pathname !== "/" ||
+        url.search ||
+        url.hash
+      ) {
+        throw new Error("shape");
+      }
       origin = url.origin;
     } catch {
-      throw badRequest(`"${text}" isn't a browser origin. Use the form https://app.example.com, without a path.`);
+      throw badRequest(
+        `"${text}" isn't a browser origin. Use the form https://app.example.com, without a path.`,
+      );
     }
     out.add(origin);
   }
@@ -149,45 +213,94 @@ export function normalizeOrigins(list: string[]): string[] {
 }
 
 /** Validates and cleans the rules. Rules may not touch the header the origin credential is sent in. */
-export function checkTransform(transform: Transform, connection: Pick<Connection, "provider" | "providerConfig"> | null | undefined): Transform {
+export function checkTransform(
+  transform: Transform,
+  connection: Pick<Connection, "provider" | "providerConfig"> | null | undefined,
+): Transform {
   const clean = normalizeTransform(transform);
-  const protectedExtra = connection ? [credentialHeader(connection)].filter((h): h is string => Boolean(h)) : [];
+  const protectedExtra = connection
+    ? [credentialHeader(connection)].filter((h): h is string => Boolean(h))
+    : [];
   const issues = validateTransform(clean, protectedExtra);
-  if (issues.length) throw badRequest(issues.map((i) => i.message).join(". ") + ".");
+  if (issues.length > 0) throw badRequest(`${issues.map((i) => i.message).join(". ")}.`);
   return clean;
 }
 
 /** How many rules each list holds, for the activity log (never the values). */
 export function ruleCounts(t: Transform) {
-  return { requestHeaders: t.request.headers.length, requestBody: t.request.body.length, responseHeaders: t.response.headers.length, responseBody: t.response.body.length };
+  return {
+    requestHeaders: t.request.headers.length,
+    requestBody: t.request.body.length,
+    responseHeaders: t.response.headers.length,
+    responseBody: t.response.body.length,
+  };
 }
 
 function checkSettings(s: EndpointSettings): void {
-  if (s.routeMethod !== undefined && !ROUTE_METHODS.includes(s.routeMethod)) throw badRequest("Method must be ANY, GET, POST, PUT, PATCH or DELETE.");
-  if (s.timeoutSeconds !== undefined && (!Number.isInteger(s.timeoutSeconds) || s.timeoutSeconds < 1 || s.timeoutSeconds > TIMEOUT_MAX_SECONDS)) throw badRequest(`Timeout must be a whole number of seconds from 1 to ${TIMEOUT_MAX_SECONDS}.`);
-  if (s.rateLimitPerMinute !== undefined && (!Number.isInteger(s.rateLimitPerMinute) || s.rateLimitPerMinute < 0 || s.rateLimitPerMinute > RATE_LIMIT_MAX)) throw badRequest(`Requests per minute must be a whole number from 0 (no limit) to ${RATE_LIMIT_MAX}.`);
+  if (s.routeMethod !== undefined && !ROUTE_METHODS.includes(s.routeMethod)) {
+    throw badRequest("Method must be ANY, GET, POST, PUT, PATCH or DELETE.");
+  }
+  if (
+    s.timeoutSeconds !== undefined &&
+    (!Number.isInteger(s.timeoutSeconds) ||
+      s.timeoutSeconds < 1 ||
+      s.timeoutSeconds > TIMEOUT_MAX_SECONDS)
+  ) {
+    throw badRequest(`Timeout must be a whole number of seconds from 1 to ${TIMEOUT_MAX_SECONDS}.`);
+  }
+  if (
+    s.rateLimitPerMinute !== undefined &&
+    (!Number.isInteger(s.rateLimitPerMinute) ||
+      s.rateLimitPerMinute < 0 ||
+      s.rateLimitPerMinute > RATE_LIMIT_MAX)
+  ) {
+    throw badRequest(
+      `Requests per minute must be a whole number from 0 (no limit) to ${RATE_LIMIT_MAX}.`,
+    );
+  }
 }
 
 /** The connection must be this team's, and allowed for the destination: same host. Only checks connected state when asked (a new attachment). */
-async function checkConnection(db: Db, teamId: string, connectionId: string, upstreamUrl: string, requireConnected: boolean): Promise<Connection> {
-  const [connection] = await db.select().from(connections).where(and(eq(connections.id, connectionId), eq(connections.teamId, teamId)));
+async function checkConnection(
+  db: Db,
+  teamId: string,
+  connectionId: string,
+  upstreamUrl: string,
+  requireConnected: boolean,
+): Promise<Connection> {
+  const [connection] = await db
+    .select()
+    .from(connections)
+    .where(and(eq(connections.id, connectionId), eq(connections.teamId, teamId)));
   if (!connection) throw badRequest("That connection isn't in this team.");
   const allowed = allowedHostOf(connection.providerConfig);
-  if (!allowed || allowed !== hostOfUrl(upstreamUrl)) throw badRequest("Choose a destination on this connection's allowed host, or select a different connection.");
-  if (requireConnected && connection.status !== "connected") throw badRequest("Choose a connected connection allowed for this destination. Authorize an OAuth connection first.");
+  if (!allowed || allowed !== hostOfUrl(upstreamUrl)) {
+    throw badRequest(
+      "Choose a destination on this connection's allowed host, or select a different connection.",
+    );
+  }
+  if (requireConnected && connection.status !== "connected") {
+    throw badRequest(
+      "Choose a connected connection allowed for this destination. Authorize an OAuth connection first.",
+    );
+  }
   return connection;
 }
 
 // Postgres checks route conflicts on both assignment and endpoint edits (migration 0001).
 
-
-export async function createIntegration(db: Db, input: EndpointInput & { teamId: string; createdBy: string }): Promise<Integration> {
+export async function createIntegration(
+  db: Db,
+  input: EndpointInput & { teamId: string; createdBy: string },
+): Promise<Integration> {
   checkSettings(input);
   const upstreamUrl = normalizeUpstreamUrl(input.upstreamUrl);
   const routePath = normalizeRoutePath(input.routePath);
   const routeMethod = input.routeMethod ?? "ANY";
   const connectionId = input.connectionId ?? null;
-  const connection = connectionId ? await checkConnection(db, input.teamId, connectionId, upstreamUrl, true) : null;
+  const connection = connectionId
+    ? await checkConnection(db, input.teamId, connectionId, upstreamUrl, true)
+    : null;
   const transform = input.transform ? checkTransform(input.transform, connection) : undefined;
 
   const name = (input.name?.trim() || inferName(upstreamUrl)).slice(0, 80);
@@ -209,31 +322,53 @@ export async function createIntegration(db: Db, input: EndpointInput & { teamId:
         routeMethod,
         routePath,
         ...(input.timeoutSeconds !== undefined && { timeoutSeconds: input.timeoutSeconds }),
-        ...(input.rateLimitPerMinute !== undefined && { rateLimitPerMinute: input.rateLimitPerMinute }),
-        ...(input.allowedOrigins !== undefined && { allowedOrigins: normalizeOrigins(input.allowedOrigins) }),
+        ...(input.rateLimitPerMinute !== undefined && {
+          rateLimitPerMinute: input.rateLimitPerMinute,
+        }),
+        ...(input.allowedOrigins !== undefined && {
+          allowedOrigins: normalizeOrigins(input.allowedOrigins),
+        }),
         ...(input.logRequests !== undefined && { logRequests: input.logRequests }),
         ...(transform && { transform }),
       })
       .returning();
     return row;
   } catch (error) {
-    if (/Gateway route conflict|duplicate key/i.test(String((error as Error)?.cause ?? error))) throw conflict("This method and gateway path are already in use.");
+    if (/Gateway route conflict|duplicate key/i.test(String((error as Error)?.cause ?? error))) {
+      throw conflict("This method and gateway path are already in use.");
+    }
     throw error;
   }
 }
 
 /** Endpoints of a team with their connections. */
 export async function listIntegrations(db: Db, teamId: string) {
-  const rows = await db.select().from(integrations).where(eq(integrations.teamId, teamId)).orderBy(desc(integrations.createdAt));
-  const byId = await connectionsByIds(db, rows.flatMap((r) => (r.connectionId ? [r.connectionId] : [])));
-  return rows.map((integration) => ({ integration, connection: integration.connectionId ? (byId.get(integration.connectionId) ?? null) : null }));
+  const rows = await db
+    .select()
+    .from(integrations)
+    .where(eq(integrations.teamId, teamId))
+    .orderBy(desc(integrations.createdAt));
+  const byId = await connectionsByIds(
+    db,
+    rows.flatMap((r) => (r.connectionId ? [r.connectionId] : [])),
+  );
+  return rows.map((integration) => ({
+    integration,
+    connection: integration.connectionId ? (byId.get(integration.connectionId) ?? null) : null,
+  }));
 }
 
 /** Loads an endpoint of a team with its connection, or throws 404. */
 export async function getIntegration(db: Db, teamId: string, integrationId: string) {
-  const [integration] = await db.select().from(integrations).where(and(eq(integrations.id, integrationId), eq(integrations.teamId, teamId)));
+  const [integration] = await db
+    .select()
+    .from(integrations)
+    .where(and(eq(integrations.id, integrationId), eq(integrations.teamId, teamId)));
   if (!integration) throw notFound("Endpoint");
-  const connection = integration.connectionId ? ((await connectionsByIds(db, [integration.connectionId])).get(integration.connectionId) ?? null) : null;
+  const connection = integration.connectionId
+    ? ((await connectionsByIds(db, [integration.connectionId])).get(integration.connectionId) ??
+      null)
+    : null;
   return { integration, connection };
 }
 
@@ -241,20 +376,37 @@ export async function getIntegration(db: Db, teamId: string, integrationId: stri
  * Applies a patch to one endpoint. Only this endpoint changes: other endpoints on the same connection keep their settings.
  * A connection is checked again when it is newly attached or the destination moves.
  */
-export async function updateIntegration(db: Db, current: Integration, patch: EndpointPatch): Promise<Integration> {
+export async function updateIntegration(
+  db: Db,
+  current: Integration,
+  patch: EndpointPatch,
+): Promise<Integration> {
   checkSettings(patch);
   if (patch.name !== undefined && !patch.name.trim()) throw badRequest("Name can't be empty");
-  const upstreamUrl = patch.upstreamUrl !== undefined ? normalizeUpstreamUrl(patch.upstreamUrl) : current.upstreamUrl;
-  const connectionId = patch.connectionId !== undefined ? patch.connectionId : current.connectionId;
+  const upstreamUrl =
+    patch.upstreamUrl === undefined ? current.upstreamUrl : normalizeUpstreamUrl(patch.upstreamUrl);
+  const connectionId = patch.connectionId === undefined ? current.connectionId : patch.connectionId;
   let connection: Connection | null = null;
   if (connectionId) {
     if (!upstreamUrl) throw badRequest("Set the destination URL before choosing a connection.");
     const changed = connectionId !== current.connectionId || upstreamUrl !== current.upstreamUrl;
-    if (changed) connection = await checkConnection(db, current.teamId, connectionId, upstreamUrl, connectionId !== current.connectionId);
-    else if (patch.transform) connection = ((await connectionsByIds(db, [connectionId])).get(connectionId) ?? null);
+    if (changed) {
+      connection = await checkConnection(
+        db,
+        current.teamId,
+        connectionId,
+        upstreamUrl,
+        connectionId !== current.connectionId,
+      );
+    } else if (patch.transform) {
+      connection = (await connectionsByIds(db, [connectionId])).get(connectionId) ?? null;
+    }
   }
-  const transform = patch.transform ? checkTransform(patch.transform, connection) : current.transform;
-  const routePath = patch.routePath !== undefined ? normalizeRoutePath(patch.routePath) : current.routePath;
+  const transform = patch.transform
+    ? checkTransform(patch.transform, connection)
+    : current.transform;
+  const routePath =
+    patch.routePath === undefined ? current.routePath : normalizeRoutePath(patch.routePath);
   const routeMethod = patch.routeMethod ?? (current.routeMethod as RouteMethod);
 
   try {
@@ -268,7 +420,10 @@ export async function updateIntegration(db: Db, current: Integration, patch: End
         routePath,
         timeoutSeconds: patch.timeoutSeconds ?? current.timeoutSeconds,
         rateLimitPerMinute: patch.rateLimitPerMinute ?? current.rateLimitPerMinute,
-        allowedOrigins: patch.allowedOrigins !== undefined ? normalizeOrigins(patch.allowedOrigins) : current.allowedOrigins,
+        allowedOrigins:
+          patch.allowedOrigins === undefined
+            ? current.allowedOrigins
+            : normalizeOrigins(patch.allowedOrigins),
         logRequests: patch.logRequests ?? current.logRequests,
         transform,
         updatedAt: now(),
@@ -277,7 +432,9 @@ export async function updateIntegration(db: Db, current: Integration, patch: End
       .returning();
     return row;
   } catch (error) {
-    if (/Gateway route conflict|duplicate key/i.test(String((error as Error)?.cause ?? error))) throw conflict("This method and gateway path are already in use.");
+    if (/Gateway route conflict|duplicate key/i.test(String((error as Error)?.cause ?? error))) {
+      throw conflict("This method and gateway path are already in use.");
+    }
     throw error;
   }
 }
@@ -287,14 +444,37 @@ export async function deleteIntegration(db: Db, integrationId: string): Promise<
 }
 
 /** The endpoint whose route path starts the request path (the longest wins) and accepts the method, with the path prefix to strip. */
-export async function findRouteAlias(db: Db, teamId: string, method: string, path: string, gatewayId = defaultGatewayId(teamId)): Promise<{ integrationId: string; prefix: string } | null> {
+export async function findRouteAlias(
+  db: Db,
+  teamId: string,
+  method: string,
+  path: string,
+  gatewayId = defaultGatewayId(teamId),
+): Promise<{ integrationId: string; prefix: string } | null> {
   const rows = await db
-    .select({ id: integrations.id, routePath: integrations.routePath, routeMethod: integrations.routeMethod })
+    .select({
+      id: integrations.id,
+      routePath: integrations.routePath,
+      routeMethod: integrations.routeMethod,
+    })
     .from(integrations)
     .innerJoin(gatewayEndpoints, eq(gatewayEndpoints.endpointId, integrations.id))
-    .where(and(eq(gatewayEndpoints.gatewayId, gatewayId), eq(integrations.teamId, teamId), isNotNull(integrations.routePath)));
+    .where(
+      and(
+        eq(gatewayEndpoints.gatewayId, gatewayId),
+        eq(integrations.teamId, teamId),
+        isNotNull(integrations.routePath),
+      ),
+    );
   const hits = rows
-    .filter((r) => r.routePath && (path === r.routePath || path.startsWith(`${r.routePath}/`)) && (r.routeMethod === "ANY" || r.routeMethod === method || (method === "HEAD" && r.routeMethod === "GET")))
+    .filter(
+      (r) =>
+        r.routePath &&
+        (path === r.routePath || path.startsWith(`${r.routePath}/`)) &&
+        (r.routeMethod === "ANY" ||
+          r.routeMethod === method ||
+          (method === "HEAD" && r.routeMethod === "GET")),
+    )
     .sort((a, b) => b.routePath!.length - a.routePath!.length);
   return hits[0] ? { integrationId: hits[0].id, prefix: hits[0].routePath! } : null;
 }

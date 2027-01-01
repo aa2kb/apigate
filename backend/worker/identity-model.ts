@@ -3,5 +3,10 @@ export type StoredRule = {
   kind: "person" | "service";
   jwt?: { header: string; issuer: string; audience: string; publicKey: string };
   server?: { keyId: string; namespace: string; overwritesClientInput: true };
-  fields: Partial<Record<"id" | "email" | "displayName" | "firstName" | "lastName", { from: "header" | "query" | "jwt" | "body"; path: string }>>;
+  fields: Partial<
+    Record<
+      "id" | "email" | "displayName" | "firstName" | "lastName",
+      { from: "header" | "query" | "jwt" | "body"; path: string }
+    >
+  >;
 };

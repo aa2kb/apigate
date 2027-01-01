@@ -1,11 +1,17 @@
-import { testDatabase } from "./scripts/postgres/test-database.ts";
 import { randomBytes, generateKeyPairSync } from "node:crypto";
 import path from "node:path";
+
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
+import { testDatabase } from "./scripts/postgres/test-database.ts";
+
 /** A throwaway RSA key pair per test run: tests sign Clerk-style session tokens, the Worker verifies them with CLERK_JWT_KEY. */
-const clerkKeys = generateKeyPairSync("rsa", { modulusLength: 2048, publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
+const clerkKeys = generateKeyPairSync("rsa", {
+  modulusLength: 2048,
+  publicKeyEncoding: { type: "spki", format: "pem" },
+  privateKeyEncoding: { type: "pkcs8", format: "pem" },
+});
 
 /** Test-only secrets (random, never used outside tests). */
 const TEST_SECRETS = {
@@ -27,10 +33,24 @@ export default defineConfig({
             miniflare: { bindings: TEST_SECRETS },
           }),
         ],
-        test: { name: "worker", globalSetup: ["./scripts/postgres/setup.ts"], include: ["worker/**/*.test.ts", "../cli/tests/**/*.test.ts"], setupFiles: ["./worker/test/apply-migrations.ts"] },
+        test: {
+          name: "worker",
+          globalSetup: ["./scripts/postgres/setup.ts"],
+          include: ["worker/**/*.test.ts", "../cli/tests/**/*.test.ts"],
+          setupFiles: ["./worker/test/apply-migrations.ts"],
+        },
       },
       {
-        test: { name: "tools", root: path.resolve(import.meta.dirname, ".."), environment: "node", include: ["scripts/**/*.test.ts", "backend/scripts/**/*.test.ts", "docs/scripts/**/*.test.ts"] },
+        test: {
+          name: "tools",
+          root: path.resolve(import.meta.dirname, ".."),
+          environment: "node",
+          include: [
+            "scripts/**/*.test.ts",
+            "backend/scripts/**/*.test.ts",
+            "docs/scripts/**/*.test.ts",
+          ],
+        },
       },
     ],
   },

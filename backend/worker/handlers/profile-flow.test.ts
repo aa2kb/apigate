@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+
 import { request } from "../test/request";
 import { signIn } from "../test/sign-in";
 
@@ -8,10 +9,13 @@ let n = 0;
 const person = (first = "Pia") => signIn(`${first.toLowerCase()}${++n}@example.com`, first, "Lang");
 const json = async (res: Response) => (await res.json()) as any;
 
-const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 4, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 1, 2, 3, 4]);
+const WEBP = new Uint8Array([
+  0x52, 0x49, 0x46, 0x46, 4, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 1, 2, 3, 4,
+]);
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9, 9]);
 
-const upload = (as: string, body: Uint8Array) => request("/api/me/avatar", { method: "PUT", as, body, headers: { "content-type": "image/webp" } });
+const upload = (as: string, body: Uint8Array) =>
+  request("/api/me/avatar", { method: "PUT", as, body, headers: { "content-type": "image/webp" } });
 const me = async (as: string) => (await json(await request("/api/me", { as }))).user;
 
 describe("profile photo", () => {
@@ -42,7 +46,9 @@ describe("profile photo", () => {
 
   it("refuses non-images, oversize files and anonymous uploads", async () => {
     const pia = await person();
-    expect((await upload(pia.as, new TextEncoder().encode("<svg onload=alert(1)>"))).status).toBe(400);
+    expect((await upload(pia.as, new TextEncoder().encode("<svg onload=alert(1)>"))).status).toBe(
+      400,
+    );
     const big = new Uint8Array(600 * 1024);
     big.set(PNG);
     expect((await upload(pia.as, big)).status).toBe(400);

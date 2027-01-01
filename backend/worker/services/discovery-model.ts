@@ -1,9 +1,11 @@
 import type { Family, Choice, Decisions } from "../../db/schema";
 import { sha256Hex } from "../lib/hash";
 import { defaultGatewayId } from "../lib/ids";
-import { buildResolver, learnPositions, resolvePath, type GroupRule } from "../lib/path-groups";
+import { buildResolver, learnPositions, resolvePath } from "../lib/path-groups";
+import type { GroupRule } from "../lib/path-groups";
 import { parseTime } from "./analytics";
-import { DATASET, whereSql, type Scope } from "./analytics-sql";
+import { DATASET, whereSql } from "./analytics-sql";
+import type { Scope } from "./analytics-sql";
 
 export const ROW_LIMIT = 5000;
 export type Row = {
@@ -47,7 +49,7 @@ function add(to: Totals, r: Row | Totals) {
   for (const key of Object.keys(to) as (keyof Totals)[]) to[key] += Number(r[key]);
 }
 function metrics(t: Totals) {
-  const rate = (n: number) => (t.requests ? Math.round((10000 * n) / t.requests) / 100 : null);
+  const rate = (n: number) => (t.requests ? Math.round((10_000 * n) / t.requests) / 100 : null);
   return {
     requests: t.requests,
     successRate: rate(t.successes),
@@ -56,7 +58,8 @@ function metrics(t: Totals) {
   };
 }
 
-export const matches = (prefix: string, path: string) => path === prefix || path.startsWith(prefix + "/");
+export const matches = (prefix: string, path: string) =>
+  path === prefix || path.startsWith(`${prefix}/`);
 const resources = new Set(
   "users accounts cases messages orders products reports tickets teams tasks projects customers payments invoices items events files contacts comments jobs profiles subscriptions sessions organizations".split(
     " ",
@@ -66,11 +69,22 @@ function pattern(path: string): Family | undefined {
   const match = /^(\/(?:api\/)?(?:v\d+\/)?([a-z]+))(?:\/|$)/.exec(path);
   if (!match || !resources.has(match[2])) return;
   const word = match[2];
-  return { id: match[1], prefix: match[1], name: word === "messages" ? "Messaging" : word[0].toUpperCase() + word.slice(1) };
+  return {
+    id: match[1],
+    prefix: match[1],
+    name: word === "messages" ? "Messaging" : word[0].toUpperCase() + word.slice(1),
+  };
 }
 
 export type Endpoint = { id: string; name: string };
-export async function hierarchy(team: string, endpoints: Endpoint[], rows: Row[], rules: GroupRule[], state: Decisions, gatewayId?: string) {
+export async function hierarchy(
+  team: string,
+  endpoints: Endpoint[],
+  rows: Row[],
+  rules: GroupRule[],
+  state: Decisions,
+  gatewayId?: string,
+) {
   const byEndpoint = new Map<string, Row[]>();
   for (const row of rows) {
     const list = byEndpoint.get(row.endpoint) ?? [];
@@ -85,9 +99,9 @@ export async function hierarchy(team: string, endpoints: Endpoint[], rows: Row[]
       const definitions = new Map(decision?.groups.map((g) => [g.id, g]));
       const routes = new Map<string, { method: string; path: string; counts: Totals }>();
       for (const r of records) {
-        const at = Math.floor(parseTime(r.t) / 3600000) * 3600000 + 3599999;
+        const at = Math.floor(parseTime(r.t) / 3_600_000) * 3_600_000 + 3_599_999;
         const path = resolvePath(resolver, r.method, r.path || "/", at).template;
-        const key = r.method + " " + path;
+        const key = `${r.method} ${path}`;
         const route = routes.get(key) ?? { method: r.method, path, counts: totals() };
         if (!gatewayId || (r.gateway || defaultGatewayId(team)) === gatewayId) add(route.counts, r);
         routes.set(key, route);
@@ -96,13 +110,19 @@ export async function hierarchy(team: string, endpoints: Endpoint[], rows: Row[]
           if (automatic && !definitions.has(automatic.id)) definitions.set(automatic.id, automatic);
         }
       }
-      const groups = [...definitions.values()].sort((a, b) => b.prefix.length - a.prefix.length || a.prefix.localeCompare(b.prefix));
+      const groups = [...definitions.values()].sort(
+        (a, b) => b.prefix.length - a.prefix.length || a.prefix.localeCompare(b.prefix),
+      );
       const assigned = await Promise.all(
         [...routes].map(async ([key, route]) => {
-          const id = await sha256Hex(endpoint.id + ":" + key);
+          const id = await sha256Hex(`${endpoint.id}:${key}`);
           const saved = decision?.choices[id];
           const inferred = state.enabled && groups.find((g) => matches(g.prefix, route.path));
-          const choice: Choice = saved ?? (inferred ? { groupId: inferred.id, source: "Pattern" } : { groupId: null, source: "Ungrouped" });
+          const choice: Choice =
+            saved ??
+            (inferred
+              ? { groupId: inferred.id, source: "Pattern" }
+              : { groupId: null, source: "Ungrouped" });
           return { ...route, ...choice, id };
         }),
       );
@@ -123,7 +143,11 @@ export async function hierarchy(team: string, endpoints: Endpoint[], rows: Row[]
           .sort((a, b) => b.requests - a.requests);
         return { ...metrics(sum), apis };
       };
-      return { ...endpoint, groups: groups.map((g) => ({ ...g, ...summarize(g.id) })), ungrouped: summarize(null) };
+      return {
+        ...endpoint,
+        groups: groups.map((g) => ({ ...g, ...summarize(g.id) })),
+        ungrouped: summarize(null),
+      };
     }),
   );
 }

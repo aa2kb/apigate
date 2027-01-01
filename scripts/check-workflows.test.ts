@@ -1,7 +1,8 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+
 import { it, expect } from "vitest";
 
 const repo = path.resolve(import.meta.dirname, "..");
@@ -9,12 +10,18 @@ const repo = path.resolve(import.meta.dirname, "..");
 function check(workflow: string, ...flags: string[]) {
   const dir = mkdtempSync(path.join(tmpdir(), "workflows-"));
   writeFileSync(path.join(dir, "w.yml"), workflow);
-  const run = spawnSync(process.execPath, ["scripts/check-workflows.ts", ...flags, dir], { cwd: repo, encoding: "utf8" });
+  const run = spawnSync(process.execPath, ["scripts/check-workflows.ts", ...flags, dir], {
+    cwd: repo,
+    encoding: "utf8",
+  });
   return { ok: run.status === 0, output: run.stdout + run.stderr };
 }
 
 it("passes this repo's workflows", () => {
-  const run = spawnSync(process.execPath, ["scripts/check-workflows.ts"], { cwd: repo, encoding: "utf8" });
+  const run = spawnSync(process.execPath, ["scripts/check-workflows.ts"], {
+    cwd: repo,
+    encoding: "utf8",
+  });
   expect(run.status, run.stderr).toBe(0);
 });
 
@@ -89,7 +96,9 @@ it("accepts GitHub-hosted runners and fails Sengi, self-hosted and other labels 
 `);
   expect(result.ok).toBe(false);
   expect(result.output).not.toContain('job "a"');
-  expect(result.output).toContain('job "b" runs on sengi-premium-2-ubuntu-2404; use a GitHub-hosted runner');
+  expect(result.output).toContain(
+    'job "b" runs on sengi-premium-2-ubuntu-2404; use a GitHub-hosted runner',
+  );
   expect(result.output).not.toContain('job "c"');
   expect(result.output).toContain('job "d" runs on [self-hosted, ubuntu-latest]');
   expect(result.output).not.toContain('job "e"');
@@ -98,11 +107,14 @@ it("accepts GitHub-hosted runners and fails Sengi, self-hosted and other labels 
 });
 
 it("has no private-repo mode any more", () => {
-  const result = check(`jobs:
+  const result = check(
+    `jobs:
   a:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-`, "--private");
+`,
+    "--private",
+  );
   expect(result.ok).toBe(false);
 });
 

@@ -1,12 +1,13 @@
 import { z } from "@hono/zod-openapi";
+
 import { IntegrationId, KeyId, TeamParams } from "./schemas";
 import { GatewayQuery } from "./schemas-analytics";
 
 export const labels = ["id", "firstName", "lastName", "displayName", "email"] as const;
 export type Field = (typeof labels)[number];
-const text = z.string(),
-  number = z.number(),
-  flag = z.boolean();
+const text = z.string();
+const number = z.number();
+const flag = z.boolean();
 const path = text.regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,39}(?:\.[a-zA-Z][a-zA-Z0-9_-]{0,39}){0,3}$/);
 const mapping = z.object({ from: z.enum(["jwt", "header", "query", "body"]), path }).strict();
 export type Mapping = z.infer<typeof mapping>;
@@ -24,7 +25,11 @@ export const rule = z
     automatic: flag,
     kind: z.enum(["person", "service"]),
     server: z
-      .object({ keyId: KeyId, namespace: text.regex(/^[\w.-]{1,80}$/), overwritesClientInput: z.literal(true) })
+      .object({
+        keyId: KeyId,
+        namespace: text.regex(/^[\w.-]{1,80}$/),
+        overwritesClientInput: z.literal(true),
+      })
       .strict()
       .optional(),
     jwt: z
@@ -43,7 +48,9 @@ export type Rule = z.infer<typeof rule>;
 export const empty: Rule = { automatic: true, kind: "person", fields: {} };
 export const save = z.object({ revision: number.int().nonnegative(), rule });
 export const preview = z.object({ rule });
-export const sample = z.object({ sample: z.array(z.object({ field: text, source: text, value: text })) });
+export const sample = z.object({
+  sample: z.array(z.object({ field: text, source: text, value: text })),
+});
 const change = z.object({ at: number, by: text, details: text });
 export type Change = z.infer<typeof change>;
 export const settings = z.object({
@@ -59,13 +66,15 @@ export type Settings = z.infer<typeof settings>;
 export const listQuery = GatewayQuery.extend({
   integrationId: IntegrationId.optional(),
   q: text.max(100).optional(),
-  offset: z.coerce.number().int().min(0).max(1000000).optional(),
+  offset: z.coerce.number().int().min(0).max(1_000_000).optional(),
 });
 export const params = TeamParams.extend({ profileId: text.regex(/^usr_[0-9a-f]{64}$/) });
 export const filters = z.object({
   section: z.enum(["profile", "totals", "trend", "activity"]).optional(),
-  offset: z.coerce.number().int().min(0).max(1000000).optional(),
-  range: z.enum(["24h", "7d"]).optional(), errorsOnly: z.enum(["true", "false"]).optional() });
+  offset: z.coerce.number().int().min(0).max(1_000_000).optional(),
+  range: z.enum(["24h", "7d"]).optional(),
+  errorsOnly: z.enum(["true", "false"]).optional(),
+});
 export const retention = z.object({ days: z.union([z.literal(1), z.literal(7)]) });
 const scope = z.object({ gatewayId: text, gateway: text, endpointId: text, endpoint: text });
 const profile = z.object({
@@ -82,7 +91,11 @@ const profile = z.object({
   scopes: z.array(scope),
   sources: z.array(z.object({ endpoint: text, field: text, source: text, at: number })),
 });
-export const directory = z.object({ users: z.array(profile), next: number.nullable(), days: number });
+export const directory = z.object({
+  users: z.array(profile),
+  next: number.nullable(),
+  days: number,
+});
 export const detail = z.object({
   user: profile,
   days: number,

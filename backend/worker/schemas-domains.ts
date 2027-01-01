@@ -1,9 +1,13 @@
 /** Request and response schemas for team domains and custom domains (docs/team-domains.md). */
 import { z } from "@hono/zod-openapi";
+
 import { TeamId } from "./schemas";
 
 const Time = z.number().int().openapi({ description: "Epoch milliseconds" });
-export const DomainId = z.string().regex(/^td_[0-9a-z]{16}$/).openapi({ example: "td_4h5j6k7l8z9x0c1v" });
+export const DomainId = z
+  .string()
+  .regex(/^td_[0-9a-z]{16}$/)
+  .openapi({ example: "td_4h5j6k7l8z9x0c1v" });
 
 export const DomainParams = z.object({ teamId: TeamId, domainId: DomainId });
 
@@ -22,7 +26,9 @@ export const CustomDomainSchema = z
 
 export const TeamDomainsSchema = z
   .object({
-    nextAllowedAt: Time.nullable().describe("Earliest permitted rename in epoch milliseconds, null if available now"),
+    nextAllowedAt: Time.nullable().describe(
+      "Earliest permitted rename in epoch milliseconds, null if available now",
+    ),
     slug: z.string().openapi({ example: "k3j9x2ab" }),
     teamHost: z.string().openapi({ example: "k3j9x2ab.apigate.dev" }),
     primaryHost: z.string().openapi({ description: "Host used in router URLs" }),
@@ -33,16 +39,37 @@ export const TeamDomainsSchema = z
   })
   .openapi("TeamDomains");
 
-export const AddressSchema = z.object({
-  ...TeamDomainsSchema.pick({ nextAllowedAt: true, gatewayOrigin: true, slug: true, teamHost: true }).shape,
-}).openapi("GatewayAddress");
-export const CustomDomainsSchema = z.object({
-  ...TeamDomainsSchema.pick({ teamHost: true, primaryHost: true, cnameTarget: true, maxCustomDomains: true, customDomains: true }).shape,
-}).openapi("GatewayCustomDomains");
+export const AddressSchema = z
+  .object({
+    ...TeamDomainsSchema.pick({
+      nextAllowedAt: true,
+      gatewayOrigin: true,
+      slug: true,
+      teamHost: true,
+    }).shape,
+  })
+  .openapi("GatewayAddress");
+export const CustomDomainsSchema = z
+  .object({
+    ...TeamDomainsSchema.pick({
+      teamHost: true,
+      primaryHost: true,
+      cnameTarget: true,
+      maxCustomDomains: true,
+      customDomains: true,
+    }).shape,
+  })
+  .openapi("GatewayCustomDomains");
 
-export const CooldownSchema = z.object({ error: z.object({
-  code: z.literal("slug_cooldown"), message: z.string(), nextAllowedAt: Time,
-}) }).openapi("AddressCooldown");
+export const CooldownSchema = z
+  .object({
+    error: z.object({
+      code: z.literal("slug_cooldown"),
+      message: z.string(),
+      nextAllowedAt: Time,
+    }),
+  })
+  .openapi("AddressCooldown");
 
 export const SlugBody = z.object({ slug: z.string().trim().min(1).max(63) }).openapi("TeamSlug");
 export const SlugQuery = z.object({ slug: z.string().trim().min(1).max(63) });
@@ -50,4 +77,6 @@ export const SlugCheckSchema = z
   .object({ slug: z.string(), available: z.boolean(), reason: z.string().nullable() })
   .openapi("TeamSlugCheck");
 
-export const AddDomainBody = z.object({ hostname: z.string().trim().min(1).max(253).openapi({ example: "api.acme.com" }) }).openapi("AddDomain");
+export const AddDomainBody = z
+  .object({ hostname: z.string().trim().min(1).max(253).openapi({ example: "api.acme.com" }) })
+  .openapi("AddDomain");

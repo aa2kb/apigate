@@ -10,14 +10,25 @@ import path from "node:path";
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const SITE = path.join(ROOT, "docs");
 /** Generated assets go to the Worker's public folder: backend/public here, public/ at the top of the hosted build (there `void.config.ts` sits at the root). */
-export const PUBLIC_DIR = process.env.APIGATE_PUBLIC_DIR ?? path.join(ROOT, existsSync(path.join(ROOT, "void.config.ts")) ? "public" : "backend/public");
+export const PUBLIC_DIR =
+  process.env.APIGATE_PUBLIC_DIR ??
+  path.join(ROOT, existsSync(path.join(ROOT, "void.config.ts")) ? "public" : "backend/public");
 export const DOCS_OUT = path.join(PUBLIC_DIR, "docs");
 
 export function docsSiteBuilt(outDir = DOCS_OUT): boolean {
   // Never serve a cached operator build as the default release site.
   const marker = path.join(SITE, "generated/.docs-mode");
-  if (process.env.APIGATE_DOCS_DIR !== undefined || !existsSync(marker) || readFileSync(marker, "utf8") !== "standalone") return false;
-  return existsSync(path.join(outDir, "index.html")) && existsSync(path.join(outDir, "api-reference/index.html"));
+  if (
+    process.env.APIGATE_DOCS_DIR !== undefined ||
+    !existsSync(marker) ||
+    readFileSync(marker, "utf8") !== "standalone"
+  ) {
+    return false;
+  }
+  return (
+    existsSync(path.join(outDir, "index.html")) &&
+    existsSync(path.join(outDir, "api-reference/index.html"))
+  );
 }
 
 /** Runs `next build` in docs/ and replaces public/docs/ with its output. */

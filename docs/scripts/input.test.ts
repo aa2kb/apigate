@@ -1,7 +1,18 @@
-import { afterEach, beforeEach, expect, it } from "vitest";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+
+import { afterEach, beforeEach, expect, it } from "vitest";
+
 import { prepareDocs } from "./input.ts";
 
 let site: string;
@@ -9,7 +20,9 @@ let external: string;
 beforeEach(() => {
   site = mkdtempSync(path.join(tmpdir(), "docs-input-"));
   external = path.join(site, "outside");
-  cpSync(path.join(import.meta.dirname, "../content"), path.join(site, "content"), { recursive: true });
+  cpSync(path.join(import.meta.dirname, "../content"), path.join(site, "content"), {
+    recursive: true,
+  });
   cpSync(path.join(site, "content"), external, { recursive: true });
   writeFileSync(path.join(external, "index.mdx"), "test input");
 });

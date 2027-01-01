@@ -1,7 +1,8 @@
 "use client";
 
-import Link from "fumadocs-core/link";
 import { usePathname } from "fumadocs-core/framework";
+import Link from "fumadocs-core/link";
+
 import { API_REFERENCE_PATH } from "@/lib/site";
 
 const inCli = (p: string) => p === "/cli" || p.startsWith("/cli/");

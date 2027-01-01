@@ -3,6 +3,7 @@
  * Binding INTEGRATION_TOKEN and class name IntegrationToken must stay unchanged: they hold the live token state.
  */
 import { defineDurableObject } from "void/durable";
+
 import { IntegrationToken as IntegrationTokenObject } from "../worker/gateway/integration-token";
 
 export const IntegrationToken = defineDurableObject({

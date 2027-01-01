@@ -23,7 +23,7 @@ const meaningful = (line: string) => line.trim() !== "" && !line.trimStart().sta
 function jobsOf(text: string): Job[] | string {
   const lines = text.split(/\r?\n/);
   const start = lines.findIndex((line) => /^jobs:\s*(#.*)?$/.test(line));
-  if (start < 0) return "no block-style `jobs:` section";
+  if (start === -1) return "no block-style `jobs:` section";
   const jobs: Job[] = [];
   let jobIndent = -1;
   let keyIndent = -1;
@@ -37,7 +37,7 @@ function jobsOf(text: string): Job[] | string {
     if (depth === jobIndent) {
       const header = /^\s*([\w-]+|"[^"]+"|'[^']+'):\s*(#.*)?$/.exec(line);
       if (!header) return `cannot read job line ${i + 1}`;
-      job = { name: header[1].replace(/^["']|["']$/g, ""), keys: new Map() };
+      job = { name: header[1].replaceAll(/^["']|["']$/g, ""), keys: new Map() };
       jobs.push(job);
       keyIndent = -1;
       continue;
@@ -56,23 +56,38 @@ const GITHUB_HOSTED = /^["']?(ubuntu|windows|macos)-[\w.-]+["']?$/;
 function problemsOf(file: string, job: Job): string[] {
   const problems: string[] = [];
   const timeout = job.keys.get("timeout-minutes");
-  if (timeout === undefined) problems.push(`${file}: job "${job.name}" has no timeout-minutes (use ${LIMIT})`);
-  else if (!/^\d+$/.test(timeout)) problems.push(`${file}: job "${job.name}" timeout-minutes must be a whole number`);
-  else if (Number(timeout) > LIMIT) problems.push(`${file}: job "${job.name}" sets timeout-minutes above ${LIMIT}; make the job faster instead`);
+  if (timeout === undefined) {
+    problems.push(`${file}: job "${job.name}" has no timeout-minutes (use ${LIMIT})`);
+  } else if (!/^\d+$/.test(timeout)) {
+    problems.push(`${file}: job "${job.name}" timeout-minutes must be a whole number`);
+  } else if (Number(timeout) > LIMIT) {
+    problems.push(
+      `${file}: job "${job.name}" sets timeout-minutes above ${LIMIT}; make the job faster instead`,
+    );
+  }
   const runner = job.keys.get("runs-on") ?? "";
-  if (!GITHUB_HOSTED.test(runner))
-    problems.push(`${file}: job "${job.name}" runs on ${runner || "nothing"}; use a GitHub-hosted runner such as ubuntu-latest`);
+  if (!GITHUB_HOSTED.test(runner)) {
+    problems.push(
+      `${file}: job "${job.name}" runs on ${runner || "nothing"}; use a GitHub-hosted runner such as ubuntu-latest`,
+    );
+  }
   return problems;
 }
 
 const dirs = process.argv.slice(2);
 const problems: string[] = [];
 let checked = 0;
-if (!dirs.length && existsSync(".github/workflows") && readdirSync(".github/workflows").length) {
+if (
+  dirs.length === 0 &&
+  existsSync(".github/workflows") &&
+  readdirSync(".github/workflows").length > 0
+) {
   throw new Error("Run checks locally. This repository has no workflows.");
 }
 for (const dir of dirs) {
-  for (const name of readdirSync(dir).filter((file) => /\.ya?ml$/.test(file)).sort()) {
+  for (const name of readdirSync(dir)
+    .filter((file) => /\.ya?ml$/.test(file))
+    .sort()) {
     const file = join(dir, name);
     const jobs = jobsOf(readFileSync(file, "utf8"));
     if (typeof jobs === "string") {
@@ -89,4 +104,6 @@ if (problems.length > 0) {
   console.error(problems.join("\n"));
   process.exit(1);
 }
-console.log(`Workflow check passed: ${checked} jobs set timeout-minutes of at most ${LIMIT} and run on GitHub-hosted runners`);
+console.log(
+  `Workflow check passed: ${checked} jobs set timeout-minutes of at most ${LIMIT} and run on GitHub-hosted runners`,
+);

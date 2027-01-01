@@ -19,7 +19,9 @@ export async function refreshExpiringTokens(env: Bindings): Promise<CronSummary>
   const summary: CronSummary = { checked: ids.length, refreshed: 0, failed: 0 };
   for (let i = 0; i < ids.length; i += CONCURRENCY) {
     const batch = ids.slice(i, i + CONCURRENCY);
-    const results = await Promise.allSettled(batch.map((id) => tokenStub(env, id).getAccessToken(id, { source: "cron" }, REFRESH_WINDOW)));
+    const results = await Promise.allSettled(
+      batch.map((id) => tokenStub(env, id).getAccessToken(id, { source: "cron" }, REFRESH_WINDOW)),
+    );
     for (const r of results) {
       if (r.status === "fulfilled" && r.value.ok && r.value.refreshed) summary.refreshed++;
       else if (r.status === "rejected" || !r.value.ok) summary.failed++;

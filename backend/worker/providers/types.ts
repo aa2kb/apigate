@@ -40,7 +40,11 @@ export type OAuthProvider = {
   refresh(ctx: ProviderContext, refreshToken: string, fetcher?: typeof fetch): Promise<TokenSet>;
   upstreamUrl(ctx: ProviderContext, path: string, search: string): string;
   signRequest(ctx: ProviderContext, headers: Headers, accessToken: string): void;
-  describeAccount?(ctx: ProviderContext, accessToken: string, fetcher?: typeof fetch): Promise<AccountInfo>;
+  describeAccount?(
+    ctx: ProviderContext,
+    accessToken: string,
+    fetcher?: typeof fetch,
+  ): Promise<AccountInfo>;
   /** Path of a cheap "who am I" call used by the Test button (null = not supported). */
   testPath(ctx: ProviderContext): string | null;
 };

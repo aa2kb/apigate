@@ -36,7 +36,18 @@ export const MAX_PATH = 512;
 export function requestDataPoint(log: RequestLog): AnalyticsEngineDataPoint {
   return {
     indexes: [log.integrationId],
-    blobs: [log.teamId, log.integrationId, log.method.toUpperCase(), String(log.status), log.keyId ?? "", log.path.slice(0, MAX_PATH), log.requestId, log.code ?? "", log.outcome, log.gatewayId ?? ""],
+    blobs: [
+      log.teamId,
+      log.integrationId,
+      log.method.toUpperCase(),
+      String(log.status),
+      log.keyId ?? "",
+      log.path.slice(0, MAX_PATH),
+      log.requestId,
+      log.code ?? "",
+      log.outcome,
+      log.gatewayId ?? "",
+    ],
     doubles: [log.durationMs, log.status, log.bytes, log.totalMs],
   };
 }

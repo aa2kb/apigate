@@ -31,13 +31,23 @@ export async function createCipher(secret: string | undefined): Promise<Cipher> 
     version: KEY_VERSION,
     async encrypt(plain) {
       const iv = crypto.getRandomValues(new Uint8Array(12));
-      const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(plain));
+      const data = await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv },
+        key,
+        new TextEncoder().encode(plain),
+      );
       return `v${KEY_VERSION}.${toBase64Url(iv)}.${toBase64Url(new Uint8Array(data))}`;
     },
     async decrypt(payload) {
       const [version, iv, data] = payload.split(".");
-      if (version !== `v${KEY_VERSION}` || !iv || !data) throw new Error("Unsupported encrypted value");
-      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromBase64Url(iv) }, key, fromBase64Url(data));
+      if (version !== `v${KEY_VERSION}` || !iv || !data) {
+        throw new Error("Unsupported encrypted value");
+      }
+      const plain = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: fromBase64Url(iv) },
+        key,
+        fromBase64Url(data),
+      );
       return new TextDecoder().decode(plain);
     },
   };

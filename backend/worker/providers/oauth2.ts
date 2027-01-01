@@ -18,14 +18,21 @@ function config(ctx: ProviderContext) {
   };
 }
 
-function tokenRequest(ctx: ProviderContext, form: Record<string, string>): { url: string; form: Record<string, string>; headers: Record<string, string> } {
+function tokenRequest(
+  ctx: ProviderContext,
+  form: Record<string, string>,
+): { url: string; form: Record<string, string>; headers: Record<string, string> } {
   const c = config(ctx);
   const base = { ...form, redirect_uri: ctx.redirectUri };
   if (c.clientAuth === "basic") {
     const basic = btoa(`${ctx.clientId}:${ctx.clientSecret}`);
     return { url: c.tokenUrl, form: base, headers: { Authorization: `Basic ${basic}` } };
   }
-  return { url: c.tokenUrl, form: { ...base, client_id: ctx.clientId, client_secret: ctx.clientSecret }, headers: {} };
+  return {
+    url: c.tokenUrl,
+    form: { ...base, client_id: ctx.clientId, client_secret: ctx.clientSecret },
+    headers: {},
+  };
 }
 
 /**
@@ -42,8 +49,21 @@ export const genericOAuth2Provider: OAuthProvider = {
     { name: "config.scope", label: "Scope", type: "text", required: false },
     { name: "clientId", label: "Client ID", type: "text", required: true },
     { name: "clientSecret", label: "Client secret", type: "secret", required: true },
-    { name: "config.testPath", label: "Test path", type: "text", required: false, placeholder: "v1/me", help: "A GET path used by the Test button (optional)." },
-    { name: "config.apiKeyHeader", label: "Client ID header", type: "text", required: false, help: "Also send the client ID in this header on API calls (optional)." },
+    {
+      name: "config.testPath",
+      label: "Test path",
+      type: "text",
+      required: false,
+      placeholder: "v1/me",
+      help: "A GET path used by the Test button (optional).",
+    },
+    {
+      name: "config.apiKeyHeader",
+      label: "Client ID header",
+      type: "text",
+      required: false,
+      help: "Also send the client ID in this header on API calls (optional).",
+    },
   ],
 
   authorizeUrl(ctx, state) {

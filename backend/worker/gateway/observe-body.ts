@@ -6,7 +6,10 @@ import type { ResponseOutcome } from "./request-log";
  * ended), "failed" (the provider's stream errored) or "aborted" (the caller went away first), with the bytes sent.
  * `done` runs inside the stream callbacks, after the last chunk has been handed on, so it never delays a chunk.
  */
-export function observeBody(body: ReadableStream<Uint8Array>, done: (outcome: ResponseOutcome, bytes: number) => void): ReadableStream<Uint8Array> {
+export function observeBody(
+  body: ReadableStream<Uint8Array>,
+  done: (outcome: ResponseOutcome, bytes: number) => void,
+): ReadableStream<Uint8Array> {
   const reader = body.getReader();
   let bytes = 0;
   let finished = false;

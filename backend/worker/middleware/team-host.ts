@@ -1,4 +1,5 @@
 import { createMiddleware } from "hono/factory";
+
 import { resolveHost } from "../gateway/host";
 import { handleRouter } from "../gateway/router";
 import { apiError } from "../lib/errors";
@@ -24,7 +25,13 @@ export function teamHost() {
     }
     if (match.kind === "team") {
       // An endpoint's own route path (settings: gateway path) serves like its router URL: https://{team host}/invoices/… (docs/endpoints-and-authentication.md).
-      const alias = await findRouteAlias(c.var.db, match.teamId, c.req.method, c.req.path, match.gatewayId);
+      const alias = await findRouteAlias(
+        c.var.db,
+        match.teamId,
+        c.req.method,
+        c.req.path,
+        match.gatewayId,
+      );
       if (alias) {
         c.set("hostTeamId", match.teamId);
         c.set("alias", alias);

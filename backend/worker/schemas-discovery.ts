@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+
 import { GatewayQuery } from "./schemas-analytics";
 
 const endpoint = z.string().regex(/^in_[a-z0-9]{16}$/);
@@ -40,7 +41,12 @@ const group = metrics.extend({
   ),
 });
 export const report = settings.extend({
-  review: z.object({ at: z.number().nullable(), status: z.string(), reviewed: z.number(), assigned: z.number() }),
+  review: z.object({
+    at: z.number().nullable(),
+    status: z.string(),
+    reviewed: z.number(),
+    assigned: z.number(),
+  }),
   available: z.boolean(),
   truncated: z.boolean(),
   endpoints: z.array(
@@ -57,6 +63,8 @@ export const page = scope.extend({
   cursor: endpoint.optional().openapi({ description: "Last endpoint ID from the previous page" }),
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
-export const groups = report.pick({ available: true, truncated: true, endpoints: true })
-  .extend({ nextCursor: endpoint.nullable() }).openapi("DiscoveryGroups");
+export const groups = report
+  .pick({ available: true, truncated: true, endpoints: true })
+  .extend({ nextCursor: endpoint.nullable() })
+  .openapi("DiscoveryGroups");
 export type Report = z.infer<typeof report>;

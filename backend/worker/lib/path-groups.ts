@@ -6,7 +6,16 @@
  */
 
 export const ANY = "ANY";
-export const METHOD_CHOICES = ["ANY", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] as const;
+export const METHOD_CHOICES = [
+  "ANY",
+  "GET",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "HEAD",
+  "OPTIONS",
+] as const;
 export type RuleMethod = (typeof METHOD_CHOICES)[number];
 export type RuleKind = "pattern" | "regex";
 
@@ -36,33 +45,41 @@ const ROUTE_WORDS = new Set(
 
 export const isRouteWord = (segment: string) => ROUTE_WORDS.has(segment.toLowerCase());
 
-export const segmentsOf = (path: string): string[] => (path === "/" ? [] : path.slice(1).split("/"));
-export const validPath = (path: string) => /^\/(?:[^\s/?#]+(?:\/[^\s/?#]+)*)?$/.test(path) && path.length <= 256;
+export const segmentsOf = (path: string): string[] =>
+  path === "/" ? [] : path.slice(1).split("/");
+export const validPath = (path: string) =>
+  /^\/(?:[^\s/?#]+(?:\/[^\s/?#]+)*)?$/.test(path) && path.length <= 256;
 
 /** Format-based variable for one segment: `id`, `date` or null for a fixed word. */
 export function shapeOf(segment: string): "id" | "date" | null {
   if (isRouteWord(segment)) return null;
   if (/^\d{4}-\d{2}-\d{2}$/.test(segment)) return "date";
   if (/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(segment)) return "id";
-  if (/^\d+$|^[a-f0-9]{16,}$|^[a-z]{2,8}_[\da-z]{5,}$|^(?=.*\d)(?=.*[a-z])[\da-z]{6,}$/i.test(segment)) return "id";
+  if (
+    /^\d+$|^[a-f0-9]{16,}$|^[a-z]{2,8}_[\da-z]{5,}$|^(?=.*\d)(?=.*[a-z])[\da-z]{6,}$/i.test(segment)
+  ) {
+    return "id";
+  }
   return null;
 }
 
-const shapeSegments = (path: string) => segmentsOf(path).map((s) => {
-  const shape = shapeOf(s);
-  return { raw: s, shaped: shape ? `{${shape}}` : s, isShape: shape !== null };
-});
+const shapeSegments = (path: string) =>
+  segmentsOf(path).map((s) => {
+    const shape = shapeOf(s);
+    return { raw: s, shaped: shape ? `{${shape}}` : s, isShape: shape !== null };
+  });
 
 /** Positions the gateway learned from traffic: keys built by `learnKey`. */
 export type Learned = ReadonlySet<string>;
-const learnKey = (shaped: string[], i: number) => `${shaped.length}|${i}|${shaped.map((s, j) => (j === i ? "*" : s)).join("/")}`;
+const learnKey = (shaped: string[], i: number) =>
+  `${shaped.length}|${i}|${shaped.map((s, j) => (j === i ? "*" : s)).join("/")}`;
 
 /** Finds positions that take many different non-ID values under the same route, such as `/users/{name}/orders`. */
 export function learnPositions(paths: Iterable<string>, minDistinct = LEARN_MIN_DISTINCT): Learned {
   const seen = new Map<string, Set<string>>();
   for (const path of paths) {
     const segs = shapeSegments(path);
-    if (!segs.length || segs.length > MAX_SEGMENTS) continue;
+    if (segs.length === 0 || segs.length > MAX_SEGMENTS) continue;
     const shaped = segs.map((s) => s.shaped);
     segs.forEach((s, i) => {
       if (s.isShape || isRouteWord(s.raw)) return;
@@ -78,7 +95,10 @@ export function learnPositions(paths: Iterable<string>, minDistinct = LEARN_MIN_
 }
 
 /** Route for a path without explicit rules. */
-export function autoTemplate(path: string, learned: Learned = new Set()): { template: string; source: Source } {
+export function autoTemplate(
+  path: string,
+  learned: Learned = new Set(),
+): { template: string; source: Source } {
   if (path === "/") return { template: "/", source: "Direct" };
   const segs = shapeSegments(path);
   if (segs.length > MAX_SEGMENTS) return { template: path, source: "Direct" };
@@ -93,7 +113,9 @@ export function autoTemplate(path: string, learned: Learned = new Set()): { temp
 
 // ---- Rules ----------------------------------------------------------------------------------------
 
-export type Compiled = { ok: true; test: (path: string) => boolean; label: string } | { ok: false; error: string };
+export type Compiled =
+  | { ok: true; test: (path: string) => boolean; label: string }
+  | { ok: false; error: string };
 
 const NAME_PART = /^\{[A-Za-z][A-Za-z0-9_]{0,31}\}$/;
 const LITERAL = /^[A-Za-z0-9_.~:@%-]{1,64}$/;
@@ -103,11 +125,17 @@ const BOUNDED_CLASS = /^\[(?:0-9|a-z|A-Z|_|\\-)+\]\{([1-9]\d?)(?:,([1-9]\d?))?\}
 export function compileRule(def: Pick<RuleDef, "kind" | "pattern">): Compiled {
   const pattern = def.pattern.trim();
   if (!pattern) return { ok: false, error: "Enter a path pattern." };
-  if (pattern.length > MAX_PATTERN_LENGTH) return { ok: false, error: `Use at most ${MAX_PATTERN_LENGTH} characters.` };
+  if (pattern.length > MAX_PATTERN_LENGTH) {
+    return { ok: false, error: `Use at most ${MAX_PATTERN_LENGTH} characters.` };
+  }
   if (def.kind === "regex") return compileRegex(pattern);
-  if (!validPath(pattern) || pattern === "/") return { ok: false, error: "Start with / and enter a valid path pattern." };
+  if (!validPath(pattern) || pattern === "/") {
+    return { ok: false, error: "Start with / and enter a valid path pattern." };
+  }
   const parts = segmentsOf(pattern);
-  if (parts.length > MAX_SEGMENTS) return { ok: false, error: `Use at most ${MAX_SEGMENTS} segments.` };
+  if (parts.length > MAX_SEGMENTS) {
+    return { ok: false, error: `Use at most ${MAX_SEGMENTS} segments.` };
+  }
   const tests: ((value: string) => boolean)[] = [];
   let variables = 0;
   for (const part of parts) {
@@ -119,7 +147,10 @@ export function compileRule(def: Pick<RuleDef, "kind" | "pattern">): Compiled {
     } else if (LITERAL.test(part)) {
       tests.push((value) => value === part);
     } else {
-      return { ok: false, error: `“${part.slice(0, 20)}” has characters a path pattern cannot use.` };
+      return {
+        ok: false,
+        error: `“${part.slice(0, 20)}” has characters a path pattern cannot use.`,
+      };
     }
   }
   if (!variables) return { ok: false, error: "Add at least one {name} or * segment." };
@@ -132,9 +163,13 @@ function matchSegments(path: string, tests: ((value: string) => boolean)[]) {
 }
 
 function compileRegex(pattern: string): Compiled {
-  if (!pattern.startsWith("^/") || !pattern.endsWith("$")) return { ok: false, error: "Anchor the regex with ^/ and $. Use a simple, bounded pattern." };
+  if (!pattern.startsWith("^/") || !pattern.endsWith("$")) {
+    return { ok: false, error: "Anchor the regex with ^/ and $. Use a simple, bounded pattern." };
+  }
   const parts = segmentsOf(pattern.slice(1, -1));
-  if (!parts.length || parts.length > MAX_SEGMENTS) return { ok: false, error: `Use between 1 and ${MAX_SEGMENTS} segments.` };
+  if (parts.length === 0 || parts.length > MAX_SEGMENTS) {
+    return { ok: false, error: `Use between 1 and ${MAX_SEGMENTS} segments.` };
+  }
   const tests: ((value: string) => boolean)[] = [];
   for (const part of parts) {
     if (LITERAL.test(part)) {
@@ -143,7 +178,10 @@ function compileRegex(pattern: string): Compiled {
     }
     const m = BOUNDED_CLASS.exec(part);
     if (!m || (m[2] && Number(m[2]) < Number(m[1]))) {
-      return { ok: false, error: "This pattern is too complex. Use a bounded class such as [0-9]{1,8} per segment." };
+      return {
+        ok: false,
+        error: "This pattern is too complex. Use a bounded class such as [0-9]{1,8} per segment.",
+      };
     }
     const re = new RegExp(`^${part}$`);
     tests.push((value) => re.test(value));
@@ -156,7 +194,7 @@ export function validateName(name: string): string | null {
   if (!n) return "Give the group a name.";
   if (n.length > MAX_NAME_LENGTH) return `Use at most ${MAX_NAME_LENGTH} characters.`;
   // oxlint-disable-next-line no-control-regex -- this check exists to find control characters in a name
-  if (/[\u0000-\u001f\u007f]/.test(n)) return "The name cannot contain control characters.";
+  if (/[\u0000-\u001F\u007F]/.test(n)) return "The name cannot contain control characters.";
   return null;
 }
 
@@ -178,7 +216,12 @@ export function buildResolver(rules: GroupRule[], learned: Learned = new Set()):
 export type Resolution = { template: string; source: Source; name?: string; ruleId?: string };
 
 /** Explicit rules first, then learned positions, then formats. `at` is a time in ms; rules saved without regroup only apply from their start. */
-export function resolvePath(resolver: Resolver, method: string, path: string, at?: number): Resolution {
+export function resolvePath(
+  resolver: Resolver,
+  method: string,
+  path: string,
+  at?: number,
+): Resolution {
   for (const { rule, test } of resolver.rules) {
     if (at !== undefined && rule.appliesFrom > at) continue;
     if ((rule.method === ANY || rule.method === method) && test(path)) {
@@ -206,7 +249,12 @@ export type Preview = {
 const SHOWN = 5;
 
 /** What a rule would do to traffic seen so far. `existing` are the rules already saved. */
-export function previewRule(def: RuleDef, rows: RawRow[], existing: GroupRule[], learned: Learned = new Set()): Preview {
+export function previewRule(
+  def: RuleDef,
+  rows: RawRow[],
+  existing: GroupRule[],
+  learned: Learned = new Set(),
+): Preview {
   const compiled = compileRule(def);
   if (!compiled.ok) throw new Error(compiled.error);
   const resolver = buildResolver(existing, learned);
@@ -224,9 +272,18 @@ export function previewRule(def: RuleDef, rows: RawRow[], existing: GroupRule[],
   for (const r of matched) {
     const res = resolvePath(resolver, r.method, r.path);
     const isOverlap = res.source === "Auto" || res.name;
-    if (isOverlap) overlaps.set(`${res.source}|${res.name ?? res.template}`, { source: res.source, label: res.name ?? res.template });
+    if (isOverlap) {
+      overlaps.set(`${res.source}|${res.name ?? res.template}`, {
+        source: res.source,
+        label: res.name ?? res.template,
+      });
+    }
   }
-  const top = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1]).slice(0, SHOWN).map(([p]) => p);
+  const top = (m: Map<string, number>) =>
+    [...m]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, SHOWN)
+      .map(([p]) => p);
   return {
     requests: matched.reduce((n, r) => n + r.requests, 0),
     paths: matchedPaths.size,
@@ -252,14 +309,17 @@ function numericHint(pattern: string, matchedPaths: string[]): Preview["numericH
     const values = new Set(matchedPaths.map((p) => segmentsOf(p)[i]));
     const words = [...values].filter(isRouteWord);
     const rest = [...values].filter((v) => !isRouteWord(v));
-    if (!words.length || !rest.length || !rest.every((v) => /^\d{1,99}$/.test(v))) return null;
+    if (words.length === 0 || rest.length === 0 || !rest.every((v) => /^\d{1,99}$/.test(v)))
+      return null;
     const longest = Math.max(...rest.map((v) => v.length));
     out.push(`[0-9]{1,${Math.min(99, Math.max(longest, 1))}}`);
     hinted = true;
   }
   if (!hinted) return null;
   const regex = `^/${out.join("/")}$`;
-  return compileRule({ kind: "regex", pattern: regex }).ok ? { kind: "regex", pattern: regex } : null;
+  return compileRule({ kind: "regex", pattern: regex }).ok
+    ? { kind: "regex", pattern: regex }
+    : null;
 }
 
 // ---- Drafts from samples -----------------------------------------------------------------------------
@@ -267,14 +327,29 @@ function numericHint(pattern: string, matchedPaths: string[]): Preview["numericH
 export type SampleSegment = { text: string; variable: boolean };
 
 /** 3–5 different example paths with the same shape → fixed and variable segments. */
-export function inferFromSamples(samples: string[]): { ok: true; segments: SampleSegment[]; pattern: string } | { ok: false; error: string } {
+export function inferFromSamples(
+  samples: string[],
+): { ok: true; segments: SampleSegment[]; pattern: string } | { ok: false; error: string } {
   const paths = [...new Set(samples.map((s) => s.trim()).filter(Boolean))];
   const tokens = paths.map(segmentsOf);
-  if (paths.length < 3 || paths.length > 5 || !paths.every(validPath) || tokens.some((t) => t.length !== tokens[0].length)) {
+  if (
+    paths.length < 3 ||
+    paths.length > 5 ||
+    !paths.every(validPath) ||
+    tokens.some((t) => t.length !== tokens[0].length)
+  ) {
     return { ok: false, error: "Use 3 to 5 different paths with the same number of segments." };
   }
-  const segments = tokens[0].map((text, i) => ({ text, variable: tokens.some((t) => t[i] !== text) }));
-  if (!segments.some((s) => s.variable)) return { ok: false, error: "The paths are identical. Use different values for the part that changes." };
+  const segments = tokens[0].map((text, i) => ({
+    text,
+    variable: tokens.some((t) => t[i] !== text),
+  }));
+  if (!segments.some((s) => s.variable)) {
+    return {
+      ok: false,
+      error: "The paths are identical. Use different values for the part that changes.",
+    };
+  }
   return { ok: true, segments, pattern: patternFromSegments(segments) };
 }
 

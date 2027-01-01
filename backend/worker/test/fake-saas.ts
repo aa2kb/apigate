@@ -6,7 +6,13 @@ export function createFakeSaas() {
   let next = 0;
   const client: SaasClient = {
     async create(hostname) {
-      const h = { id: `cf_${++next}`, hostname, status: "pending" as const, sslStatus: "pending_validation", errors: [] };
+      const h = {
+        id: `cf_${++next}`,
+        hostname,
+        status: "pending" as const,
+        sslStatus: "pending_validation",
+        errors: [],
+      };
       hostnames.set(h.id, h);
       return h;
     },
@@ -22,7 +28,9 @@ export function createFakeSaas() {
     hostnames,
     /** Marks the hostname active, as Cloudflare does once the CNAME points to us. */
     activate(hostname: string) {
-      for (const h of hostnames.values()) if (h.hostname === hostname) Object.assign(h, { status: "active", sslStatus: "active" });
+      for (const h of hostnames.values()) {
+        if (h.hostname === hostname) Object.assign(h, { status: "active", sslStatus: "active" });
+      }
     },
   };
 }

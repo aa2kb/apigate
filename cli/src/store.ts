@@ -14,7 +14,12 @@ export type Store = { defaultWorkspace?: string; workspaces: Record<string, Conf
 export const LEGACY_WORKSPACE = "default";
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const FIELDS: Record<string, keyof Config> = { url: "url", token: "token", team: "team", gateway_key: "gatewayKey" };
+const FIELDS: Record<string, keyof Config> = {
+  url: "url",
+  token: "token",
+  team: "team",
+  gateway_key: "gatewayKey",
+};
 const FIELD_ORDER: (keyof Config)[] = ["url", "token", "team", "gatewayKey"];
 
 export class StoreError extends Error {}
@@ -67,7 +72,9 @@ function key(text: string, line: number): string {
 /** Parses block mappings whose leaves are strings. Anything else (lists, tabs, odd indentation) is an error. */
 function parseTree(text: string): Tree {
   const root: Tree = {};
-  const stack: { indent: number; childIndent?: number; node: Tree }[] = [{ indent: -1, node: root }];
+  const stack: { indent: number; childIndent?: number; node: Tree }[] = [
+    { indent: -1, node: root },
+  ];
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
   lines.forEach((raw, i) => {
     const n = i + 1;
@@ -80,9 +87,13 @@ function parseTree(text: string): Tree {
     while (stack.length > 1 && stack[stack.length - 1].indent >= indent) stack.pop();
     const parent = stack[stack.length - 1];
     if (parent.childIndent === undefined) parent.childIndent = indent;
-    else if (parent.childIndent !== indent) throw new StoreError(`line ${n}: unexpected indentation`);
+    else if (parent.childIndent !== indent) {
+      throw new StoreError(`line ${n}: unexpected indentation`);
+    }
     const name = key(m[1], n);
-    if (Object.hasOwn(parent.node, name)) throw new StoreError(`line ${n}: "${name}" appears twice`);
+    if (Object.hasOwn(parent.node, name)) {
+      throw new StoreError(`line ${n}: "${name}" appears twice`);
+    }
     const rest = (m[2] ?? "").trim();
     if (rest === "" || rest.startsWith("#")) {
       const child: Tree = {};
@@ -100,7 +111,9 @@ export function parseStore(text: string): Store {
   const store: Store = { workspaces: {} };
   const def = tree.default_workspace;
   if (def !== undefined && def !== null) {
-    if (typeof def !== "string" || !validName(def)) throw new StoreError("default_workspace must be a workspace name");
+    if (typeof def !== "string" || !validName(def)) {
+      throw new StoreError("default_workspace must be a workspace name");
+    }
     store.defaultWorkspace = def;
   }
   const list = tree.workspaces;
@@ -109,11 +122,15 @@ export function parseStore(text: string): Store {
     for (const [name, entry] of Object.entries(list)) {
       if (!validName(name)) throw new StoreError(`"${name}" is not a valid workspace name`);
       const config: Config = {};
-      if (entry !== null && typeof entry !== "object") throw new StoreError(`workspace "${name}" must hold url, token, team or gateway_key`);
+      if (entry !== null && typeof entry !== "object") {
+        throw new StoreError(`workspace "${name}" must hold url, token, team or gateway_key`);
+      }
       for (const [field, value] of Object.entries(entry ?? {})) {
         const prop = FIELDS[field];
         if (!prop || value === null) continue;
-        if (typeof value !== "string") throw new StoreError(`workspace "${name}": ${field} must be a text value`);
+        if (typeof value !== "string") {
+          throw new StoreError(`workspace "${name}": ${field} must be a text value`);
+        }
         config[prop] = value;
       }
       store.workspaces[name] = config;
@@ -124,16 +141,18 @@ export function parseStore(text: string): Store {
 
 /** Writes `config.yaml`. Values are double-quoted, so tokens never need escaping rules of their own. */
 export function formatStore(store: Store): string {
-  const lines = ["# APIGate CLI sign-ins (https://apigate.dev/docs/cli/workspaces). Private: keep this file mode 600."];
+  const lines = [
+    "# APIGate CLI sign-ins (https://apigate.dev/docs/cli/workspaces). Private: keep this file mode 600.",
+  ];
   if (store.defaultWorkspace) lines.push(`default_workspace: ${store.defaultWorkspace}`);
   const names = Object.keys(store.workspaces).sort();
-  if (!names.length) lines.push("workspaces: {}");
+  if (names.length === 0) lines.push("workspaces: {}");
   else lines.push("workspaces:");
   for (const name of names) {
     if (!validName(name)) throw new StoreError(`"${name}" is not a valid workspace name`);
     const config = store.workspaces[name];
     const fields = FIELD_ORDER.filter((f) => typeof config[f] === "string" && config[f] !== "");
-    if (!fields.length) {
+    if (fields.length === 0) {
       lines.push(`  ${name}: {}`);
       continue;
     }
@@ -149,8 +168,10 @@ export function formatStore(store: Store): string {
 /** The older `~/.config/apigate/config.json` single login, as the store it becomes (nothing when it held nothing). */
 export function fromLegacy(legacy: Config): Store {
   const config: Config = {};
-  for (const f of FIELD_ORDER) if (typeof legacy[f] === "string" && legacy[f]) config[f] = legacy[f];
-  if (!Object.keys(config).length) return { workspaces: {} };
+  for (const f of FIELD_ORDER) {
+    if (typeof legacy[f] === "string" && legacy[f]) config[f] = legacy[f];
+  }
+  if (Object.keys(config).length === 0) return { workspaces: {} };
   return { defaultWorkspace: LEGACY_WORKSPACE, workspaces: { [LEGACY_WORKSPACE]: config } };
 }
 
@@ -166,9 +187,15 @@ export function parseFolderFile(text: string): string {
     throw new StoreError(`.apigate in this folder: ${(error as Error).message}`);
   }
   const name = tree.workspace;
-  if (typeof name !== "string" || !validName(name)) throw new StoreError('.apigate in this folder must contain "workspace: <name>"');
+  if (typeof name !== "string" || !validName(name)) {
+    throw new StoreError('.apigate in this folder must contain "workspace: <name>"');
+  }
   const other = Object.keys(tree).filter((k) => k !== "workspace");
-  if (other.length) throw new StoreError(`.apigate in this folder may only name a workspace (found ${other.join(", ")})`);
+  if (other.length > 0) {
+    throw new StoreError(
+      `.apigate in this folder may only name a workspace (found ${other.join(", ")})`,
+    );
+  }
   return name;
 }
 

@@ -10,7 +10,12 @@ import type { Bindings } from "../types";
 export type HostnameStatus = "pending" | "active" | "failed";
 
 /** What APIGate keeps from a Cloudflare custom hostname. */
-export type SaasHostname = { id: string; status: HostnameStatus; sslStatus: string | null; errors: string[] };
+export type SaasHostname = {
+  id: string;
+  status: HostnameStatus;
+  sslStatus: string | null;
+  errors: string[];
+};
 
 export interface SaasClient {
   create(hostname: string): Promise<SaasHostname>;
@@ -26,12 +31,21 @@ type CfHostname = {
 };
 
 const FAILED_HOSTNAME = new Set(["blocked", "moved", "deleted", "test_failed"]);
-const FAILED_SSL = new Set(["validation_timed_out", "issuance_timed_out", "deployment_timed_out", "expired", "deleted"]);
+const FAILED_SSL = new Set([
+  "validation_timed_out",
+  "issuance_timed_out",
+  "deployment_timed_out",
+  "expired",
+  "deleted",
+]);
 
 /** Maps a Cloudflare custom hostname to pending / active / failed. */
 export function toSaasHostname(h: CfHostname): SaasHostname {
   const ssl = h.ssl?.status ?? null;
-  const errors = [...(h.verification_errors ?? []), ...(h.ssl?.validation_errors ?? []).map((e) => e.message ?? "")].filter(Boolean);
+  const errors = [
+    ...(h.verification_errors ?? []),
+    ...(h.ssl?.validation_errors ?? []).map((e) => e.message ?? ""),
+  ].filter(Boolean);
   let status: HostnameStatus = "pending";
   if (h.status === "active" && ssl === "active") status = "active";
   else if (FAILED_HOSTNAME.has(h.status ?? "") || FAILED_SSL.has(ssl ?? "")) status = "failed";
@@ -41,9 +55,19 @@ export function toSaasHostname(h: CfHostname): SaasHostname {
 type FetchFn = typeof fetch;
 
 /** Client for the Custom Hostnames API. `fetchFn` is replaceable in tests. */
-export function createCloudflareSaas(token: string, zoneId: string, fetchFn: FetchFn = fetch): SaasClient {
+export function createCloudflareSaas(
+  token: string,
+  zoneId: string,
+  fetchFn: FetchFn = fetch,
+): SaasClient {
   const base = `https://api.cloudflare.com/client/v4/zones/${zoneId}/custom_hostnames`;
-  async function call(path: string, init: RequestInit = {}): Promise<{ status: number; body: { success?: boolean; result?: CfHostname; errors?: { message: string }[] } }> {
+  async function call(
+    path: string,
+    init: RequestInit = {},
+  ): Promise<{
+    status: number;
+    body: { success?: boolean; result?: CfHostname; errors?: { message: string }[] };
+  }> {
     const res = await fetchFn(`${base}${path}`, {
       ...init,
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
@@ -51,13 +75,20 @@ export function createCloudflareSaas(token: string, zoneId: string, fetchFn: Fet
     return { status: res.status, body: (await res.json().catch(() => ({}))) as never };
   }
   const failure = (body: { errors?: { message: string }[] }) =>
-    new HttpError(502, "cloudflare_error", body.errors?.[0]?.message ?? "Cloudflare didn't accept this domain");
+    new HttpError(
+      502,
+      "cloudflare_error",
+      body.errors?.[0]?.message ?? "Cloudflare didn't accept this domain",
+    );
 
   return {
     async create(hostname) {
       const { body } = await call("", {
         method: "POST",
-        body: JSON.stringify({ hostname, ssl: { method: "http", type: "dv", settings: { min_tls_version: "1.2" } } }),
+        body: JSON.stringify({
+          hostname,
+          ssl: { method: "http", type: "dv", settings: { min_tls_version: "1.2" } },
+        }),
       });
       if (!body.success || !body.result) throw failure(body);
       return toSaasHostname(body.result);
@@ -78,7 +109,12 @@ export function createCloudflareSaas(token: string, zoneId: string, fetchFn: Fet
 /** Local stand-in: hostnames are active immediately. */
 export function createSimulatedSaas(): SaasClient {
   return {
-    create: async () => ({ id: `sim_${randomId(16)}`, status: "active", sslStatus: "active", errors: [] }),
+    create: async () => ({
+      id: `sim_${randomId(16)}`,
+      status: "active",
+      sslStatus: "active",
+      errors: [],
+    }),
     get: async (id) => ({ id, status: "active", sslStatus: "active", errors: [] }),
     remove: async () => undefined,
   };
@@ -87,6 +123,8 @@ export function createSimulatedSaas(): SaasClient {
 /** The client for this environment; fails clearly when production isn't configured. */
 export function saasClient(env: Bindings): SaasClient {
   if (env.SAAS_MODE === "simulate") return createSimulatedSaas();
-  if (!env.CF_SAAS_TOKEN || !env.CF_ZONE_ID) throw new HttpError(502, "not_configured", "Custom domains aren't set up on this server");
+  if (!env.CF_SAAS_TOKEN || !env.CF_ZONE_ID) {
+    throw new HttpError(502, "not_configured", "Custom domains aren't set up on this server");
+  }
   return createCloudflareSaas(env.CF_SAAS_TOKEN, env.CF_ZONE_ID);
 }

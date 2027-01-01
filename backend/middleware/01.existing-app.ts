@@ -6,6 +6,7 @@
  * the rest come from the built files (the prerendered public pages) and unknown paths get the real 404 page.
  */
 import { defineMiddleware } from "void";
+
 import { forwardToExistingApp } from "../worker/bridge";
 import { consoleShell } from "../worker/console-shell";
 

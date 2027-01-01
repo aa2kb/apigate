@@ -12,7 +12,8 @@
  */
 import { hostOf } from "./lib/hostnames";
 
-const CONNECT_DONE_PATH = "/connect/done", SIGN_IN_PATH = "/sign-in";
+const CONNECT_DONE_PATH = "/connect/done";
+const SIGN_IN_PATH = "/sign-in";
 
 /** The prerendered file the console is served from (a `.html` file, so no trailing-slash redirect). */
 export const APP_SHELL_PATH = "/app-shell";
@@ -45,7 +46,11 @@ export function isConsolePath(pathname: string, surface: Surface = "single"): bo
 
 /** A page address (not a file, not Vite's or Void's own): the paths `vite dev` answers with index.html. */
 function isPagePath(pathname: string): boolean {
-  return !pathname.startsWith("/@") && !pathname.startsWith("/__") && !pathname.slice(pathname.lastIndexOf("/")).includes(".");
+  return (
+    !pathname.startsWith("/@") &&
+    !pathname.startsWith("/__") &&
+    !pathname.slice(pathname.lastIndexOf("/")).includes(".")
+  );
 }
 
 function html(body: BodyInit | null, status: number, from: Headers, robots: string): Response {
@@ -62,22 +67,50 @@ function html(body: BodyInit | null, status: number, from: Headers, robots: stri
  * `vite dev` has no prerendered files and does not build the shell: there every page address gets index.html (the
  * single page app, which picks the landing page or the app by host: console app/surface.ts).
  */
-export async function consoleShell(request: Request, env: HostEnv & { ASSETS?: Pick<Fetcher, "fetch"> }): Promise<Response | null> {
+export async function consoleShell(
+  request: Request,
+  env: HostEnv & { ASSETS?: Pick<Fetcher, "fetch"> },
+): Promise<Response | null> {
   if ((request.method !== "GET" && request.method !== "HEAD") || !env.ASSETS) return null;
   const url = new URL(request.url);
-  const dev = import.meta.env?.DEV && isPagePath(url.pathname) && (request.headers.get("accept") ?? "").includes("text/html");
+  const dev =
+    import.meta.env?.DEV &&
+    isPagePath(url.pathname) &&
+    (request.headers.get("accept") ?? "").includes("text/html");
   if (dev) {
-    const index = await env.ASSETS.fetch(new Request(new URL("/index.html", url), { method: request.method }));
-    return index.status === 200 ? new Response(index.body, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } }) : null;
+    const index = await env.ASSETS.fetch(
+      new Request(new URL("/index.html", url), { method: request.method }),
+    );
+    return index.status === 200
+      ? new Response(index.body, {
+          status: 200,
+          headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+        })
+      : null;
   }
   const surface = surfaceOf(url.hostname, env);
   if (!isConsolePath(url.pathname, surface)) {
     if (surface !== "app" || !isPagePath(url.pathname)) return null;
     // The app host shows no public pages: any other page address is the real 404.
-    const missing = await env.ASSETS.fetch(new Request(new URL(NOT_FOUND_PATH, url), { method: request.method, headers: { accept: "text/html" } }));
-    return html(missing.status === 200 ? missing.body : "Not found", 404, missing.headers, "noindex");
+    const missing = await env.ASSETS.fetch(
+      new Request(new URL(NOT_FOUND_PATH, url), {
+        method: request.method,
+        headers: { accept: "text/html" },
+      }),
+    );
+    return html(
+      missing.status === 200 ? missing.body : "Not found",
+      404,
+      missing.headers,
+      "noindex",
+    );
   }
-  const asset = await env.ASSETS.fetch(new Request(new URL(APP_SHELL_PATH, url), { method: request.method, headers: { accept: "text/html" } }));
+  const asset = await env.ASSETS.fetch(
+    new Request(new URL(APP_SHELL_PATH, url), {
+      method: request.method,
+      headers: { accept: "text/html" },
+    }),
+  );
   if (asset.status !== 200) return null;
   return html(asset.body, 200, asset.headers, "noindex");
 }

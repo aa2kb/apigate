@@ -1,7 +1,10 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
+
 import type { Db } from "../../db/client";
-import { connectionTokens, connections, integrations, type Connection, type OAuthTokenRow } from "../../db/schema";
-import { encryptedLength, type Cipher } from "../lib/crypto";
+import { connectionTokens, connections, integrations } from "../../db/schema";
+import type { Connection, OAuthTokenRow } from "../../db/schema";
+import { encryptedLength } from "../lib/crypto";
+import type { Cipher } from "../lib/crypto";
 import { badRequest, conflict, notFound } from "../lib/errors";
 import { newId } from "../lib/ids";
 import { now } from "../lib/time";
@@ -38,7 +41,12 @@ export type ConnectionDto = {
   scope: string | null;
   account: { userId: string | null; name: string | null; email: string | null } | null;
   callbackUrl: string;
-  token: { expiresAt: number; refreshedAt: number; refreshFailures: number; lastError: string | null } | null;
+  token: {
+    expiresAt: number;
+    refreshedAt: number;
+    refreshFailures: number;
+    lastError: string | null;
+  } | null;
   /** The endpoints that use this connection. */
   endpoints: ConnectionEndpoint[];
   createdAt: number;
@@ -48,7 +56,11 @@ export type ConnectionDto = {
 };
 
 export function requireProvider(id: string): OAuthProvider {
-  if (isStaticProvider(id)) throw conflict("This connection uses a saved credential: there is no sign-in, token or test call.");
+  if (isStaticProvider(id)) {
+    throw conflict(
+      "This connection uses a saved credential: there is no sign-in, token or test call.",
+    );
+  }
   const provider = getProvider(id);
   if (!provider) throw badRequest(`Unknown provider "${id}"`);
   return provider;
@@ -57,7 +69,7 @@ export function requireProvider(id: string): OAuthProvider {
 /** "abcd…wxyz" so people can tell keys apart without exposing them. */
 export function hint(value: string | null): string | null {
   if (!value) return null;
-  return value.length <= 8 ? "…" + value.slice(-2) : `${value.slice(0, 4)}…${value.slice(-4)}`;
+  return value.length <= 8 ? `…${value.slice(-2)}` : `${value.slice(0, 4)}…${value.slice(-4)}`;
 }
 
 /** Host of the connection's allowed upstream URL (providerConfig.apiBaseUrl), lower case; null when not set or not a URL. */
@@ -71,7 +83,12 @@ export function allowedHostOf(config: Connection["providerConfig"]): string | nu
   }
 }
 
-export function toConnectionDto(c: Connection, token: OAuthTokenRow | null | undefined, endpoints: ConnectionEndpoint[], publicUrl: string): ConnectionDto {
+export function toConnectionDto(
+  c: Connection,
+  token: OAuthTokenRow | null | undefined,
+  endpoints: ConnectionEndpoint[],
+  publicUrl: string,
+): ConnectionDto {
   return {
     id: c.id,
     teamId: c.teamId,
@@ -86,9 +103,19 @@ export function toConnectionDto(c: Connection, token: OAuthTokenRow | null | und
     providerConfig: c.providerConfig,
     allowedHost: allowedHostOf(c.providerConfig),
     scope: c.providerConfig?.scope?.trim() || null,
-    account: c.accountUserId || c.accountName ? { userId: c.accountUserId, name: c.accountName, email: c.accountEmail } : null,
+    account:
+      c.accountUserId || c.accountName
+        ? { userId: c.accountUserId, name: c.accountName, email: c.accountEmail }
+        : null,
     callbackUrl: callbackUrl(publicUrl, c.teamId, c.id),
-    token: token ? { expiresAt: token.accessExpiresAt, refreshedAt: token.refreshedAt, refreshFailures: token.refreshFailures, lastError: token.lastError } : null,
+    token: token
+      ? {
+          expiresAt: token.accessExpiresAt,
+          refreshedAt: token.refreshedAt,
+          refreshFailures: token.refreshFailures,
+          lastError: token.lastError,
+        }
+      : null,
     endpoints,
     createdAt: c.createdAt,
     updatedAt: c.updatedAt,
@@ -98,7 +125,9 @@ export function toConnectionDto(c: Connection, token: OAuthTokenRow | null | und
 }
 
 /** True when every required field of the provider is filled in. */
-export function isComplete(c: Pick<Connection, "provider" | "clientId" | "clientSecretEnc" | "providerConfig">): boolean {
+export function isComplete(
+  c: Pick<Connection, "provider" | "clientId" | "clientSecretEnc" | "providerConfig">,
+): boolean {
   if (isStaticProvider(c.provider)) return staticProblem(c) === null;
   const provider = getProvider(c.provider);
   if (!provider || !c.clientId || !c.clientSecretEnc) return false;
@@ -110,7 +139,9 @@ export function isComplete(c: Pick<Connection, "provider" | "clientId" | "client
 function validate(patch: ConnectionPatch): void {
   if (patch.name !== undefined && !patch.name.trim()) throw badRequest("Name can't be empty");
   for (const [key, value] of Object.entries(patch.providerConfig ?? {})) {
-    if (key.endsWith("Url") && value && !value.startsWith("https://")) throw badRequest(`${key} must be an https:// URL`);
+    if (key.endsWith("Url") && value && !value.startsWith("https://")) {
+      throw badRequest(`${key} must be an https:// URL`);
+    }
     if (key === "apiBaseUrl" && value) {
       try {
         const url = new URL(value);
@@ -129,12 +160,23 @@ function secretDestination(provider: string, config: Connection["providerConfig"
   // A saved API key, token or password goes only to the allowed host.
   if (isStaticProvider(provider)) return JSON.stringify([allowedHostOf(config)]);
   const urls = Object.entries(config ?? {}).filter(([key, value]) => key.endsWith("Url") && value);
-  return JSON.stringify([urls.sort(([a], [b]) => a.localeCompare(b)), config?.clientAuth === "basic" ? "basic" : "body"]);
+  return JSON.stringify([
+    urls.sort(([a], [b]) => a.localeCompare(b)),
+    config?.clientAuth === "basic" ? "basic" : "body",
+  ]);
 }
 
 export async function createConnection(
   db: Db,
-  input: { teamId: string; name: string; provider?: string; createdBy: string; clientId?: string; clientSecret?: string; providerConfig?: Record<string, string> | null },
+  input: {
+    teamId: string;
+    name: string;
+    provider?: string;
+    createdBy: string;
+    clientId?: string;
+    clientSecret?: string;
+    providerConfig?: Record<string, string> | null;
+  },
   cipher: Cipher,
 ): Promise<Connection> {
   const provider = input.provider ?? "oauth2";
@@ -151,7 +193,9 @@ export async function createConnection(
     name,
     status: "draft" as Connection["status"],
     clientId: input.clientId?.trim() || null,
-    clientSecretEnc: input.clientSecret?.trim() ? await cipher.encrypt(input.clientSecret.trim()) : null,
+    clientSecretEnc: input.clientSecret?.trim()
+      ? await cipher.encrypt(input.clientSecret.trim())
+      : null,
     providerConfig: input.providerConfig ?? null,
     createdBy: input.createdBy,
     createdAt: t,
@@ -169,9 +213,20 @@ export async function createConnection(
 
 /** The endpoints of a team that use each connection. */
 async function usedBy(db: Db, teamId: string): Promise<Map<string, ConnectionEndpoint[]>> {
-  const rows = await db.select({ id: integrations.id, name: integrations.name, connectionId: integrations.connectionId }).from(integrations).where(eq(integrations.teamId, teamId)).orderBy(asc(integrations.name));
+  const rows = await db
+    .select({
+      id: integrations.id,
+      name: integrations.name,
+      connectionId: integrations.connectionId,
+    })
+    .from(integrations)
+    .where(eq(integrations.teamId, teamId))
+    .orderBy(asc(integrations.name));
   const map = new Map<string, ConnectionEndpoint[]>();
-  for (const r of rows) if (r.connectionId) map.set(r.connectionId, [...(map.get(r.connectionId) ?? []), { id: r.id, name: r.name }]);
+  for (const r of rows) {
+    if (r.connectionId)
+      map.set(r.connectionId, [...(map.get(r.connectionId) ?? []), { id: r.id, name: r.name }]);
+  }
   return map;
 }
 
@@ -198,14 +253,21 @@ export async function getConnection(db: Db, teamId: string, connectionId: string
     .leftJoin(connectionTokens, eq(connectionTokens.connectionId, connections.id))
     .where(and(eq(connections.id, connectionId), eq(connections.teamId, teamId)));
   if (!row) throw notFound("Connection");
-  const endpoints = await db.select({ id: integrations.id, name: integrations.name }).from(integrations).where(eq(integrations.connectionId, connectionId)).orderBy(asc(integrations.name));
+  const endpoints = await db
+    .select({ id: integrations.id, name: integrations.name })
+    .from(integrations)
+    .where(eq(integrations.connectionId, connectionId))
+    .orderBy(asc(integrations.name));
   return { ...row, endpoints };
 }
 
 /** The connections with these ids (any team): for the endpoint DTOs. */
 export async function connectionsByIds(db: Db, ids: string[]): Promise<Map<string, Connection>> {
-  if (!ids.length) return new Map();
-  const rows = await db.select().from(connections).where(inArray(connections.id, [...new Set(ids)]));
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .select()
+    .from(connections)
+    .where(inArray(connections.id, [...new Set(ids)]));
   return new Map(rows.map((c) => [c.id, c]));
 }
 
@@ -214,23 +276,42 @@ export async function connectionsByIds(db: Db, ids: string[]): Promise<Map<strin
  * A change of destination without a new client secret removes the saved one, so an admin can't have it sent to a server of their choice.
  * The allowed host can't move away from endpoints that still use the connection.
  */
-export async function updateConnection(db: Db, current: Connection, patch: ConnectionPatch, cipher: Cipher): Promise<{ connection: Connection; disconnected: boolean }> {
+export async function updateConnection(
+  db: Db,
+  current: Connection,
+  patch: ConnectionPatch,
+  cipher: Cipher,
+): Promise<{ connection: Connection; disconnected: boolean }> {
   const isStatic = isStaticProvider(current.provider);
   if (!isStatic) requireProvider(current.provider);
   validate(patch);
-  const providerConfig = patch.providerConfig === undefined ? current.providerConfig : patch.providerConfig;
+  const providerConfig =
+    patch.providerConfig === undefined ? current.providerConfig : patch.providerConfig;
   const newHost = allowedHostOf(providerConfig);
   if (newHost !== allowedHostOf(current.providerConfig)) {
-    const users = await db.select({ name: integrations.name, upstreamUrl: integrations.upstreamUrl }).from(integrations).where(eq(integrations.connectionId, current.id));
+    const users = await db
+      .select({ name: integrations.name, upstreamUrl: integrations.upstreamUrl })
+      .from(integrations)
+      .where(eq(integrations.connectionId, current.id));
     const stranded = users.filter((u) => u.upstreamUrl && hostOfUrl(u.upstreamUrl) !== newHost);
-    if (stranded.length) throw conflict(`${stranded.length === 1 ? `Endpoint "${stranded[0].name}" uses` : `${stranded.length} endpoints use`} this connection on its current host. Move ${stranded.length === 1 ? "it" : "them"} to another connection first.`);
+    if (stranded.length > 0) {
+      throw conflict(
+        `${stranded.length === 1 ? `Endpoint "${stranded[0].name}" uses` : `${stranded.length} endpoints use`} this connection on its current host. Move ${stranded.length === 1 ? "it" : "them"} to another connection first.`,
+      );
+    }
   }
-  const keptSecret = secretDestination(current.provider, providerConfig) === secretDestination(current.provider, current.providerConfig) ? current.clientSecretEnc : null;
+  const keptSecret =
+    secretDestination(current.provider, providerConfig) ===
+    secretDestination(current.provider, current.providerConfig)
+      ? current.clientSecretEnc
+      : null;
   const next: Connection = {
     ...current,
     name: patch.name?.trim() ?? current.name,
     clientId: patch.clientId?.trim() ?? current.clientId,
-    clientSecretEnc: patch.clientSecret ? await cipher.encrypt(patch.clientSecret.trim()) : keptSecret,
+    clientSecretEnc: patch.clientSecret
+      ? await cipher.encrypt(patch.clientSecret.trim())
+      : keptSecret,
     providerConfig,
     updatedAt: now(),
   };
@@ -240,7 +321,11 @@ export async function updateConnection(db: Db, current: Connection, patch: Conne
     if (problem) throw badRequest(problem);
     next.status = "connected";
     next.connectedAt = current.connectedAt ?? next.updatedAt;
-    const [saved] = await db.update(connections).set(next).where(eq(connections.id, current.id)).returning();
+    const [saved] = await db
+      .update(connections)
+      .set(next)
+      .where(eq(connections.id, current.id))
+      .returning();
     return { connection: saved, disconnected: false };
   }
   const credentialsChanged = CREDENTIAL_KEYS.some((k) => patch[k] !== undefined);
@@ -248,24 +333,48 @@ export async function updateConnection(db: Db, current: Connection, patch: Conne
   const disconnected = credentialsChanged && wasConnected;
   if (disconnected || !isComplete(next)) next.status = isComplete(next) ? "ready" : "draft";
   else if (current.status === "draft") next.status = "ready";
-  if (disconnected) await db.delete(connectionTokens).where(eq(connectionTokens.connectionId, current.id));
-  const [row] = await db.update(connections).set(next).where(eq(connections.id, current.id)).returning();
+  if (disconnected) {
+    await db.delete(connectionTokens).where(eq(connectionTokens.connectionId, current.id));
+  }
+  const [row] = await db
+    .update(connections)
+    .set(next)
+    .where(eq(connections.id, current.id))
+    .returning();
   return { connection: row, disconnected };
 }
 
 /** Deleting a connection is refused while endpoints use it: their authentication would silently disappear. */
 export async function deleteConnection(db: Db, connectionId: string): Promise<void> {
-  const used = await db.select({ name: integrations.name }).from(integrations).where(eq(integrations.connectionId, connectionId));
-  if (used.length) throw conflict(`${used.length === 1 ? `Endpoint "${used[0].name}" uses` : `${used.length} endpoints use`} this connection. Move ${used.length === 1 ? "it" : "them"} to another connection or to no authentication first.`);
+  const used = await db
+    .select({ name: integrations.name })
+    .from(integrations)
+    .where(eq(integrations.connectionId, connectionId));
+  if (used.length > 0) {
+    throw conflict(
+      `${used.length === 1 ? `Endpoint "${used[0].name}" uses` : `${used.length} endpoints use`} this connection. Move ${used.length === 1 ? "it" : "them"} to another connection or to no authentication first.`,
+    );
+  }
   await db.delete(connections).where(eq(connections.id, connectionId));
 }
 
-export async function setConnectionStatus(db: Db, connectionId: string, status: Connection["status"]): Promise<void> {
-  await db.update(connections).set({ status, updatedAt: now() }).where(eq(connections.id, connectionId));
+export async function setConnectionStatus(
+  db: Db,
+  connectionId: string,
+  status: Connection["status"],
+): Promise<void> {
+  await db
+    .update(connections)
+    .set({ status, updatedAt: now() })
+    .where(eq(connections.id, connectionId));
 }
 
 /** Decrypted provider context of a connection. */
-export async function providerContext(c: Pick<Connection, "clientId" | "clientSecretEnc" | "providerConfig" | "teamId" | "id">, cipher: Cipher, publicUrl: string): Promise<ProviderContext> {
+export async function providerContext(
+  c: Pick<Connection, "clientId" | "clientSecretEnc" | "providerConfig" | "teamId" | "id">,
+  cipher: Cipher,
+  publicUrl: string,
+): Promise<ProviderContext> {
   if (!c.clientId || !c.clientSecretEnc) throw badRequest("Add the client ID and secret first");
   return {
     clientId: c.clientId,

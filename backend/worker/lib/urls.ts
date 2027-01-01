@@ -31,12 +31,20 @@ export function hostRouterUrl(origin: string, integrationId: string): string {
 }
 
 /** App page of an integration (where the OAuth callback sends the browser back), at the root of the app host (no /app prefix). */
-export function integrationPageUrl(appUrl: string, teamId: string, integrationId: string, params: Record<string, string> = {}): string {
+export function integrationPageUrl(
+  appUrl: string,
+  teamId: string,
+  integrationId: string,
+  params: Record<string, string> = {},
+): string {
   const query = new URLSearchParams(params).toString();
   return `${publicOrigin(appUrl)}/teams/${teamId}/endpoints/${integrationId}${query ? `?${query}` : ""}`;
 }
 
 /** Public page the OAuth callback ends on. It says only "waiting" or "connected": nothing about the account or integration. */
-export function connectDoneUrl(env: { PUBLIC_URL: string; APP_URL?: string }, connected: boolean): string {
+export function connectDoneUrl(
+  env: { PUBLIC_URL: string; APP_URL?: string },
+  connected: boolean,
+): string {
   return `${appOrigin(env)}/connect/done${connected ? "?ok=1" : ""}`;
 }

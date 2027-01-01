@@ -1,9 +1,10 @@
 /** The web app on its own host (app.apigate.dev) while the API, callback and router stay on PUBLIC_URL. */
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
 import { createDb } from "../../db/client";
-import { sentEmails } from "../test/fake-email";
 import { authorize, fill, setupEndpoint } from "../test/endpoint";
+import { sentEmails } from "../test/fake-email";
 import { createFakeOAuthApi } from "../test/fake-oauth-api";
 import { FELL_THROUGH, request } from "../test/request";
 import type { Bindings } from "../types";
@@ -18,7 +19,7 @@ const bindings = env as typeof env & { APP_URL?: string };
 beforeAll(() => {
   bindings.APP_URL = APP_URL;
   const provider = createFakeOAuthApi();
-  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => provider.handle(input as RequestInfo, init));
+  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => provider.handle(input, init));
 });
 afterAll(() => {
   delete bindings.APP_URL;
@@ -35,8 +36,15 @@ async function started(email: string) {
 
 describe("app host", () => {
   it("is the app, and no team may add it as a custom domain", async () => {
-    const production = { ...env, APP_URL: "https://app.apigate.dev", PUBLIC_URL: "https://apigate.dev", UNKNOWN_HOSTS: "reject" } as unknown as Bindings;
-    expect(await resolveHost(createDb(env), production, "app.apigate.dev")).toEqual({ kind: "app" });
+    const production = {
+      ...env,
+      APP_URL: "https://app.apigate.dev",
+      PUBLIC_URL: "https://apigate.dev",
+      UNKNOWN_HOSTS: "reject",
+    } as unknown as Bindings;
+    expect(await resolveHost(createDb(env), production, "app.apigate.dev")).toEqual({
+      kind: "app",
+    });
     expect(blockedDomains(env)).toContain(APP_HOST);
     expect((await request("/api/health", { host: APP_HOST })).status).toBe(200);
   });
@@ -63,7 +71,13 @@ describe("app host", () => {
 
   it("puts the app host in invitation links", async () => {
     const ctx = await setupEndpoint("inviter@example.com");
-    await request(`/api/teams/${ctx.team.id}/invitations`, { method: "POST", as: ctx.owner.as, json: { email: "guest@example.com", role: "member" } });
-    expect(JSON.stringify(sentEmails.at(-1))).toContain(`${APP_URL}/sign-in?email=guest%40example.com`);
+    await request(`/api/teams/${ctx.team.id}/invitations`, {
+      method: "POST",
+      as: ctx.owner.as,
+      json: { email: "guest@example.com", role: "member" },
+    });
+    expect(JSON.stringify(sentEmails.at(-1))).toContain(
+      `${APP_URL}/sign-in?email=guest%40example.com`,
+    );
   });
 });

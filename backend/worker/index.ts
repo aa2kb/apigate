@@ -1,8 +1,8 @@
-import { clerkCatchUp } from "./services/clerk-catch-up";
-import { readOnly } from "./read-only";
 import { createApp } from "./app";
 import { refreshExpiringTokens } from "./gateway/cron";
 import { checkPendingDomains } from "./gateway/domain-cron";
+import { readOnly } from "./read-only";
+import { clerkCatchUp } from "./services/clerk-catch-up";
 import type { Bindings } from "./types";
 
 export { IntegrationToken } from "./gateway/integration-token";

@@ -1,19 +1,41 @@
 import type { RouteHandler } from "@hono/zod-openapi";
 import type { Context } from "hono";
+
 import type * as routes from "../routes";
 import { recordAudit } from "../services/audit";
 import * as service from "../services/gateways";
 import type { AppEnv } from "../types";
 
-const audit = (c: Context<AppEnv>, action: string, targetId: string, metadata: Record<string, unknown>) =>
-  recordAudit(c.var.db, { teamId: c.var.team.id, actorUserId: c.var.user.id, action, targetId, metadata });
+const audit = (
+  c: Context<AppEnv>,
+  action: string,
+  targetId: string,
+  metadata: Record<string, unknown>,
+) =>
+  recordAudit(c.var.db, {
+    teamId: c.var.team.id,
+    actorUserId: c.var.user.id,
+    action,
+    targetId,
+    metadata,
+  });
 
-const list = (c: Context<AppEnv>, id?: string) => service.listGateways(c.var.db, c.var.team.id, c.env.GATEWAY_BASE_DOMAIN, id);
+const list = (c: Context<AppEnv>, id?: string) =>
+  service.listGateways(c.var.db, c.var.team.id, c.env.GATEWAY_BASE_DOMAIN, id);
 
-export const listGateways: RouteHandler<typeof routes.listGateways, AppEnv> = async (c) => c.json(await list(c), 200);
+export const listGateways: RouteHandler<typeof routes.listGateways, AppEnv> = async (c) =>
+  c.json(await list(c), 200);
 
 export const gatewayNetwork: RouteHandler<typeof routes.gatewayNetwork, AppEnv> = async (c) =>
-  c.json(await service.network(c.var.db, c.var.team.id, c.env.GATEWAY_BASE_DOMAIN, c.req.valid("query").gatewayId), 200);
+  c.json(
+    await service.network(
+      c.var.db,
+      c.var.team.id,
+      c.env.GATEWAY_BASE_DOMAIN,
+      c.req.valid("query").gatewayId,
+    ),
+    200,
+  );
 
 export const createGateway: RouteHandler<typeof routes.createGateway, AppEnv> = async (c) => {
   const input = c.req.valid("json");
@@ -24,7 +46,13 @@ export const createGateway: RouteHandler<typeof routes.createGateway, AppEnv> = 
 
 export const updateGateway: RouteHandler<typeof routes.updateGateway, AppEnv> = async (c) => {
   const input = c.req.valid("json");
-  const id = await service.saveGateway(c.var.db, c.var.team.id, input, c.var.user.id, c.req.valid("param").gatewayId);
+  const id = await service.saveGateway(
+    c.var.db,
+    c.var.team.id,
+    input,
+    c.var.user.id,
+    c.req.valid("param").gatewayId,
+  );
   await audit(c, "gateway.updated", id, input);
   return c.json((await list(c, id))[0], 200);
 };

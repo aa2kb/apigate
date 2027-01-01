@@ -1,6 +1,8 @@
 import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
+
 import type { Db } from "../../db/client";
-import { teams, teamMembers, users, type TeamRole } from "../../db/schema";
+import { teams, teamMembers, users } from "../../db/schema";
+import type { TeamRole } from "../../db/schema";
 import { conflict, notFound } from "../lib/errors";
 
 export type MemberRow = {
@@ -31,18 +33,30 @@ export async function listMembers(db: Db, teamId: string): Promise<MemberRow[]> 
 }
 
 async function ownerCount(db: Db, teamId: string): Promise<number> {
-  const rows = await db.select({ u: teamMembers.userId }).from(teamMembers).innerJoin(users, eq(users.id, teamMembers.userId)).where(and(isNull(users.deletedAt), eq(teamMembers.teamId, teamId), eq(teamMembers.role, "owner")));
+  const rows = await db
+    .select({ u: teamMembers.userId })
+    .from(teamMembers)
+    .innerJoin(users, eq(users.id, teamMembers.userId))
+    .where(
+      and(isNull(users.deletedAt), eq(teamMembers.teamId, teamId), eq(teamMembers.role, "owner")),
+    );
   return rows.length;
 }
 
 async function getRole(db: Db, teamId: string, userId: string): Promise<TeamRole> {
-  const [row] = await db.select({ role: teamMembers.role }).from(teamMembers).innerJoin(users, eq(users.id, teamMembers.userId))
-    .where(and(isNull(users.deletedAt), eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)));
+  const [row] = await db
+    .select({ role: teamMembers.role })
+    .from(teamMembers)
+    .innerJoin(users, eq(users.id, teamMembers.userId))
+    .where(
+      and(isNull(users.deletedAt), eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)),
+    );
   if (!row) throw notFound("Member");
   return row.role;
 }
 
-const oneMember = (teamId: string, userId: string) => and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId));
+const oneMember = (teamId: string, userId: string) =>
+  and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId));
 
 /**
  * SQL guard for a write that takes ownership away: it matches an owner's row only while another owner exists.
@@ -63,8 +77,13 @@ async function refused(db: Db, teamId: string, userId: string, byAdmin = false) 
 }
 
 /** Changes a member's role; a team always keeps at least one owner. */
-export async function setMemberRole(db: Db, teamId: string, userId: string, role: TeamRole): Promise<void> {
-  return db.transaction(async tx => {
+export async function setMemberRole(
+  db: Db,
+  teamId: string,
+  userId: string,
+  role: TeamRole,
+): Promise<void> {
+  return db.transaction(async (tx) => {
     await tx.select({ id: teams.id }).from(teams).where(eq(teams.id, teamId)).for("update");
     const current = await getRole(tx, teamId, userId);
     if (current === "owner" && role !== "owner" && (await ownerCount(tx, teamId)) <= 1) {
@@ -75,7 +94,7 @@ export async function setMemberRole(db: Db, teamId: string, userId: string, role
       .set({ role })
       .where(and(oneMember(teamId, userId), role === "owner" ? undefined : keepsAnOwner(teamId)))
       .returning({ userId: teamMembers.userId });
-    if (!changed.length) throw await refused(tx, teamId, userId);
+    if (changed.length === 0) throw await refused(tx, teamId, userId);
   });
 }
 
@@ -83,16 +102,29 @@ export async function setMemberRole(db: Db, teamId: string, userId: string, role
  * Removes a member (or lets a member leave); the last owner can't be removed.
  * `byAdmin`: an admin is removing someone else, which must never hit an owner, even one promoted this instant.
  */
-export async function removeMember(db: Db, teamId: string, userId: string, { byAdmin = false } = {}): Promise<TeamRole> {
-  return db.transaction(async tx => {
+export async function removeMember(
+  db: Db,
+  teamId: string,
+  userId: string,
+  { byAdmin = false } = {},
+): Promise<TeamRole> {
+  return db.transaction(async (tx) => {
     await tx.select({ id: teams.id }).from(teams).where(eq(teams.id, teamId)).for("update");
     const current = await getRole(tx, teamId, userId);
-    if (current === "owner" && (await ownerCount(tx, teamId)) <= 1) throw conflict("The last owner can't leave the team");
+    if (current === "owner" && (await ownerCount(tx, teamId)) <= 1) {
+      throw conflict("The last owner can't leave the team");
+    }
     const removed = await tx
       .delete(teamMembers)
-      .where(and(oneMember(teamId, userId), keepsAnOwner(teamId), byAdmin ? ne(teamMembers.role, "owner") : undefined))
+      .where(
+        and(
+          oneMember(teamId, userId),
+          keepsAnOwner(teamId),
+          byAdmin ? ne(teamMembers.role, "owner") : undefined,
+        ),
+      )
       .returning({ role: teamMembers.role });
-    if (!removed.length) throw await refused(tx, teamId, userId, byAdmin);
+    if (removed.length === 0) throw await refused(tx, teamId, userId, byAdmin);
     return removed[0].role;
   });
 }

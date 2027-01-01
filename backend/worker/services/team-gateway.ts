@@ -11,11 +11,21 @@ export function teamHost(slug: string, baseDomain: string): string {
 }
 
 /** Host shown in router URLs: the active primary custom domain, else the team domain. */
-export async function primaryHost(db: Db, env: Bindings, team: Pick<Team, "id" | "slug">): Promise<string> {
-  return (await primaryDomain(db, team.id))?.hostname ?? teamHost(team.slug, env.GATEWAY_BASE_DOMAIN);
+export async function primaryHost(
+  db: Db,
+  env: Bindings,
+  team: Pick<Team, "id" | "slug">,
+): Promise<string> {
+  return (
+    (await primaryDomain(db, team.id))?.hostname ?? teamHost(team.slug, env.GATEWAY_BASE_DOMAIN)
+  );
 }
 
 /** Origin of the team's gateway, e.g. "https://api.acme.com". */
-export async function gatewayOrigin(db: Db, env: Bindings, team: Pick<Team, "id" | "slug">): Promise<string> {
+export async function gatewayOrigin(
+  db: Db,
+  env: Bindings,
+  team: Pick<Team, "id" | "slug">,
+): Promise<string> {
   return hostOrigin(env.PUBLIC_URL, await primaryHost(db, env, team));
 }

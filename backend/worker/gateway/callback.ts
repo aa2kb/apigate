@@ -1,13 +1,15 @@
-import { readOnly, writePaused } from "../read-only";
 import type { Context } from "hono";
+
 import { createDb } from "../../db/client";
 import { getCipher } from "../lib/cipher";
 import { isConnectionId, isId } from "../lib/ids";
 import { connectDoneUrl } from "../lib/urls";
 import { getProvider } from "../providers/registry";
-import { TokenEndpointError, type AccountInfo } from "../providers/types";
-import { brandedLink, callbackBrand } from "../services/branding";
+import { TokenEndpointError } from "../providers/types";
+import type { AccountInfo } from "../providers/types";
+import { readOnly, writePaused } from "../read-only";
 import { recordAudit } from "../services/audit";
+import { brandedLink, callbackBrand } from "../services/branding";
 import { getConnection, providerContext } from "../services/connections";
 import { consumeState, finishState } from "../services/oauth-states";
 import { markConnected, saveTokens } from "../services/tokens";
@@ -22,7 +24,8 @@ export async function handleCallback(c: Context<AppEnv>): Promise<Response> {
   if (!isId("tm", teamId) || !isConnectionId(connectionId)) return c.text("Not found", 404);
   // Opened on any device: the link itself (the one-time state) is the proof. The page it lands on shows nothing about the connection.
   let brand: string | undefined;
-  const done = (connected: boolean) => c.redirect(brandedLink(connectDoneUrl(c.env, connected), brand), 302);
+  const done = (connected: boolean) =>
+    c.redirect(brandedLink(connectDoneUrl(c.env, connected), brand), 302);
   const { code, state, error, error_description: errorDescription } = c.req.query();
   const db = createDb(c.env);
   const started = state ? await consumeState(db, state, connectionId) : null;
@@ -43,14 +46,28 @@ export async function handleCallback(c: Context<AppEnv>): Promise<Response> {
     const ctx = await providerContext(connection, cipher, c.env.PUBLIC_URL);
     const tokens = await provider.exchangeCode(ctx, code);
     await saveTokens(db, connectionId, tokens, cipher);
-    const account: AccountInfo = (await provider.describeAccount?.(ctx, tokens.accessToken).catch(() => ({}))) ?? {};
+    const account: AccountInfo =
+      (await provider.describeAccount?.(ctx, tokens.accessToken).catch(() => ({}))) ?? {};
     await markConnected(db, connectionId, account);
     await tokenStub(c.env, connectionId).reset();
-    await recordAudit(db, { teamId, actorUserId: started.userId, action: "connection.connected", targetId: connectionId, metadata: { connectionId, name: connection.name, account: account.email ?? account.name ?? null } });
+    await recordAudit(db, {
+      teamId,
+      actorUserId: started.userId,
+      action: "connection.connected",
+      targetId: connectionId,
+      metadata: {
+        connectionId,
+        name: connection.name,
+        account: account.email ?? account.name ?? null,
+      },
+    });
     await finishState(db, state, { result: "connected" });
     return done(true);
-  } catch (err) {
-    const message = err instanceof TokenEndpointError ? `The provider refused the sign-in (${err.detail}).` : "Couldn't finish the sign-in. Try again.";
+  } catch (error_) {
+    const message =
+      error_ instanceof TokenEndpointError
+        ? `The provider refused the sign-in (${error_.detail}).`
+        : "Couldn't finish the sign-in. Try again.";
     return fail(message);
   }
 }

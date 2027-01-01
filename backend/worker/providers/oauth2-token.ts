@@ -1,10 +1,13 @@
 import { badRequest } from "../lib/errors";
-import { TokenEndpointError, type TokenSet } from "./types";
+import { TokenEndpointError } from "./types";
+import type { TokenSet } from "./types";
 
 /** Parses a standard OAuth2 token response (expires_in may be a string). */
 export function parseTokenResponse(body: Record<string, unknown>): TokenSet {
   const accessToken = body.access_token;
-  if (typeof accessToken !== "string" || !accessToken) throw new TokenEndpointError(200, "No access_token in response");
+  if (typeof accessToken !== "string" || !accessToken) {
+    throw new TokenEndpointError(200, "No access_token in response");
+  }
   const expires = Number(body.expires_in);
   return {
     accessToken,
@@ -33,7 +36,11 @@ export async function postTokenForm(
 ): Promise<TokenSet> {
   const res = await fetcher(url, {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json", ...headers },
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      Accept: "application/json",
+      ...headers,
+    },
     body: new URLSearchParams(form),
   });
   const text = await res.text();
@@ -71,9 +78,13 @@ export function joinUrl(base: string, path: string, search: string): string {
   const rest = path.replace(/^\/+/, "");
   const bare = path === "" || path === "/";
   // Nothing after the router URL (or only its slash): call the destination exactly as entered, without a trailing slash.
-  const url = new URL(!bare ? `${cleanBase}/${rest}${search}` : `${cleanBase}${search}`);
-  const pathname = !bare ? url.pathname : `${url.pathname.replace(/\/$/, "")}/`;
-  if (url.origin !== root.origin || !pathname.startsWith(root.pathname) || climbs(pathname.slice(root.pathname.length))) {
+  const url = new URL(bare ? `${cleanBase}${search}` : `${cleanBase}/${rest}${search}`);
+  const pathname = bare ? `${url.pathname.replace(/\/$/, "")}/` : url.pathname;
+  if (
+    url.origin !== root.origin ||
+    !pathname.startsWith(root.pathname) ||
+    climbs(pathname.slice(root.pathname.length))
+  ) {
     throw badRequest("Path must stay under the API base URL");
   }
   return url.href;

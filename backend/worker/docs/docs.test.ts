@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import scalarConfig from "../../../docs/lib/scalar-config.json";
 import { request, TEST_ORIGIN } from "../test/request";
 import { endpointLines, llmsTxt } from "./llms";
@@ -12,17 +13,28 @@ describe("public API docs", () => {
     expect(doc.info.description).toContain("gateway key");
     expect(doc.servers).toEqual([{ url: TEST_ORIGIN, description: "APIGate" }]);
     expect(doc.tags[0].name).toBe("Gateway");
-    expect(Object.keys(doc.components.securitySchemes)).toEqual(["session", "apiToken", "gatewayKey"]);
-    expect(doc.paths["/{teamId}/{integrationId}/api/router/{path}"].post.security).toEqual([{ gatewayKey: [] }]);
+    expect(Object.keys(doc.components.securitySchemes)).toEqual([
+      "session",
+      "apiToken",
+      "gatewayKey",
+    ]);
+    expect(doc.paths["/{teamId}/{integrationId}/api/router/{path}"].post.security).toEqual([
+      { gatewayKey: [] },
+    ]);
     expect(doc.paths["/api/teams"].get.security).toEqual([{ session: [] }, { apiToken: [] }]);
-    expect(doc.paths["/api/teams/{teamId}/keys"].post.security).toEqual([{ session: [] }, { apiToken: [] }]);
+    expect(doc.paths["/api/teams/{teamId}/keys"].post.security).toEqual([
+      { session: [] },
+      { apiToken: [] },
+    ]);
     expect(doc.paths["/api/health"].get.security).toBeUndefined();
   });
 
   it("documents every tagged operation under a known tag", async () => {
     const doc = await openapi();
     const known = new Set(doc.tags.map((t: { name: string }) => t.name));
-    const used = Object.values(doc.paths).flatMap((item: any) => Object.values(item).flatMap((op: any) => op.tags ?? []));
+    const used = Object.values(doc.paths).flatMap((item: any) =>
+      Object.values(item).flatMap((op: any) => op.tags ?? []),
+    );
     expect(used.filter((t) => !known.has(t))).toEqual([]);
   });
 
@@ -63,7 +75,12 @@ describe("public API docs", () => {
 describe("llms.txt builder", () => {
   const doc = {
     tags: [{ name: "A", description: "Tag A" }, { name: "Empty" }],
-    paths: { "/x": { get: { tags: ["A"], summary: "Get x", responses: {} }, delete: { tags: ["B"], responses: {} } } },
+    paths: {
+      "/x": {
+        get: { tags: ["A"], summary: "Get x", responses: {} },
+        delete: { tags: ["B"], responses: {} },
+      },
+    },
   };
 
   it("lists only the operations of a tag", () => {

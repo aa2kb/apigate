@@ -3,7 +3,9 @@
  * run this against a temporary folder.
  */
 import path from "node:path";
-import { formatStore, fromLegacy, parseStore, StoreError, type Config, type Store } from "./store.ts";
+
+import { formatStore, fromLegacy, parseStore, StoreError } from "./store.ts";
+import type { Config, Store } from "./store.ts";
 
 export type ConfigPaths = { dir: string; file: string; legacy: string };
 
@@ -11,13 +13,20 @@ export type ConfigPaths = { dir: string; file: string; legacy: string };
 export function configPaths(env: Record<string, string | undefined>, home: string): ConfigPaths {
   const dir = env.APIGATE_HOME || path.join(home, ".apigate");
   const legacyDir = env.XDG_CONFIG_HOME || path.join(home, ".config");
-  return { dir, file: path.join(dir, "config.yaml"), legacy: path.join(legacyDir, "apigate", "config.json") };
+  return {
+    dir,
+    file: path.join(dir, "config.yaml"),
+    legacy: path.join(legacyDir, "apigate", "config.json"),
+  };
 }
 
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
 
 /** Reads every saved workspace. Before the first save, an older single login shows as the workspace "default". */
-export function readStoreFile(paths: ConfigPaths, fs: { readFileSync(file: string, encoding: "utf8"): string }): Store {
+export function readStoreFile(
+  paths: ConfigPaths,
+  fs: { readFileSync(file: string, encoding: "utf8"): string },
+): Store {
   let text: string;
   try {
     text = fs.readFileSync(paths.file, "utf8");
@@ -32,7 +41,9 @@ export function readStoreFile(paths: ConfigPaths, fs: { readFileSync(file: strin
   try {
     return parseStore(text);
   } catch (error) {
-    if (error instanceof StoreError) throw new Error(`Cannot read ${paths.file}: ${error.message}. Fix or remove the file.`);
+    if (error instanceof StoreError) {
+      throw new Error(`Cannot read ${paths.file}: ${error.message}. Fix or remove the file.`);
+    }
     throw error;
   }
 }

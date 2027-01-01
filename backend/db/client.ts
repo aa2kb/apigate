@@ -1,6 +1,10 @@
 import { Socket } from "node:net";
-import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
-import { Pool, type PoolClient, type QueryConfig } from "pg";
+
+import { drizzle } from "drizzle-orm/node-postgres";
+import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
+import type { PoolClient, QueryConfig } from "pg";
+
 import { markReadDatabase, ReadOnlyViolation, requireRead } from "./read";
 import * as schema from "./schema";
 
@@ -15,8 +19,13 @@ function readPool(pool: Pool): Pool {
     let active = false;
     const query = async (statement: string | QueryConfig, params?: unknown[]) => {
       const text = typeof statement === "string" ? statement : statement.text;
-      if (!active && /^begin( isolation level (read committed|repeatable read|serializable))?( read only)?$/i.test(text)) {
-        const result = await client.query(text.replace(/ read only$/i, "") + " READ ONLY");
+      if (
+        !active &&
+        /^begin( isolation level (read committed|repeatable read|serializable))?( read only)?$/i.test(
+          text,
+        )
+      ) {
+        const result = await client.query(`${text.replace(/ read only$/i, "")} READ ONLY`);
         active = true;
         return result;
       }
@@ -30,16 +39,20 @@ function readPool(pool: Pool): Pool {
   return new Proxy(pool, {
     get(_target, key) {
       if (key === "connect") return checkout;
-      if (key === "query") return async (statement: string | QueryConfig, params?: unknown[]) => {
-        requireRead(typeof statement === "string" ? statement : statement.text);
-        const client = await checkout();
-        try {
-          await client.query("begin");
-          const result = await client.query(statement, params);
-          await client.query("rollback");
-          return result;
-        } finally { client.release(); }
-      };
+      if (key === "query") {
+        return async (statement: string | QueryConfig, params?: unknown[]) => {
+          requireRead(typeof statement === "string" ? statement : statement.text);
+          const client = await checkout();
+          try {
+            await client.query("begin");
+            const result = await client.query(statement, params);
+            await client.query("rollback");
+            return result;
+          } finally {
+            client.release();
+          }
+        };
+      }
       if (key === "then") return undefined;
       throw new ReadOnlyViolation();
     },
@@ -47,7 +60,10 @@ function readPool(pool: Pool): Pool {
 }
 
 /** Hyperdrive pools origin connections. Never reuse a socket across Worker requests. */
-export function createDb(env: { HYPERDRIVE: Pick<Hyperdrive, "connectionString">; APIGATE_READ_ONLY?: string }): Db {
+export function createDb(env: {
+  HYPERDRIVE: Pick<Hyperdrive, "connectionString">;
+  APIGATE_READ_ONLY?: string;
+}): Db {
   const pool = new Pool({
     connectionString: env.HYPERDRIVE.connectionString,
     stream: () => new Socket(),
@@ -55,18 +71,25 @@ export function createDb(env: { HYPERDRIVE: Pick<Hyperdrive, "connectionString">
     maxUses: 1,
     connectionTimeoutMillis: 5000,
   });
-  if (env.APIGATE_READ_ONLY === "true") return markReadDatabase(drizzle({ client: readPool(pool), schema }));
+  if (env.APIGATE_READ_ONLY === "true") {
+    return markReadDatabase(drizzle({ client: readPool(pool), schema }));
+  }
   return drizzle(pool, { schema });
 }
 
 /** Build on the transaction client and execute in order. A failed statement
  * aborts the entire unit before the next statement can run. */
 export async function transaction<const T extends readonly PromiseLike<unknown>[]>(
-  db: Db, build: (tx: Db) => T, snapshot = false,
+  db: Db,
+  build: (tx: Db) => T,
+  snapshot = false,
 ): Promise<{ -readonly [K in keyof T]: Awaited<T[K]> }> {
-  return db.transaction(async tx => {
-    const result = [];
-    for (const query of build(tx)) result.push(await query);
-    return result as { -readonly [K in keyof T]: Awaited<T[K]> };
-  }, snapshot ? { isolationLevel: "repeatable read", accessMode: "read only" } : undefined);
+  return db.transaction(
+    async (tx) => {
+      const result = [];
+      for (const query of build(tx)) result.push(await query);
+      return result as { -readonly [K in keyof T]: Awaited<T[K]> };
+    },
+    snapshot ? { isolationLevel: "repeatable read", accessMode: "read only" } : undefined,
+  );
 }

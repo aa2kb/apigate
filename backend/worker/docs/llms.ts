@@ -24,7 +24,9 @@ export function endpointLines(doc: DocLike, tag: string): string[] {
 function endpointSections(doc: DocLike): string[] {
   return (doc.tags ?? []).flatMap((tag) => {
     const lines = endpointLines(doc, tag.name);
-    return lines.length ? [`### ${tag.name}`, "", ...(tag.description ? [tag.description, ""] : []), ...lines, ""] : [];
+    return lines.length > 0
+      ? [`### ${tag.name}`, "", ...(tag.description ? [tag.description, ""] : []), ...lines, ""]
+      : [];
   });
 }
 

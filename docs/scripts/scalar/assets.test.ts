@@ -1,7 +1,9 @@
 import { existsSync, mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+
 import { describe, expect, it } from "vitest";
+
 import { copyScalarAssets, isShippedBundleFile, scalarAssetCopies } from "./assets.ts";
 
 describe("self-hosted Scalar assets", () => {
@@ -25,6 +27,8 @@ describe("self-hosted Scalar assets", () => {
     const count = copyScalarAssets(out);
     expect(existsSync(path.join(out, "standalone.esm.js"))).toBe(true);
     expect(existsSync(path.join(out, "geist.woff2"))).toBe(true);
-    expect(readdirSync(out, { recursive: true }).filter((f) => String(f).endsWith(".js")).length + 1).toBe(count);
+    expect(
+      readdirSync(out, { recursive: true }).filter((f) => String(f).endsWith(".js")).length + 1,
+    ).toBe(count);
   });
 });

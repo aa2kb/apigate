@@ -9,5 +9,9 @@ export function fakeEmailModule() {
   const sendEmail = async (_env: unknown, email: OutgoingEmail) => {
     sentEmails.push(email);
   };
-  return { sendEmail, sendEmailLater: (_env: unknown, _waitUntil: unknown, email: OutgoingEmail) => void sendEmail(_env, email) };
+  return {
+    sendEmail,
+    sendEmailLater: (_env: unknown, _waitUntil: unknown, email: OutgoingEmail) =>
+      void sendEmail(_env, email),
+  };
 }

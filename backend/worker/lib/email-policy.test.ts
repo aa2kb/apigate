@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
+
 import { isEmailAllowed, parseList, toEmailPolicy } from "./email-policy";
 
-const policy = toEmailPolicy({ ALLOWED_EMAIL_DOMAINS: "example.com", ALLOWED_EMAILS: "smoke@example.dev" });
+const policy = toEmailPolicy({
+  ALLOWED_EMAIL_DOMAINS: "example.com",
+  ALLOWED_EMAILS: "smoke@example.dev",
+});
 
 describe("email policy", () => {
   it("parses comma-separated lists", () => {

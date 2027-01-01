@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+
 import { migrateDatabase } from "./migrate.ts";
 
 it("refuses an unintended database, indirect port or unverified peer before connecting", async () => {
@@ -9,5 +10,7 @@ it("refuses an unintended database, indirect port or unverified peer before conn
     "postgres://user@db.example/target?sslmode=require",
     "postgres://user@db.example/target?sslmode=verify-full&sslmode=disable",
     "postgres://user@localhost/target?sslmode=verify-full",
-  ]) await expect(migrateDatabase(url, "target")).rejects.toMatchObject({ code: "MIGRATION_URL" });
+  ]) {
+    await expect(migrateDatabase(url, "target")).rejects.toMatchObject({ code: "MIGRATION_URL" });
+  }
 });

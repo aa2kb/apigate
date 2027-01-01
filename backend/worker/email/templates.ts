@@ -1,15 +1,21 @@
-import { accentText, type theme } from "../services/branding";
+import { accentText } from "../services/branding";
+import type { theme } from "../services/branding";
 import type { OutgoingEmail } from "./send";
 
 export const PRODUCT_NAME = "APIGate";
 
 const escape = (value: string) =>
-  value.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
+  value.replaceAll(
+    /[&<>"']/g,
+    (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!,
+  );
 
 function header(d: InvitationDetails) {
   const brand = d.branding;
   if (!brand?.publicHeader) return "";
-  const logo = brand.logoUrl ? `<img src="${escape(new URL(brand.logoUrl, d.signInUrl).href)}" width="120" height="32" alt="" style="vertical-align:middle;margin-right:12px">` : "";
+  const logo = brand.logoUrl
+    ? `<img src="${escape(new URL(brand.logoUrl, d.signInUrl).href)}" width="120" height="32" alt="" style="vertical-align:middle;margin-right:12px">`
+    : "";
   return `<div style="background:${brand.headerBackground};color:${brand.headerText};padding:16px;margin-bottom:20px">${logo}<strong>${escape(d.teamName)}</strong></div>`;
 }
 
@@ -18,7 +24,14 @@ function layout(d: InvitationDetails, paragraphs: string[]): string {
   return `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#171717;max-width:480px">${header(d)}${body}<p style="margin:24px 0 0;color:#737373;font-size:13px">${PRODUCT_NAME}</p></div>`;
 }
 
-export type InvitationDetails = { to: string; teamName: string; inviterName: string; role: string; signInUrl: string; branding?: ReturnType<typeof theme> };
+export type InvitationDetails = {
+  to: string;
+  teamName: string;
+  inviterName: string;
+  role: string;
+  signInUrl: string;
+  branding?: ReturnType<typeof theme>;
+};
 
 /** "Ana invited you to Acme" with a sign-in link pre-filled with the email. */
 export function invitationEmail(d: InvitationDetails): OutgoingEmail {

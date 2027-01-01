@@ -1,13 +1,16 @@
-import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import path from "node:path";
+
 import { it, expect } from "vitest";
 
 const repo = path.resolve(import.meta.dirname, "..");
 const at = (file: string) => path.join(repo, file);
 
 it("keeps the documentation, app paths and light and dark README artwork in sync", () => {
-  expect(() => execFileSync(process.execPath, ["scripts/brand.mjs", "--check"], { cwd: repo })).not.toThrow();
+  expect(() =>
+    execFileSync(process.execPath, ["scripts/brand.mjs", "--check"], { cwd: repo }),
+  ).not.toThrow();
 });
 
 it("inverts both standalone SVGs when the browser uses a dark theme", () => {

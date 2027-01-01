@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { normalizeSlug, randomSlug, slugProblem } from "./slugs";
 
 describe("team domain slugs", () => {

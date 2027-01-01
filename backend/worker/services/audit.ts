@@ -1,6 +1,9 @@
-import { and, desc, eq, lt, type SQL } from "drizzle-orm";
+import { and, desc, eq, lt } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
+
 import type { Db } from "../../db/client";
-import { auditEvents, integrations, users, type AuditEvent } from "../../db/schema";
+import { auditEvents, integrations, users } from "../../db/schema";
+import type { AuditEvent } from "../../db/schema";
 import { newId } from "../lib/ids";
 import { now } from "../lib/time";
 
@@ -33,13 +36,20 @@ export async function recordAudit(db: Db, e: AuditInput): Promise<void> {
 }
 
 export type ActivityActor = { id: string; name: string; email: string; image: string | null };
-export type ActivityView = Omit<AuditEvent, "teamId" | "actorUserId"> & { actor: ActivityActor | null; integrationName: string | null };
+export type ActivityView = Omit<AuditEvent, "teamId" | "actorUserId"> & {
+  actor: ActivityActor | null;
+  integrationName: string | null;
+};
 export type ActivityQuery = { integrationId?: string; before?: number; limit?: number };
 
 export const ACTIVITY_PAGE = 50;
 
 /** Activity of a team, newest first; `before` (a createdAt) pages back. */
-export async function listActivity(db: Db, teamId: string, q: ActivityQuery = {}): Promise<{ events: ActivityView[]; nextBefore: number | null }> {
+export async function listActivity(
+  db: Db,
+  teamId: string,
+  q: ActivityQuery = {},
+): Promise<{ events: ActivityView[]; nextBefore: number | null }> {
   const limit = Math.min(Math.max(q.limit ?? ACTIVITY_PAGE, 1), 100);
   const filters: SQL[] = [eq(auditEvents.teamId, teamId)];
   if (q.integrationId) filters.push(eq(auditEvents.integrationId, q.integrationId));
@@ -55,11 +65,20 @@ export async function listActivity(db: Db, teamId: string, q: ActivityQuery = {}
   const page = rows.slice(0, limit);
   const events = page.map(({ event, user, integrationName }) => {
     const { teamId: _team, actorUserId: _actor, ...rest } = event;
-    return { ...rest, actor: user ? toActor(user) : null, integrationName: integrationName ?? null };
+    return {
+      ...rest,
+      actor: user ? toActor(user) : null,
+      integrationName: integrationName ?? null,
+    };
   });
   return { events, nextBefore: rows.length > limit ? page[page.length - 1].event.createdAt : null };
 }
 
 function toActor(u: typeof users.$inferSelect): ActivityActor {
-  return { id: u.id, name: [u.firstName, u.lastName].filter(Boolean).join(" "), email: u.email, image: u.imageUrl };
+  return {
+    id: u.id,
+    name: [u.firstName, u.lastName].filter(Boolean).join(" "),
+    email: u.email,
+    image: u.imageUrl,
+  };
 }

@@ -4,7 +4,13 @@ import { z } from "zod";
  * What the Clerk session token tells us about the user. The email and names are custom claims
  * (clerk/config.json → session.claims), so no Clerk API call is needed per request.
  */
-export type SessionClaims = { clerkUserId: string; email: string; firstName: string; lastName: string; issuedAt?: number };
+export type SessionClaims = {
+  clerkUserId: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  issuedAt?: number;
+};
 
 const ClaimsSchema = z.object({
   iat: z.number().int().optional(),
@@ -21,5 +27,11 @@ export function toSessionClaims(payload: unknown): SessionClaims | null {
   const parsed = ClaimsSchema.safeParse(payload);
   if (!parsed.success || (parsed.data.sts && parsed.data.sts !== "active")) return null;
   const c = parsed.data;
-  return { ...(c.iat ? { issuedAt: c.iat * 1000 } : {}), clerkUserId: c.sub, email: c.email, firstName: c.first_name?.trim() ?? "", lastName: c.last_name?.trim() ?? "" };
+  return {
+    ...(c.iat ? { issuedAt: c.iat * 1000 } : {}),
+    clerkUserId: c.sub,
+    email: c.email,
+    firstName: c.first_name?.trim() ?? "",
+    lastName: c.last_name?.trim() ?? "",
+  };
 }

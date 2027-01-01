@@ -1,7 +1,8 @@
-import { BrandBox, BrandWordmark } from "@/components/brand";
 import type { BaseLayoutProps, LayoutTab } from "fumadocs-ui/layouts/shared";
-import { API_REFERENCE_PATH, APP_URL, PRODUCT_NAME } from "@/lib/site";
+
+import { BrandBox, BrandWordmark } from "@/components/brand";
 import { MobileSections } from "@/components/mobile-sections";
+import { API_REFERENCE_PATH, APP_URL, PRODUCT_NAME } from "@/lib/site";
 import { source } from "@/lib/source";
 
 export { API_REFERENCE_PATH };
@@ -37,8 +38,26 @@ export function sectionTabs(current: Section): LayoutTab[] {
   const urls = source.getPages().map((p) => p.url);
   const inCli = (u: string) => u === "/cli" || u.startsWith("/cli/");
   return [
-    { title: "Guides", description: "Get started and learn the product", url: "/", urls: new Set(urls.filter((u) => !inCli(u))), props: mark("guides") },
-    { title: "CLI Reference", description: "Install the apigate command line and every command", url: "/cli", urls: new Set(urls.filter(inCli)), props: mark("cli") },
-    { title: "API Reference", description: "Every endpoint, with examples", url: API_REFERENCE_PATH, urls: new Set([API_REFERENCE_PATH]), props: mark("api") },
+    {
+      title: "Guides",
+      description: "Get started and learn the product",
+      url: "/",
+      urls: new Set(urls.filter((u) => !inCli(u))),
+      props: mark("guides"),
+    },
+    {
+      title: "CLI Reference",
+      description: "Install the apigate command line and every command",
+      url: "/cli",
+      urls: new Set(urls.filter(inCli)),
+      props: mark("cli"),
+    },
+    {
+      title: "API Reference",
+      description: "Every endpoint, with examples",
+      url: API_REFERENCE_PATH,
+      urls: new Set([API_REFERENCE_PATH]),
+      props: mark("api"),
+    },
   ];
 }

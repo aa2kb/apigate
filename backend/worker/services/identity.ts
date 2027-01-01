@@ -1,12 +1,16 @@
 import { and, eq, sql } from "drizzle-orm";
-import { transaction, type Db } from "../../db/client";
+
+import { transaction } from "../../db/client";
+import type { Db } from "../../db/client";
 import { identityHints, identityRules, profileFields, userRequests } from "../../db/schema";
 import { getCipher } from "../lib/cipher";
 import { sha256Hex } from "../lib/hash";
 import { isRouteWord, METHOD_CHOICES } from "../lib/path-groups";
-import { labels, type Field, type Mapping } from "../schemas-identity";
+import { labels } from "../schemas-identity";
+import type { Field, Mapping } from "../schemas-identity";
 import type { Bindings } from "../types";
-import { claims, describeField, extract, type Value } from "./identity-rule";
+import { claims, describeField, extract } from "./identity-rule";
+import type { Value } from "./identity-rule";
 
 // A closed vocabulary also bounds the number of counters per rule.
 // Never enumerate, send or persist arbitrary incoming property names.
@@ -17,11 +21,32 @@ const vocabulary: Record<Field, string[]> = {
   displayName: ["displayName", "user.displayName"],
   email: ["email", "user.email"],
 };
-export const candidates: Array<{ field: Field; mapping: Mapping }> = [];
+export const candidates: { field: Field; mapping: Mapping }[] = [];
 for (const field of labels) {
-  const add = (from: Mapping["from"], path: string) => candidates.push({ field, mapping: { from, path } });
-  add("jwt", { id: "sub", firstName: "given_name", lastName: "family_name", displayName: "name", email: "email" }[field]);
-  add("header", "x-user-" + { id: "id", firstName: "first-name", lastName: "last-name", displayName: "display-name", email: "email" }[field]);
+  const add = (from: Mapping["from"], path: string) =>
+    candidates.push({ field, mapping: { from, path } });
+  add(
+    "jwt",
+    {
+      id: "sub",
+      firstName: "given_name",
+      lastName: "family_name",
+      displayName: "name",
+      email: "email",
+    }[field],
+  );
+  add(
+    "header",
+    `x-user-${
+      {
+        id: "id",
+        firstName: "first-name",
+        lastName: "last-name",
+        displayName: "display-name",
+        email: "email",
+      }[field]
+    }`,
+  );
   for (const path of vocabulary[field]) {
     add("body", path);
     if (!path.includes(".")) add("query", path);
@@ -41,54 +66,96 @@ type Observation = {
 function route(method: string, path: string) {
   const parts = path.slice(1).split("/").slice(0, 12);
   const safe = parts.map((p) => (!p || isRouteWord(p) ? p : "{id}"));
-  return (METHOD_CHOICES.some((m) => m === method) ? method : "OTHER") + " /" + safe.join("/");
+  return `${METHOD_CHOICES.some((m) => m === method) ? method : "OTHER"} /${safe.join("/")}`;
 }
-export async function observeIdentity(db: Db, env: Pick<Bindings, "TOKEN_ENCRYPTION_KEY">, o: Observation, req: Request, buffer: ArrayBuffer | null) {
+export async function observeIdentity(
+  db: Db,
+  env: Pick<Bindings, "TOKEN_ENCRYPTION_KEY">,
+  o: Observation,
+  req: Request,
+  buffer: ArrayBuffer | null,
+) {
   const { teamId, endpointId, gatewayId, at, requestId, status, ms } = o;
-  const row = await db.query.identityRules.findFirst({ where: and(eq(identityRules.endpointId, endpointId), eq(identityRules.teamId, teamId)) });
+  const row = await db.query.identityRules.findFirst({
+    where: and(eq(identityRules.endpointId, endpointId), eq(identityRules.teamId, teamId)),
+  });
   if (!row) return;
   const collected = await collectIdentity(env, row, o, req, buffer);
   if (!collected) return;
   const { hints, revision, profile } = collected;
-  if (hints.length) {
+  if (hints.length > 0) {
     const rows = hints.map((path) => ({ endpointId, revision, path, seen: at, count: 1 }));
     await db
       .insert(identityHints)
       .values(rows)
       .onConflictDoUpdate({
         target: [identityHints.endpointId, identityHints.revision, identityHints.path],
-        set: { count: sql`case when identity_hints.seen < excluded.seen-86400000 then 1 else least(identity_hints.count+1,1000000) end`, seen: sql`greatest(identity_hints.seen,excluded.seen)` },
+        set: {
+          count: sql`case when identity_hints.seen < excluded.seen-86400000 then 1 else least(identity_hints.count+1,1000000) end`,
+          seen: sql`greatest(identity_hints.seen,excluded.seen)`,
+        },
       });
   }
   if (!profile) return;
   const { profileId, records } = profile;
-  await transaction(db, tx => [
+  await transaction(db, (tx) => [
     tx
       .insert(userRequests)
-      .values({ teamId, profileId, endpointId, gatewayId, requestId, at, route: route(req.method, o.path), status, ms })
+      .values({
+        teamId,
+        profileId,
+        endpointId,
+        gatewayId,
+        requestId,
+        at,
+        route: route(req.method, o.path),
+        status,
+        ms,
+      })
       .onConflictDoNothing(),
     tx
       .insert(profileFields)
       .values(records)
       .onConflictDoUpdate({
-        target: [profileFields.teamId, profileFields.profileId, profileFields.endpointId, profileFields.field],
-        set: { source: sql`excluded.source`, valueEnc: sql`excluded.value_enc`, at: sql`excluded.at` },
+        target: [
+          profileFields.teamId,
+          profileFields.profileId,
+          profileFields.endpointId,
+          profileFields.field,
+        ],
+        set: {
+          source: sql`excluded.source`,
+          valueEnc: sql`excluded.value_enc`,
+          at: sql`excluded.at`,
+        },
         setWhere: sql`excluded.at >= profile_fields.at`,
       }),
   ]);
 }
 
 /** Only mapped and encrypted fields plus allowed field names leave the request. */
-export async function collectIdentity(env: Pick<Bindings, "TOKEN_ENCRYPTION_KEY">, row: import("../directory/snapshot").Identity,
-  o: Observation, req: Request, buffer: ArrayBuffer | null) {
+export async function collectIdentity(
+  env: Pick<Bindings, "TOKEN_ENCRYPTION_KEY">,
+  row: import("../directory/snapshot").Identity,
+  o: Observation,
+  req: Request,
+  buffer: ArrayBuffer | null,
+) {
   const { teamId, endpointId, at } = o;
   const { config: rule, revision } = row;
   const server = rule.server?.keyId === o.keyId ? rule.server : null;
   const jwt = await claims(req, rule);
   if ((rule.jwt && !jwt) || (!server && !jwt)) return;
-  const query = new URLSearchParams(server && req.url.length <= 8192 ? new URL(req.url).search : "");
+  const query = new URLSearchParams(
+    server && req.url.length <= 8192 ? new URL(req.url).search : "",
+  );
   let body: unknown;
-  if (server && buffer && buffer.byteLength <= 65536 && /^application\/(?:[\w.+-]+\+)?json(?:;|$)/i.test(req.headers.get("content-type") ?? "")) {
+  if (
+    server &&
+    buffer &&
+    buffer.byteLength <= 65_536 &&
+    /^application\/(?:[\w.+-]+\+)?json(?:;|$)/i.test(req.headers.get("content-type") ?? "")
+  ) {
     try {
       body = JSON.parse(new TextDecoder().decode(buffer));
     } catch {
@@ -96,29 +163,39 @@ export async function collectIdentity(env: Pick<Bindings, "TOKEN_ENCRYPTION_KEY"
     }
   }
   function read(m: Mapping, field: Field) {
-    if ((m.from !== "jwt" && !server) || (m.from === "header" && m.path.toLowerCase() === rule.jwt?.header.toLowerCase())) return null;
+    if (
+      (m.from !== "jwt" && !server) ||
+      (m.from === "header" && m.path.toLowerCase() === rule.jwt?.header.toLowerCase())
+    ) {
+      return null;
+    }
     return extract(m, field, req, query, body, jwt);
   }
   const found = rule.automatic
     ? candidates
         .filter((c) => (rule.jwt ? c.mapping.from === "jwt" : c.mapping.from !== "jwt"))
         .map((c) => read(c.mapping, c.field))
-        .filter((v): v is Value => !!v)
+        .filter((v): v is Value => Boolean(v))
     : [];
   if (found.length > 16) return;
   const values: Value[] = [];
   for (const field of labels) {
-    const m = rule.fields[field] ?? (rule.automatic && rule.jwt && field === "id" ? ({ from: "jwt", path: "sub" } as const) : null);
+    const m =
+      rule.fields[field] ??
+      (rule.automatic && rule.jwt && field === "id"
+        ? ({ from: "jwt", path: "sub" } as const)
+        : null);
     if (!m) continue;
     if (rule.automatic && found.filter((v) => v.field === field).length > 1) continue;
     const v = read(m, field);
     if (v) values.push(v);
   }
   const id = values.find((v) => v.field === "id");
-  const hints = found.map(v => describeField(v.mapping));
+  const hints = found.map((v) => describeField(v.mapping));
   if (!id) return { revision, hints, profile: null };
-  const namespace = id.mapping.from === "jwt" ? "JWT · " + rule.jwt!.issuer : "Server · " + server!.namespace;
-  const profileId = "usr_" + (await sha256Hex(JSON.stringify([teamId, rule.kind, namespace, id.value])));
+  const namespace =
+    id.mapping.from === "jwt" ? `JWT · ${rule.jwt!.issuer}` : `Server · ${server!.namespace}`;
+  const profileId = `usr_${await sha256Hex(JSON.stringify([teamId, rule.kind, namespace, id.value]))}`;
   const cipher = await getCipher(env);
   const records = await Promise.all(
     values.map(async (v) => ({
@@ -128,7 +205,9 @@ export async function collectIdentity(env: Pick<Bindings, "TOKEN_ENCRYPTION_KEY"
       at,
       field: v.field,
       source: describeField(v.mapping),
-      valueEnc: await cipher.encrypt(JSON.stringify({ kind: rule.kind, namespace, value: v.value })),
+      valueEnc: await cipher.encrypt(
+        JSON.stringify({ kind: rule.kind, namespace, value: v.value }),
+      ),
     })),
   );
   return { revision, hints, profile: { profileId, records, route: route(req.method, o.path) } };

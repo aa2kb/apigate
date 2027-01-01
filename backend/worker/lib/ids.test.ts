@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { fromBase64Url, isId, newId, randomSecret, toBase64Url } from "./ids";
 
 describe("ids", () => {

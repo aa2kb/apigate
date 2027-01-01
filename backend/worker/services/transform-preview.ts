@@ -2,9 +2,14 @@ import type { Connection } from "../../db/schema";
 import { forwardableRequestHeaders, passableResponseHeaders } from "../gateway/upstream";
 import { randomId } from "../lib/ids";
 import {
-  applyBodyRules, applyHeaderRules, emptyTransform, isJsonContentType, normalizeTransform, validateTransform,
-  type Direction, type RuleIssue, type RuleResult, type Transform,
+  applyBodyRules,
+  applyHeaderRules,
+  emptyTransform,
+  isJsonContentType,
+  normalizeTransform,
+  validateTransform,
 } from "../lib/transform";
+import type { Direction, RuleIssue, RuleResult, Transform } from "../lib/transform";
 import { credentialHeader, isStaticProvider } from "../providers/static";
 
 export const MASK = "********";
@@ -34,7 +39,13 @@ export type PreviewResult = {
 
 const SAMPLES: Record<Direction, { headers: Record<string, string>; body: string }> = {
   request: {
-    headers: { "Content-Type": "application/json", Accept: "application/json", "X-Gateway-Key": "sgw_example", "X-Region": "eu-west", "X-Internal-Debug": "1" },
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "X-Gateway-Key": "sgw_example",
+      "X-Region": "eu-west",
+      "X-Internal-Debug": "1",
+    },
     body: JSON.stringify({ region: "eu-west", tags: ["inventory"], metadata: {} }),
   },
   response: {
@@ -59,7 +70,10 @@ function display(text: string): string {
 }
 
 /** The credential the gateway adds last, shown masked so a preview never exposes a secret. */
-function maskedCredential(connection: Pick<Connection, "provider" | "providerConfig"> | null | undefined, headers: Headers): void {
+function maskedCredential(
+  connection: Pick<Connection, "provider" | "providerConfig"> | null | undefined,
+  headers: Headers,
+): void {
   if (!connection) return;
   if (connection.provider === "api_key") {
     const name = credentialHeader(connection);
@@ -68,20 +82,28 @@ function maskedCredential(connection: Pick<Connection, "provider" | "providerCon
     headers.set("authorization", `Basic ${MASK}`);
   } else if (connection.provider === "bearer" || !isStaticProvider(connection.provider)) {
     headers.set("authorization", `Bearer ${MASK}`);
-    const clientIdHeader = connection.provider === "oauth2" ? connection.providerConfig?.apiKeyHeader?.trim() : null;
+    const clientIdHeader =
+      connection.provider === "oauth2" ? connection.providerConfig?.apiKeyHeader?.trim() : null;
     if (clientIdHeader) headers.set(clientIdHeader, MASK);
   }
 }
 
 /** Runs the rules on a sample and shows before and after, without calling any origin. Rules with problems are reported and skipped. */
-export function previewTransform(input: PreviewInput, saved: Transform, connection: Pick<Connection, "provider" | "providerConfig"> | null | undefined): PreviewResult {
+export function previewTransform(
+  input: PreviewInput,
+  saved: Transform,
+  connection: Pick<Connection, "provider" | "providerConfig"> | null | undefined,
+): PreviewResult {
   const { direction } = input;
   const transform = normalizeTransform(input.transform ?? saved ?? emptyTransform());
-  const protectedExtra = connection ? [credentialHeader(connection)].filter((h): h is string => Boolean(h)) : [];
+  const protectedExtra = connection
+    ? [credentialHeader(connection)].filter((h): h is string => Boolean(h))
+    : [];
   const issues = validateTransform(transform, protectedExtra);
   const bad = (where: string) => issues.find((i) => i.where === where);
   const rules = transform[direction];
-  const requestId = input.requestId && /^[0-9a-z]{4,32}$/i.test(input.requestId) ? input.requestId : randomId(12);
+  const requestId =
+    input.requestId && /^[0-9a-z]{4,32}$/i.test(input.requestId) ? input.requestId : randomId(12);
   const at = new Date();
   const ctx = { requestId, now: () => at };
 
@@ -90,28 +112,61 @@ export function previewTransform(input: PreviewInput, saved: Transform, connecti
   const beforeBody = input.body ?? sample.body;
 
   // Same steps as the gateway: strip what is never forwarded, run the rules, then (requests only) add the credential.
-  const headers = direction === "request" ? forwardableRequestHeaders(beforeHeaders) : passableResponseHeaders(beforeHeaders);
-  const validHeaderRules = rules.headers.map((rule, index) => ({ rule, index })).filter(({ index }) => !bad(`${direction}.headers[${index}]`));
-  const headerResults = applyHeaderRules(headers, validHeaderRules.map((r) => r.rule), ctx).map((r, i): RuleResult => ({ ...r, index: validHeaderRules[i]!.index }));
-  const allHeaderResults = rules.headers.map((_, index): RuleResult => headerResults.find((r) => r.index === index) ?? { index, status: "skipped", reason: bad(`${direction}.headers[${index}]`)?.message });
+  const headers =
+    direction === "request"
+      ? forwardableRequestHeaders(beforeHeaders)
+      : passableResponseHeaders(beforeHeaders);
+  const validHeaderRules = rules.headers
+    .map((rule, index) => ({ rule, index }))
+    .filter(({ index }) => !bad(`${direction}.headers[${index}]`));
+  const headerResults = applyHeaderRules(
+    headers,
+    validHeaderRules.map((r) => r.rule),
+    ctx,
+  ).map((r, i): RuleResult => ({ ...r, index: validHeaderRules[i]!.index }));
+  const allHeaderResults = rules.headers.map(
+    (_, index): RuleResult =>
+      headerResults.find((r) => r.index === index) ?? {
+        index,
+        status: "skipped",
+        reason: bad(`${direction}.headers[${index}]`)?.message,
+      },
+  );
   if (direction === "request") maskedCredential(connection, headers);
 
   let note: string | null = null;
   let afterBody: string | null = beforeBody;
-  const validBodyRules = rules.body.map((rule, index) => ({ rule, index })).filter(({ index }) => !bad(`${direction}.body[${index}]`));
+  const validBodyRules = rules.body
+    .map((rule, index) => ({ rule, index }))
+    .filter(({ index }) => !bad(`${direction}.body[${index}]`));
   let bodyResults: RuleResult[] = [];
-  if (validBodyRules.length) {
-    if (!isJsonContentType(beforeHeaders.get("content-type"))) {
-      note = "The body isn't sent as application/json, so it passes through unchanged";
-      bodyResults = validBodyRules.map(({ index }) => ({ index, status: "skipped", reason: note! }));
-    } else {
-      const outcome = applyBodyRules(beforeBody, validBodyRules.map((r) => r.rule), ctx);
+  if (validBodyRules.length > 0) {
+    if (isJsonContentType(beforeHeaders.get("content-type"))) {
+      const outcome = applyBodyRules(
+        beforeBody,
+        validBodyRules.map((r) => r.rule),
+        ctx,
+      );
       note = outcome.note ?? null;
       bodyResults = outcome.results.map((r) => ({ ...r, index: validBodyRules[r.index]!.index }));
       if (outcome.text !== null) afterBody = outcome.text;
+    } else {
+      note = "The body isn't sent as application/json, so it passes through unchanged";
+      bodyResults = validBodyRules.map(({ index }) => ({
+        index,
+        status: "skipped",
+        reason: note!,
+      }));
     }
   }
-  const allBodyResults = rules.body.map((_, index): RuleResult => bodyResults.find((r) => r.index === index) ?? { index, status: "skipped", reason: bad(`${direction}.body[${index}]`)?.message });
+  const allBodyResults = rules.body.map(
+    (_, index): RuleResult =>
+      bodyResults.find((r) => r.index === index) ?? {
+        index,
+        status: "skipped",
+        reason: bad(`${direction}.body[${index}]`)?.message,
+      },
+  );
 
   return {
     direction,

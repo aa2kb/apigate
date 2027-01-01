@@ -9,7 +9,10 @@ export function parseList(value: string | undefined): string[] {
 }
 
 /** Builds the email policy from Worker settings. */
-export function toEmailPolicy(env: { ALLOWED_EMAIL_DOMAINS?: string; ALLOWED_EMAILS?: string }): EmailPolicy {
+export function toEmailPolicy(env: {
+  ALLOWED_EMAIL_DOMAINS?: string;
+  ALLOWED_EMAILS?: string;
+}): EmailPolicy {
   return { domains: parseList(env.ALLOWED_EMAIL_DOMAINS), emails: parseList(env.ALLOWED_EMAILS) };
 }
 

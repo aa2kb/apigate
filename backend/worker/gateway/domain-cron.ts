@@ -4,7 +4,12 @@ import { saasClient } from "../services/cloudflare-saas";
 import { expireDomain, isStale, listPendingDomains, refreshDomain } from "../services/team-domains";
 import type { Bindings } from "../types";
 
-export type DomainCronSummary = { checked: number; active: number; expired: number; failed: number };
+export type DomainCronSummary = {
+  checked: number;
+  active: number;
+  expired: number;
+  failed: number;
+};
 
 /** Hourly: re-check pending custom domains; give up on those pending for more than 7 days. */
 export async function checkPendingDomains(env: Bindings): Promise<DomainCronSummary> {

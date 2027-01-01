@@ -1,6 +1,7 @@
 import { verifyWebhook } from "@clerk/backend/webhooks";
 import type { Context } from "hono";
 import { z } from "zod";
+
 import { clerkId } from "../auth/clerk-directory";
 import { appOrigin } from "../lib/urls";
 import { syncEvent } from "../services/clerk-users";
@@ -8,7 +9,8 @@ import type { AppEnv } from "../types";
 
 const envelope = z.object({
   type: z.enum(["user.created", "user.updated", "user.deleted"]),
-  instance_id: z.string(), timestamp: z.number().int().positive(),
+  instance_id: z.string(),
+  timestamp: z.number().int().positive(),
   data: z.object({ id: clerkId }).passthrough(),
 });
 const limit = 256 * 1024;
@@ -29,14 +31,28 @@ async function bounded(request: Request) {
     }
     chunks.push(new Uint8Array(value));
   }
-  return new Request(request.url, { headers: request.headers, method: "POST", body: new Blob(chunks) });
+  return new Request(request.url, {
+    headers: request.headers,
+    method: "POST",
+    body: new Blob(chunks),
+  });
 }
 
 export async function clerkWebhook(c: Context<AppEnv>) {
   const url = new URL(c.req.url);
-  if (url.protocol !== "https:" || url.origin !== appOrigin(c.env) || url.pathname !== "/api/webhooks/clerk") return c.body(null, 404);
+  if (
+    url.protocol !== "https:" ||
+    url.origin !== appOrigin(c.env) ||
+    url.pathname !== "/api/webhooks/clerk"
+  ) {
+    return c.body(null, 404);
+  }
   c.header("Cache-Control", "no-store");
-  const { CLERK_WEBHOOK_SIGNING_SECRET: signingSecret, CLERK_INSTANCE_ID: instance, CLERK_SECRET_KEY: secret } = c.env;
+  const {
+    CLERK_WEBHOOK_SIGNING_SECRET: signingSecret,
+    CLERK_INSTANCE_ID: instance,
+    CLERK_SECRET_KEY: secret,
+  } = c.env;
   if (!signingSecret || !instance || !secret) return c.body(null, 503);
   let event: z.infer<typeof envelope>;
   const id = c.req.header("svix-id");
@@ -50,7 +66,14 @@ export async function clerkWebhook(c: Context<AppEnv>) {
     return c.body(null, 400);
   }
   try {
-    const result = await syncEvent(c.var.db, secret, event.data.id, event.data, event.type === "user.deleted", event.timestamp);
+    const result = await syncEvent(
+      c.var.db,
+      secret,
+      event.data.id,
+      event.data,
+      event.type === "user.deleted",
+      event.timestamp,
+    );
     console.log("Clerk webhook", { type: event.type, id, result });
     return c.json({ ok: true }, 200);
   } catch {

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+
 import { request } from "./test/request";
 import { teamWithRoles } from "./test/team";
 
@@ -28,17 +29,27 @@ const SAMPLE: Record<string, string> = {
 describe("parity: access by role", () => {
   it("answers every operation as before", async () => {
     const team = await teamWithRoles("parity");
-    const doc = (await (await request("/api/openapi.json")).json()) as { paths: Record<string, object> };
+    const doc = (await (await request("/api/openapi.json")).json()) as {
+      paths: Record<string, object>;
+    };
     const operations = Object.entries(doc.paths).flatMap(([path, item]) =>
       METHODS.filter((m) => m in item).map((m) => `${m.toUpperCase()} ${path}`),
     );
     expect(operations).toContain(LAST);
 
-    const callers = { anonymous: undefined, outsider: team.outsider.as, member: team.member.as, admin: team.admin.as, owner: team.owner.as };
+    const callers = {
+      anonymous: undefined,
+      outsider: team.outsider.as,
+      member: team.member.as,
+      admin: team.admin.as,
+      owner: team.owner.as,
+    };
     const lines: string[] = [];
     for (const operation of [...operations.filter((o) => o !== LAST), LAST]) {
       const [method, template] = operation.split(" ");
-      const path = template.replace(/\{(\w+)\}/g, (_, name) => (name === "teamId" ? team.teamId : SAMPLE[name]));
+      const path = template.replaceAll(/\{(\w+)\}/g, (_, name) =>
+        name === "teamId" ? team.teamId : SAMPLE[name],
+      );
       const cells: string[] = [];
       for (const [caller, as] of Object.entries(callers)) {
         const { status } = await request(path, { method, as });

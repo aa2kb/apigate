@@ -7,19 +7,38 @@ import { execFileSync } from "node:child_process";
 
 const ALLOWED = new Set([
   // folders
-  ".github", "backend", "cli", "docs", "frontend", "scripts",
+  ".github",
+  "backend",
+  "cli",
+  "docs",
+  "frontend",
+  "scripts",
   // files
-  "README.md", "LICENSE", "NOTICE", "package.json", "pnpm-workspace.yaml", "pnpm-lock.yaml", "tsconfig.base.json", ".gitignore", ".gitattributes",
+  "README.md",
+  "LICENSE",
+  "NOTICE",
+  "package.json",
+  "pnpm-workspace.yaml",
+  "pnpm-lock.yaml",
+  "tsconfig.base.json",
+  ".gitignore",
+  ".gitattributes",
   // hidden tool configs
-  ".oxlintrc.json", ".gitleaks.toml", ".gitleaksignore",
+  ".oxlintrc.json",
+  ".gitleaks.toml",
+  ".gitleaksignore",
 ]);
 
-const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
+const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
+  .split("\0")
+  .filter(Boolean);
 const roots = [...new Set(tracked.map((file) => file.split("/")[0]))];
 const extra = roots.filter((name) => !ALLOWED.has(name));
 if (extra.length > 0) {
-  console.error("Not in the standard root layout: " + extra.join(", "));
-  console.error("Move them into backend/, cli/, docs/, frontend/, scripts/ or .github/, or set the tool's path option.");
+  console.error(`Not in the standard root layout: ${extra.join(", ")}`);
+  console.error(
+    "Move them into backend/, cli/, docs/, frontend/, scripts/ or .github/, or set the tool's path option.",
+  );
   process.exit(1);
 }
 console.log(`Root layout check passed: ${roots.length} root entries`);

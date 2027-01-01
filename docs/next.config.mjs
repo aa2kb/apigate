@@ -1,4 +1,5 @@
 import path from "node:path";
+
 import { createMDX } from "fumadocs-mdx/next";
 
 // A fully static site served under /docs by the APIGate Worker (docs/developer-docs.md): `next build` writes out/,

@@ -1,11 +1,15 @@
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
 import { fakeSaas } from "./test/fake-saas";
 import { FELL_THROUGH, request } from "./test/request";
-import { teamWithRoles, type TeamPeople } from "./test/team";
+import { teamWithRoles } from "./test/team";
+import type { TeamPeople } from "./test/team";
 
 vi.mock("./email/send", async () => (await import("./test/fake-email")).fakeEmailModule());
-vi.mock("./services/cloudflare-saas", async () => (await import("./test/fake-saas")).fakeSaasModule());
+vi.mock("./services/cloudflare-saas", async () =>
+  (await import("./test/fake-saas")).fakeSaasModule(),
+);
 
 const json = async (res: Response) => (await res.json()) as any;
 const bindings = env as unknown as { UNKNOWN_HOSTS?: string };
@@ -20,10 +24,17 @@ beforeAll(async () => {
   team = await teamWithRoles("hosts");
   const base = `/api/teams/${team.teamId}/domains`;
   const { slug } = await json(await request(base, { as: team.owner.as }));
-  const domain = await json(await request(base, { method: "POST", as: team.owner.as, json: { hostname: CUSTOM } }));
+  const domain = await json(
+    await request(base, { method: "POST", as: team.owner.as, json: { hostname: CUSTOM } }),
+  );
   fakeSaas.activate(CUSTOM);
   await request(`${base}/${domain.id}/check`, { method: "POST", as: team.owner.as });
-  hosts = { app: undefined, "team domain": `${slug}.localhost`, "custom domain": CUSTOM, unknown: "nobody.example" };
+  hosts = {
+    app: undefined,
+    "team domain": `${slug}.localhost`,
+    "custom domain": CUSTOM,
+    unknown: "nobody.example",
+  };
 });
 afterAll(() => {
   delete bindings.UNKNOWN_HOSTS;
@@ -34,7 +45,7 @@ async function answer(res: Response): Promise<string> {
   if (res.status === FELL_THROUGH) return "page";
   const type = res.headers.get("content-type") ?? "";
   const body = await res.text(); // empty for HEAD
-  const code = type.includes("json") && body ? (JSON.parse(body) as any)?.error?.code : undefined;
+  const code = type.includes("json") && body ? JSON.parse(body)?.error?.code : undefined;
   return code ? `${res.status} ${code}` : `${res.status}`;
 }
 
@@ -72,7 +83,9 @@ describe("parity: hosts and API edges", () => {
     for (const line of REQUESTS()) {
       const [method, path] = line.split(" ");
       const cells: string[] = [];
-      for (const [name, host] of Object.entries(hosts)) cells.push(`${name}: ${await answer(await request(path, { method, host }))}`);
+      for (const [name, host] of Object.entries(hosts)) {
+        cells.push(`${name}: ${await answer(await request(path, { method, host }))}`);
+      }
       lines.push(`${line.replace(team.teamId, "{teamId}")} | ${cells.join(" | ")}`);
     }
     await expect(`${lines.join("\n")}\n`).toMatchFileSnapshot("./parity-hosts.snapshot.txt");

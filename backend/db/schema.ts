@@ -4,7 +4,18 @@
  * Times are epoch milliseconds. Secrets (*_enc) are AES-GCM encrypted (worker/lib/crypto.ts).
  */
 import { sql } from "drizzle-orm";
-import { bigint, boolean, jsonb, timestamp, index, integer, primaryKey, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  boolean,
+  jsonb,
+  timestamp,
+  index,
+  integer,
+  primaryKey,
+  pgTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
 
 /** Rules of an endpoint as stored (same shape as `Transform` in worker/lib/transform.ts, which checks and applies them). */
 type StoredTransform = {
@@ -12,28 +23,46 @@ type StoredTransform = {
   response: StoredRules;
 };
 type StoredRules = {
-  headers: { action: "set" | "remove"; name: string; value: string; source: "custom" | "id" | "time" }[];
-  body: { action: "replace" | "append" | "create"; path: string; value: string; source: "custom" | "id" | "time" }[];
+  headers: {
+    action: "set" | "remove";
+    name: string;
+    value: string;
+    source: "custom" | "id" | "time";
+  }[];
+  body: {
+    action: "replace" | "append" | "create";
+    path: string;
+    value: string;
+    source: "custom" | "id" | "time";
+  }[];
 };
 
 /** People who signed in with Clerk. Our id (us_…) is used everywhere; clerk_user_id links the Clerk user (user_…). */
-export const users = pgTable("users", {
-  id: text("id").primaryKey(), // us_…
-  clerkUserId: text("clerk_user_id").unique(), // user_… (null until the first Clerk sign-in links the row)
-  email: text("email").notNull(), // lower-case primary email
-  banned: boolean("banned").notNull().default(false),
-  locked: boolean("locked").notNull().default(false),
-  clerkUpdatedAt: bigint("clerk_updated_at", { mode: "number" }),
-  deletedAt: bigint("deleted_at", { mode: "number" }),
-  // Reject a still-valid JWT issued before a ban, even after an immediate unban.
-  sessionsRevokedAt: bigint("sessions_revoked_at", { mode: "number" }),
-  firstName: text("first_name").notNull().default(""),
-  lastName: text("last_name").notNull().default(""),
-  imageUrl: text("image_url"),
-  createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3 }).notNull(),
-  lastSeenAt: bigint("last_seen_at", { mode: "number" }),
-}, t => [uniqueIndex("users_active_email_idx").on(t.email).where(sql`${t.deletedAt} is null`)]);
+export const users = pgTable(
+  "users",
+  {
+    id: text("id").primaryKey(), // us_…
+    clerkUserId: text("clerk_user_id").unique(), // user_… (null until the first Clerk sign-in links the row)
+    email: text("email").notNull(), // lower-case primary email
+    banned: boolean("banned").notNull().default(false),
+    locked: boolean("locked").notNull().default(false),
+    clerkUpdatedAt: bigint("clerk_updated_at", { mode: "number" }),
+    deletedAt: bigint("deleted_at", { mode: "number" }),
+    // Reject a still-valid JWT issued before a ban, even after an immediate unban.
+    sessionsRevokedAt: bigint("sessions_revoked_at", { mode: "number" }),
+    firstName: text("first_name").notNull().default(""),
+    lastName: text("last_name").notNull().default(""),
+    imageUrl: text("image_url"),
+    createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3 }).notNull(),
+    lastSeenAt: bigint("last_seen_at", { mode: "number" }),
+  },
+  (t) => [
+    uniqueIndex("users_active_email_idx")
+      .on(t.email)
+      .where(sql`${t.deletedAt} is null`),
+  ],
+);
 
 /** A team owns integrations and gateway keys. Each user has at most one personal team. */
 export const teams = pgTable(
@@ -50,23 +79,36 @@ export const teams = pgTable(
     createdAt: bigint("created_at", { mode: "number" }).notNull(),
     updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
   },
-  (t) => [uniqueIndex("teams_personal_idx").on(t.createdBy).where(sql`${t.isPersonal} = true`), uniqueIndex("teams_slug_idx").on(t.slug)],
+  (t) => [
+    uniqueIndex("teams_personal_idx")
+      .on(t.createdBy)
+      .where(sql`${t.isPersonal} = true`),
+    uniqueIndex("teams_slug_idx").on(t.slug),
+  ],
 );
 
 /** The default gateway mirrors its team's original hostname. */
-export const gateways = pgTable("gateways", {
-  id: text("id").primaryKey(),
-  teamId: text("team_id").notNull().references(() => teams.id, { onDelete: "cascade" }),
-  slug: text("slug").notNull().unique(),
-  slugChangedAt: bigint("slug_changed_at", { mode: "number" }),
-  createdBy: text("created_by").references(() => users.id),
-  name: text("name").notNull(),
-  createdAt: bigint("created_at", { mode: "number" }).notNull(),
-}, (t) => [uniqueIndex("gateways_name_idx").on(t.teamId, sql`lower(${t.name})`)]);
+export const gateways = pgTable(
+  "gateways",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull().unique(),
+    slugChangedAt: bigint("slug_changed_at", { mode: "number" }),
+    createdBy: text("created_by").references(() => users.id),
+    name: text("name").notNull(),
+    createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  },
+  (t) => [uniqueIndex("gateways_name_idx").on(t.teamId, sql`lower(${t.name})`)],
+);
 
 /** Only the opaque public identifier and theme are used outside the console. */
 export const teamBranding = pgTable("team_branding", {
-  teamId: text("team_id").primaryKey().references(() => teams.id, { onDelete: "cascade" }),
+  teamId: text("team_id")
+    .primaryKey()
+    .references(() => teams.id, { onDelete: "cascade" }),
   publicId: text("public_id").notNull().unique(),
   customColors: boolean("custom_colors").notNull().default(false),
   publicHeader: boolean("public_header").notNull().default(false),
@@ -87,7 +129,9 @@ export const teamDomains = pgTable(
     gatewayId: text("gateway_id").references(() => gateways.id),
     hostname: text("hostname").notNull().unique(), // lower case, e.g. api.acme.com
     cfHostnameId: text("cf_hostname_id"), // Cloudflare custom hostname id
-    status: text("status", { enum: ["pending", "active", "failed"] }).notNull().default("pending"),
+    status: text("status", { enum: ["pending", "active", "failed"] })
+      .notNull()
+      .default("pending"),
     sslStatus: text("ssl_status"), // Cloudflare certificate status, e.g. pending_validation
     errors: jsonb("errors").$type<string[]>(), // Cloudflare verification errors
     isPrimary: boolean("is_primary").notNull().default(false),
@@ -95,7 +139,10 @@ export const teamDomains = pgTable(
     updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
     checkedAt: bigint("checked_at", { mode: "number" }),
   },
-  (t) => [index("team_domains_team_idx").on(t.teamId), index("team_domains_status_idx").on(t.status, t.createdAt)],
+  (t) => [
+    index("team_domains_team_idx").on(t.teamId),
+    index("team_domains_status_idx").on(t.status, t.createdAt),
+  ],
 );
 
 /** Team membership and role: owner > admin > member. */
@@ -112,7 +159,10 @@ export const teamMembers = pgTable(
     joinedAt: bigint("joined_at", { mode: "number" }).notNull(),
     invitedBy: text("invited_by").references(() => users.id),
   },
-  (t) => [primaryKey({ columns: [t.teamId, t.userId] }), index("team_members_user_idx").on(t.userId)],
+  (t) => [
+    primaryKey({ columns: [t.teamId, t.userId] }),
+    index("team_members_user_idx").on(t.userId),
+  ],
 );
 
 /** Invitation of an email address to a team. */
@@ -128,12 +178,17 @@ export const teamInvitations = pgTable(
     invitedBy: text("invited_by")
       .notNull()
       .references(() => users.id),
-    status: text("status", { enum: ["pending", "accepted", "declined", "revoked", "expired"] }).notNull(),
+    status: text("status", {
+      enum: ["pending", "accepted", "declined", "revoked", "expired"],
+    }).notNull(),
     createdAt: bigint("created_at", { mode: "number" }).notNull(),
     expiresAt: bigint("expires_at", { mode: "number" }).notNull(),
     respondedAt: bigint("responded_at", { mode: "number" }),
   },
-  (t) => [index("team_invitations_email_idx").on(t.email, t.status), index("team_invitations_team_idx").on(t.teamId)],
+  (t) => [
+    index("team_invitations_email_idx").on(t.email, t.status),
+    index("team_invitations_team_idx").on(t.teamId),
+  ],
 );
 
 /**
@@ -183,7 +238,9 @@ export const integrations = pgTable(
       .references(() => teams.id, { onDelete: "cascade" }),
     provider: text("provider").notNull(), // "oauth2"
     name: text("name").notNull(),
-    status: text("status", { enum: ["draft", "ready", "connected", "needs_reconnect", "disabled"] }).notNull(), // legacy: the state is computed from the connection
+    status: text("status", {
+      enum: ["draft", "ready", "connected", "needs_reconnect", "disabled"],
+    }).notNull(), // legacy: the state is computed from the connection
     clientId: text("client_id"), // legacy
     clientSecretEnc: text("client_secret_enc"), // legacy
     providerConfig: jsonb("provider_config").$type<Record<string, string>>(), // legacy
@@ -206,7 +263,10 @@ export const integrations = pgTable(
     routePath: text("route_path"),
     timeoutSeconds: integer("timeout_seconds").notNull().default(30), // wait for the upstream's response headers
     rateLimitPerMinute: integer("rate_limit_per_minute").notNull().default(0), // 0 = no limit
-    allowedOrigins: jsonb("allowed_origins").$type<string[]>().notNull().default(sql`'[]'`), // browser origins that may call it
+    allowedOrigins: jsonb("allowed_origins")
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'`), // browser origins that may call it
     logRequests: boolean("log_requests").notNull().default(true),
     // Header and JSON rules for the request to the origin and the response to the caller (worker/lib/transform.ts).
     transform: jsonb("transform")
@@ -217,7 +277,9 @@ export const integrations = pgTable(
   (t) => [
     index("integrations_team_idx").on(t.teamId),
     index("integrations_connection_idx").on(t.connectionId),
-    index("integrations_route_lookup").on(t.teamId, t.routePath).where(sql`${t.routePath} is not null`),
+    index("integrations_route_lookup")
+      .on(t.teamId, t.routePath)
+      .where(sql`${t.routePath} is not null`),
   ],
 );
 
@@ -303,7 +365,9 @@ export const gatewayKeys = pgTable(
     teamId: text("team_id")
       .notNull()
       .references(() => teams.id, { onDelete: "cascade" }),
-    integrationId: text("integration_id").references(() => integrations.id, { onDelete: "cascade" }), // null = all
+    integrationId: text("integration_id").references(() => integrations.id, {
+      onDelete: "cascade",
+    }), // null = all
     name: text("name").notNull(),
     prefix: text("prefix").notNull(),
     keyHash: text("key_hash").notNull(),
@@ -316,7 +380,10 @@ export const gatewayKeys = pgTable(
     lastUsedAt: bigint("last_used_at", { mode: "number" }),
     revokedAt: bigint("revoked_at", { mode: "number" }),
   },
-  (t) => [uniqueIndex("gateway_keys_hash_idx").on(t.keyHash), index("gateway_keys_team_idx").on(t.teamId)],
+  (t) => [
+    uniqueIndex("gateway_keys_hash_idx").on(t.keyHash),
+    index("gateway_keys_team_idx").on(t.teamId),
+  ],
 );
 
 /** Path groups (pg_…): team rules that fold request paths into one route, such as /task/{id}/dessert (docs/path-groups.md). */
@@ -356,7 +423,10 @@ export const apiTokens = pgTable(
     expiresAt: bigint("expires_at", { mode: "number" }),
     lastUsedAt: bigint("last_used_at", { mode: "number" }),
   },
-  (t) => [uniqueIndex("api_tokens_hash_idx").on(t.tokenHash), index("api_tokens_user_idx").on(t.userId)],
+  (t) => [
+    uniqueIndex("api_tokens_hash_idx").on(t.tokenHash),
+    index("api_tokens_user_idx").on(t.userId),
+  ],
 );
 
 /** Who did what, per team. */
@@ -369,7 +439,9 @@ export const auditEvents = pgTable(
       .references(() => teams.id, { onDelete: "cascade" }),
     actorUserId: text("actor_user_id").references(() => users.id), // null = not a person (cron, gateway call)
     // Who or what triggered it: a signed-in user, the hourly cron job, a gateway call, or the system.
-    source: text("source", { enum: ["user", "cron", "gateway", "system"] }).notNull().default("user"),
+    source: text("source", { enum: ["user", "cron", "gateway", "system"] })
+      .notNull()
+      .default("user"),
     action: text("action").notNull(),
     // Integration the event is about (kept as plain text so events survive a deleted integration).
     integrationId: text("integration_id"),
@@ -377,7 +449,10 @@ export const auditEvents = pgTable(
     metadata: jsonb("metadata").$type<Record<string, unknown>>(),
     createdAt: bigint("created_at", { mode: "number" }).notNull(),
   },
-  (t) => [index("audit_events_team_idx").on(t.teamId, t.createdAt), index("audit_events_integration_idx").on(t.teamId, t.integrationId, t.createdAt)],
+  (t) => [
+    index("audit_events_team_idx").on(t.teamId, t.createdAt),
+    index("audit_events_integration_idx").on(t.teamId, t.integrationId, t.createdAt),
+  ],
 );
 
 export type User = typeof users.$inferSelect;
@@ -393,15 +468,37 @@ export type ApiToken = typeof apiTokens.$inferSelect;
 export type AuditEvent = typeof auditEvents.$inferSelect;
 export type TeamDomain = typeof teamDomains.$inferSelect;
 
-export const gatewayEndpoints = pgTable("gateway_endpoints", {
-  gatewayId: text("gateway_id").notNull().references(() => gateways.id, { onDelete: "cascade" }),
-  endpointId: text("endpoint_id").notNull().references(() => integrations.id, { onDelete: "cascade" }),
-}, (t) => [primaryKey({ columns: [t.gatewayId, t.endpointId] }), index("gateway_endpoints_reverse").on(t.endpointId)]);
+export const gatewayEndpoints = pgTable(
+  "gateway_endpoints",
+  {
+    gatewayId: text("gateway_id")
+      .notNull()
+      .references(() => gateways.id, { onDelete: "cascade" }),
+    endpointId: text("endpoint_id")
+      .notNull()
+      .references(() => integrations.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.gatewayId, t.endpointId] }),
+    index("gateway_endpoints_reverse").on(t.endpointId),
+  ],
+);
 
-export const gatewayAccess = pgTable("gateway_access", {
-  gatewayId: text("gateway_id").notNull().references(() => gateways.id, { onDelete: "cascade" }),
-  keyId: text("key_id").notNull().references(() => gatewayKeys.id, { onDelete: "cascade" }),
-}, (t) => [primaryKey({ columns: [t.gatewayId, t.keyId] }), index("gateway_access_reverse").on(t.keyId)]);
+export const gatewayAccess = pgTable(
+  "gateway_access",
+  {
+    gatewayId: text("gateway_id")
+      .notNull()
+      .references(() => gateways.id, { onDelete: "cascade" }),
+    keyId: text("key_id")
+      .notNull()
+      .references(() => gatewayKeys.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.gatewayId, t.keyId] }),
+    index("gateway_access_reverse").on(t.keyId),
+  ],
+);
 
 export type Family = { id: string; name: string; prefix: string };
 export type Choice = { groupId: string | null; source: "Manual" | "Pattern" | "AI" | "Ungrouped" };
@@ -414,7 +511,9 @@ export type Decisions = {
 
 // Versioned per-team decisions. Raw analytics and request bodies never enter this table.
 export const discovery = pgTable("api_discovery", {
-  teamId: text("team_id").primaryKey().references(() => teams.id, { onDelete: "cascade" }),
+  teamId: text("team_id")
+    .primaryKey()
+    .references(() => teams.id, { onDelete: "cascade" }),
   revision: integer("revision").notNull(),
   state: jsonb("state").notNull().$type<Decisions>(),
 });
@@ -456,7 +555,10 @@ export const identityHints = pgTable(
     count: integer("count").notNull(),
     seen: bigint("seen", { mode: "number" }).notNull(),
   },
-  (t) => [primaryKey({ columns: [t.endpointId, t.revision, t.path] }), index("identity_hint_expiry").on(t.seen)],
+  (t) => [
+    primaryKey({ columns: [t.endpointId, t.revision, t.path] }),
+    index("identity_hint_expiry").on(t.seen),
+  ],
 );
 
 export const userRequests = pgTable(
@@ -476,7 +578,10 @@ export const userRequests = pgTable(
     status: integer("status").notNull(),
     ms: integer("ms").notNull(),
   },
-  (t) => [index("profile_activity").on(t.teamId, t.profileId, t.at), index("activity_expiry").on(t.at)],
+  (t) => [
+    index("profile_activity").on(t.teamId, t.profileId, t.at),
+    index("activity_expiry").on(t.at),
+  ],
 );
 
 export const profileFields = pgTable(
@@ -494,11 +599,18 @@ export const profileFields = pgTable(
     valueEnc: text("value_enc").notNull(),
     at: bigint("at", { mode: "number" }).notNull(),
   },
-  (t) => [primaryKey({ columns: [t.teamId, t.profileId, t.endpointId, t.field] }), index("profile_expiry").on(t.at)],
+  (t) => [
+    primaryKey({ columns: [t.teamId, t.profileId, t.endpointId, t.field] }),
+    index("profile_expiry").on(t.at),
+  ],
 );
 
 /** Atomic replay protection for gateway activity, retained past the queue retry window. */
-export const gatewayReceipts = pgTable("gateway_receipts", {
-  id: text("id").primaryKey(),
-  received: bigint("received", { mode: "number" }).notNull(),
-}, (t) => [index("gateway_receipts_expiry").on(t.received)]);
+export const gatewayReceipts = pgTable(
+  "gateway_receipts",
+  {
+    id: text("id").primaryKey(),
+    received: bigint("received", { mode: "number" }).notNull(),
+  },
+  (t) => [index("gateway_receipts_expiry").on(t.received)],
+);

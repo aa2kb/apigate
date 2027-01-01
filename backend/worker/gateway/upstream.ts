@@ -2,8 +2,23 @@ import type { OAuthProvider, ProviderContext } from "../providers/types";
 
 /** Request headers never forwarded to the provider. */
 const DROP_REQUEST = new Set([
-  "authorization", "cookie", "host", "x-gateway-key", "content-length", "connection", "keep-alive", "transfer-encoding",
-  "upgrade", "te", "trailer", "forwarded", "x-real-ip", "true-client-ip", "cdn-loop", "origin", "referer",
+  "authorization",
+  "cookie",
+  "host",
+  "x-gateway-key",
+  "content-length",
+  "connection",
+  "keep-alive",
+  "transfer-encoding",
+  "upgrade",
+  "te",
+  "trailer",
+  "forwarded",
+  "x-real-ip",
+  "true-client-ip",
+  "cdn-loop",
+  "origin",
+  "referer",
 ]);
 /** Response headers never passed back to the caller. */
 const DROP_RESPONSE = new Set(["set-cookie", "connection", "keep-alive", "transfer-encoding"]);
@@ -12,7 +27,14 @@ export function forwardableRequestHeaders(source: Headers): Headers {
   const headers = new Headers();
   source.forEach((value, name) => {
     const n = name.toLowerCase();
-    if (DROP_REQUEST.has(n) || n.startsWith("cf-") || n.startsWith("x-forwarded-") || n.startsWith("proxy-")) return;
+    if (
+      DROP_REQUEST.has(n) ||
+      n.startsWith("cf-") ||
+      n.startsWith("x-forwarded-") ||
+      n.startsWith("proxy-")
+    ) {
+      return;
+    }
     headers.set(name, value);
   });
   return headers;
@@ -37,7 +59,7 @@ export function isSafePath(path: string): boolean {
   } catch {
     return false;
   }
-  const segments = decoded.replace(/[\t\r\n]/g, "").split(/[/\\]/);
+  const segments = decoded.replaceAll(/[\t\r\n]/g, "").split(/[/\\]/);
   return !segments.includes("..") && !/^[a-z]+:/i.test(path.replace(/^\/+/, ""));
 }
 
@@ -64,7 +86,13 @@ export async function callUpstream(call: UpstreamCall): Promise<Response> {
   const controller = call.timeoutMs ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), call.timeoutMs) : null;
   try {
-    return await (call.fetcher ?? fetch)(call.url, { method: call.method, headers, body: call.body, redirect: "manual", signal: controller?.signal });
+    return await (call.fetcher ?? fetch)(call.url, {
+      method: call.method,
+      headers,
+      body: call.body,
+      redirect: "manual",
+      signal: controller?.signal,
+    });
   } catch (error) {
     if (controller?.signal.aborted) throw new UpstreamTimeout("The upstream didn't answer in time");
     throw error;

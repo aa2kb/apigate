@@ -11,19 +11,23 @@ let upstream: ReturnType<typeof createFakeOAuthApi>;
 
 beforeEach(() => {
   upstream = createFakeOAuthApi();
-  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => upstream.handle(input as RequestInfo, init));
+  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => upstream.handle(input, init));
 });
 afterEach(() => vi.restoreAllMocks());
 
 async function connected() {
   const ctx = await connectedEndpoint(`path${++n}@example.com`);
   const { key } = await createKey(ctx);
-  const call = (path: string) => request(`/${ctx.team.id}/${ctx.integration.id}/api/router${path}`, { headers: { authorization: `Bearer ${key}` } });
+  const call = (path: string) =>
+    request(`/${ctx.team.id}/${ctx.integration.id}/api/router${path}`, {
+      headers: { authorization: `Bearer ${key}` },
+    });
   return { ...ctx, call };
 }
 
 /** URLs the provider was called on, without the token requests. */
-const apiCalls = () => upstream.state.calls.map((c) => c.url).filter((url) => url !== ACME.tokenUrl);
+const apiCalls = () =>
+  upstream.state.calls.map((c) => c.url).filter((url) => url !== ACME.tokenUrl);
 
 describe("gateway path guard", () => {
   it.each([
@@ -59,7 +63,11 @@ describe("gateway path guard", () => {
 
   it("refuses a test path that leaves the API base URL", async () => {
     const ctx = await connected();
-    await request(ctx.base, { method: "PATCH", as: ctx.owner.as, json: { providerConfig: { ...ACME, testPath: "..\\admin" } } });
+    await request(ctx.base, {
+      method: "PATCH",
+      as: ctx.owner.as,
+      json: { providerConfig: { ...ACME, testPath: String.raw`..\admin` } },
+    });
     await connect(ctx);
     const res = await request(`${ctx.base}/test`, { method: "POST", as: ctx.owner.as });
     expect(res.status).toBe(400);

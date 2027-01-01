@@ -10,11 +10,27 @@ export type EmailEnv = { EMAIL: SendEmail; EMAIL_FROM: string; EMAIL_DELIVERY?: 
  * also printed, because the local binding only simulates delivery.
  */
 export async function sendEmail(env: EmailEnv, email: OutgoingEmail): Promise<void> {
-  if (env.EMAIL_DELIVERY === "log") console.log(`[email] to ${email.to}: ${email.subject}\n${email.text}`);
-  await env.EMAIL.send({ from: { email: env.EMAIL_FROM, name: PRODUCT_NAME }, to: email.to, subject: email.subject, text: email.text, html: email.html });
+  if (env.EMAIL_DELIVERY === "log") {
+    console.log(`[email] to ${email.to}: ${email.subject}\n${email.text}`);
+  }
+  await env.EMAIL.send({
+    from: { email: env.EMAIL_FROM, name: PRODUCT_NAME },
+    to: email.to,
+    subject: email.subject,
+    text: email.text,
+    html: email.html,
+  });
 }
 
 /** Sends in the background (after the response) and logs failures instead of throwing. */
-export function sendEmailLater(env: EmailEnv, waitUntil: (p: Promise<unknown>) => void, email: OutgoingEmail): void {
-  waitUntil(sendEmail(env, email).catch((error: unknown) => console.error("Email failed", email.subject, (error as Error).message)));
+export function sendEmailLater(
+  env: EmailEnv,
+  waitUntil: (p: Promise<unknown>) => void,
+  email: OutgoingEmail,
+): void {
+  waitUntil(
+    sendEmail(env, email).catch((error: unknown) =>
+      console.error("Email failed", email.subject, (error as Error).message),
+    ),
+  );
 }

@@ -6,8 +6,18 @@
 export type RuleSource = "custom" | "id" | "time";
 export type Direction = "request" | "response";
 
-export type HeaderRule = { action: "set" | "remove"; name: string; value: string; source: RuleSource };
-export type BodyRule = { action: "replace" | "append" | "create"; path: string; value: string; source: RuleSource };
+export type HeaderRule = {
+  action: "set" | "remove";
+  name: string;
+  value: string;
+  source: RuleSource;
+};
+export type BodyRule = {
+  action: "replace" | "append" | "create";
+  path: string;
+  value: string;
+  source: RuleSource;
+};
 export type DirectionRules = { headers: HeaderRule[]; body: BodyRule[] };
 export type Transform = { request: DirectionRules; response: DirectionRules };
 
@@ -28,7 +38,12 @@ export function emptyTransform(): Transform {
 }
 
 export function transformRuleCount(t: Transform): number {
-  return t.request.headers.length + t.request.body.length + t.response.headers.length + t.response.body.length;
+  return (
+    t.request.headers.length +
+    t.request.body.length +
+    t.response.headers.length +
+    t.response.body.length
+  );
 }
 
 /** Reads a stored transform (any JSON text) back into the shape; unknown or broken values become no rules. */
@@ -37,8 +52,8 @@ export function parseStoredTransform(text: string | null | undefined): Transform
   try {
     const raw = JSON.parse(text) as Partial<Transform> | null;
     const side = (d: Partial<DirectionRules> | undefined): DirectionRules => ({
-      headers: Array.isArray(d?.headers) ? (d.headers as HeaderRule[]) : [],
-      body: Array.isArray(d?.body) ? (d.body as BodyRule[]) : [],
+      headers: Array.isArray(d?.headers) ? d.headers : [],
+      body: Array.isArray(d?.body) ? d.body : [],
     });
     return { request: side(raw?.request), response: side(raw?.response) };
   } catch {
@@ -51,15 +66,42 @@ const PATH_SEGMENT = /^(?:[A-Za-z_][A-Za-z0-9_-]*|0|[1-9][0-9]*)$/;
 const FORBIDDEN_KEYS = new Set(["__proto__", "prototype", "constructor"]);
 
 const PROTECTED_BOTH = new Set([
-  "authorization", "proxy-authorization", "x-gateway-key", "x-gateway-request-id", "host", "connection", "keep-alive",
-  "content-length", "content-encoding", "transfer-encoding", "te", "trailer", "upgrade", "cookie", "set-cookie",
-  "forwarded", "x-real-ip", "true-client-ip", "cdn-loop",
+  "authorization",
+  "proxy-authorization",
+  "x-gateway-key",
+  "x-gateway-request-id",
+  "host",
+  "connection",
+  "keep-alive",
+  "content-length",
+  "content-encoding",
+  "transfer-encoding",
+  "te",
+  "trailer",
+  "upgrade",
+  "cookie",
+  "set-cookie",
+  "forwarded",
+  "x-real-ip",
+  "true-client-ip",
+  "cdn-loop",
 ]);
 
 /** Gateway, authentication and transport headers that generic rules may not touch (case-insensitive). */
-export function isProtectedHeader(name: string, direction: Direction, extra: readonly string[] = []): boolean {
+export function isProtectedHeader(
+  name: string,
+  direction: Direction,
+  extra: readonly string[] = [],
+): boolean {
   const n = name.toLowerCase();
-  if (PROTECTED_BOTH.has(n) || n.startsWith("cf-") || n.startsWith("proxy-") || n.startsWith("x-forwarded-")) return true;
+  if (
+    PROTECTED_BOTH.has(n) ||
+    n.startsWith("cf-") ||
+    n.startsWith("proxy-") ||
+    n.startsWith("x-forwarded-")
+  ) {
+    return true;
+  }
   if (direction === "response" && n.startsWith("access-control-")) return true;
   return extra.some((e) => e.toLowerCase() === n);
 }
@@ -67,8 +109,22 @@ export function isProtectedHeader(name: string, direction: Direction, extra: rea
 /** Cleans rules for storage: names are trimmed, unused values are emptied, so equal rules compare equal. */
 export function normalizeTransform(t: Transform): Transform {
   const side = (d: DirectionRules): DirectionRules => ({
-    headers: d.headers.map((r) => (r.action === "remove" ? { action: "remove", name: r.name.trim(), value: "", source: "custom" } : { action: "set", name: r.name.trim(), value: r.source === "custom" ? r.value : "", source: r.source })),
-    body: d.body.map((r) => ({ action: r.action, path: r.path.trim(), value: r.source === "custom" ? r.value.trim() : "", source: r.source })),
+    headers: d.headers.map((r) =>
+      r.action === "remove"
+        ? { action: "remove", name: r.name.trim(), value: "", source: "custom" }
+        : {
+            action: "set",
+            name: r.name.trim(),
+            value: r.source === "custom" ? r.value : "",
+            source: r.source,
+          },
+    ),
+    body: d.body.map((r) => ({
+      action: r.action,
+      path: r.path.trim(),
+      value: r.source === "custom" ? r.value.trim() : "",
+      source: r.source,
+    })),
   });
   return { request: side(t.request), response: side(t.response) };
 }
@@ -95,16 +151,32 @@ export function parseCustomJson(text: string): { ok: true; value: unknown } | { 
  * Checks a whole transform and returns every problem (empty when it is valid).
  * `protectedExtra` are header names that also may not be edited, such as the origin credential header.
  */
-export function validateTransform(t: Transform, protectedExtra: readonly string[] = []): RuleIssue[] {
+export function validateTransform(
+  t: Transform,
+  protectedExtra: readonly string[] = [],
+): RuleIssue[] {
   const issues: RuleIssue[] = [];
   if (JSON.stringify(t).length > MAX_TRANSFORM_BYTES) {
-    issues.push({ where: "transform", message: `Rules are too large (limit ${MAX_TRANSFORM_BYTES} bytes)` });
+    issues.push({
+      where: "transform",
+      message: `Rules are too large (limit ${MAX_TRANSFORM_BYTES} bytes)`,
+    });
   }
   for (const direction of ["request", "response"] as const) {
     const side = t[direction];
     const label = direction === "request" ? "Request to origin" : "Response to caller";
-    if (side.headers.length > MAX_RULES) issues.push({ where: `${direction}.headers`, message: `${label}: at most ${MAX_RULES} header rules` });
-    if (side.body.length > MAX_RULES) issues.push({ where: `${direction}.body`, message: `${label}: at most ${MAX_RULES} body rules` });
+    if (side.headers.length > MAX_RULES) {
+      issues.push({
+        where: `${direction}.headers`,
+        message: `${label}: at most ${MAX_RULES} header rules`,
+      });
+    }
+    if (side.body.length > MAX_RULES) {
+      issues.push({
+        where: `${direction}.body`,
+        message: `${label}: at most ${MAX_RULES} body rules`,
+      });
+    }
     const seen = new Set<string>();
     side.headers.forEach((rule, i) => {
       const where = `${direction}.headers[${i}]`;
@@ -113,26 +185,47 @@ export function validateTransform(t: Transform, protectedExtra: readonly string[
         return;
       }
       if (isProtectedHeader(rule.name, direction, protectedExtra)) {
-        issues.push({ where, message: `${label}: ${rule.name} is a protected gateway, authentication or transport header` });
+        issues.push({
+          where,
+          message: `${label}: ${rule.name} is a protected gateway, authentication or transport header`,
+        });
       }
       const key = rule.name.toLowerCase();
-      if (seen.has(key)) issues.push({ where, message: `${label}: more than one rule for ${rule.name}` });
+      if (seen.has(key)) {
+        issues.push({ where, message: `${label}: more than one rule for ${rule.name}` });
+      }
       seen.add(key);
       if (rule.action === "set" && rule.source === "custom") {
-        if (rule.value.length === 0) issues.push({ where, message: `${label}: ${rule.name} needs a value` });
-        if (rule.value.length > MAX_HEADER_VALUE) issues.push({ where, message: `${label}: ${rule.name} value is too long` });
-        if (/[\r\n\0]/.test(rule.value)) issues.push({ where, message: `${label}: ${rule.name} value may not contain line breaks` });
+        if (rule.value.length === 0) {
+          issues.push({ where, message: `${label}: ${rule.name} needs a value` });
+        }
+        if (rule.value.length > MAX_HEADER_VALUE) {
+          issues.push({ where, message: `${label}: ${rule.name} value is too long` });
+        }
+        if (/[\r\n\0]/.test(rule.value)) {
+          issues.push({
+            where,
+            message: `${label}: ${rule.name} value may not contain line breaks`,
+          });
+        }
       }
     });
     side.body.forEach((rule, i) => {
       const where = `${direction}.body[${i}]`;
       if (!parsePath(rule.path)) {
-        issues.push({ where, message: `${label}: "${rule.path}" is not a valid JSON path (use keys and array positions joined by dots)` });
+        issues.push({
+          where,
+          message: `${label}: "${rule.path}" is not a valid JSON path (use keys and array positions joined by dots)`,
+        });
       }
       if (rule.source === "custom") {
-        if (rule.value.length > MAX_BODY_VALUE) issues.push({ where, message: `${label}: value for ${rule.path} is too long` });
-        else if (!parseCustomJson(rule.value).ok) {
-          issues.push({ where, message: `${label}: value for ${rule.path} is not valid JSON (text needs quotes, for example "hello")` });
+        if (rule.value.length > MAX_BODY_VALUE) {
+          issues.push({ where, message: `${label}: value for ${rule.path} is too long` });
+        } else if (!parseCustomJson(rule.value).ok) {
+          issues.push({
+            where,
+            message: `${label}: value for ${rule.path} is not valid JSON (text needs quotes, for example "hello")`,
+          });
         }
       }
     });
@@ -156,7 +249,11 @@ function headerValueOf(rule: { source: RuleSource; value: string }, ctx: RuleCon
 }
 
 /** Applies header rules in order. Header names match case-insensitively. */
-export function applyHeaderRules(headers: Headers, rules: readonly HeaderRule[], ctx: RuleContext): RuleResult[] {
+export function applyHeaderRules(
+  headers: Headers,
+  rules: readonly HeaderRule[],
+  ctx: RuleContext,
+): RuleResult[] {
   return rules.map((rule, index) => {
     try {
       if (rule.action === "remove") {
@@ -199,10 +296,16 @@ function bodyValueOf(rule: BodyRule, ctx: RuleContext): unknown {
 }
 
 /** Applies one JSON rule to a parsed document. Returns a reason when it does not apply. */
-export function applyBodyRule(root: unknown, rule: BodyRule, ctx: RuleContext): { ok: true } | { ok: false; reason: string } {
+export function applyBodyRule(
+  root: unknown,
+  rule: BodyRule,
+  ctx: RuleContext,
+): { ok: true } | { ok: false; reason: string } {
   const segments = parsePath(rule.path);
   if (!segments) return { ok: false, reason: "Invalid path" };
-  if (rule.source === "custom" && !parseCustomJson(rule.value).ok) return { ok: false, reason: "The value is not valid JSON" };
+  if (rule.source === "custom" && !parseCustomJson(rule.value).ok) {
+    return { ok: false, reason: "The value is not valid JSON" };
+  }
   const last = segments[segments.length - 1]!;
   const parent = walk(root, segments.slice(0, -1));
   if (parent === undefined || parent === null || typeof parent !== "object") {
@@ -216,8 +319,12 @@ export function applyBodyRule(root: unknown, rule: BodyRule, ctx: RuleContext): 
     return { ok: true };
   }
   if (Array.isArray(parent)) {
-    if (rule.action === "create") return { ok: false, reason: "Cannot create a key inside an array" };
-    if (!/^(0|[1-9][0-9]*)$/.test(last) || Number(last) >= parent.length) return { ok: false, reason: "The array position does not exist" };
+    if (rule.action === "create") {
+      return { ok: false, reason: "Cannot create a key inside an array" };
+    }
+    if (!/^(0|[1-9][0-9]*)$/.test(last) || Number(last) >= parent.length) {
+      return { ok: false, reason: "The array position does not exist" };
+    }
     parent[Number(last)] = value;
     return { ok: true };
   }
@@ -241,21 +348,29 @@ export type BodyOutcome = {
 };
 
 /** Applies JSON rules, in order, to a body given as text. Non-JSON or oversized bodies pass through. */
-export function applyBodyRules(text: string, rules: readonly BodyRule[], ctx: RuleContext): BodyOutcome {
+export function applyBodyRules(
+  text: string,
+  rules: readonly BodyRule[],
+  ctx: RuleContext,
+): BodyOutcome {
   if (rules.length === 0) return { text: null, results: [] };
   const skipAll = (reason: string): BodyOutcome => ({
     text: null,
     results: rules.map((_, index) => ({ index, status: "skipped" as const, reason })),
     note: reason,
   });
-  if (text.length > JSON_BODY_LIMIT) return skipAll("The body is larger than 1 MiB, so it passes through unchanged");
+  if (text.length > JSON_BODY_LIMIT) {
+    return skipAll("The body is larger than 1 MiB, so it passes through unchanged");
+  }
   let root: unknown;
   try {
     root = JSON.parse(text);
   } catch {
     return skipAll("The body is not JSON, so it passes through unchanged");
   }
-  if (root === null || typeof root !== "object") return skipAll("The body is not a JSON object or array, so it passes through unchanged");
+  if (root === null || typeof root !== "object") {
+    return skipAll("The body is not a JSON object or array, so it passes through unchanged");
+  }
   let changed = false;
   const results = rules.map((rule, index): RuleResult => {
     const outcome = applyBodyRule(root, rule, ctx);
@@ -279,7 +394,9 @@ export function isJsonContentType(contentType: string | null | undefined): boole
 export async function readBounded(
   body: ReadableStream<Uint8Array>,
   limit: number,
-): Promise<{ complete: true; bytes: Uint8Array } | { complete: false; stream: ReadableStream<Uint8Array> }> {
+): Promise<
+  { complete: true; bytes: Uint8Array } | { complete: false; stream: ReadableStream<Uint8Array> }
+> {
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;

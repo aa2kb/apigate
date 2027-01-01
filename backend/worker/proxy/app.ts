@@ -1,7 +1,11 @@
-import { Hono, type Context } from "hono";
+import { Hono } from "hono";
+import type { Context } from "hono";
+
 import { eventFor } from "../directory/events";
-import { directoryKey, directoryName, unpack, type Snapshot } from "../directory/snapshot";
-import { route, type Source } from "../gateway/forward";
+import { directoryKey, directoryName, unpack } from "../directory/snapshot";
+import type { Snapshot } from "../directory/snapshot";
+import { route } from "../gateway/forward";
+import type { Source } from "../gateway/forward";
 import { isAppHost } from "../gateway/host";
 import { tokenStub } from "../gateway/token-stub";
 import { apiError, HttpError } from "../lib/errors";
@@ -16,7 +20,7 @@ const canonical = /^\/in_[0-9a-z]{16}\/api\/router(\/.*)?$/;
 const legacy = /^\/(tm_[a-z0-9]{16})\/in_[a-z0-9]{16}\/api\/router(\/.*)?$/;
 
 async function read(c: Context<AppEnv>, address: string) {
-  if (!c.env.GATEWAY_KV || !c.env.GATEWAY_EVENTS) throw Error("Missing gateway bindings");
+  if (!c.env.GATEWAY_KV || !c.env.GATEWAY_EVENTS) throw new Error("Missing gateway bindings");
   const key = await directoryKey(address);
   const raw = await c.env.GATEWAY_KV.get(key, { cacheTtl: 30 });
   // Only an absent record gets one internal lookup. A decoding error is
@@ -24,16 +28,22 @@ async function read(c: Context<AppEnv>, address: string) {
   const sealed = raw === null ? await tokenStub(c.env, directoryName).resolveGateway(key) : raw;
   if (sealed === null) return null;
   const snapshot = await unpack(c.env, key, sealed);
-  if (!isId("tm", snapshot.teamId) || !isId("gw", snapshot.gatewayId)) throw Error("Invalid address");
+  if (!isId("tm", snapshot.teamId) || !isId("gw", snapshot.gatewayId)) {
+    throw Error("Invalid address");
+  }
   return snapshot;
 }
 
 function serve(c: Context<AppEnv>, snapshot: Snapshot) {
   return route(c, async (teamId, gatewayId, endpointId): Promise<Source> => {
-    if (snapshot.teamId !== teamId || snapshot.gatewayId !== gatewayId) throw Error("Invalid gateway");
-    const endpoint = snapshot.endpoints.find(({ target }) => target.id === endpointId && target.teamId === teamId);
+    if (snapshot.teamId !== teamId || snapshot.gatewayId !== gatewayId) {
+      throw Error("Invalid gateway");
+    }
+    const endpoint = snapshot.endpoints.find(
+      ({ target }) => target.id === endpointId && target.teamId === teamId,
+    );
     return {
-      attached: !!endpoint,
+      attached: Boolean(endpoint),
       endpoint: async () => endpoint,
       async verify(raw) {
         if (!raw.startsWith("sgw_")) return null;
@@ -42,10 +52,12 @@ function serve(c: Context<AppEnv>, snapshot: Snapshot) {
         if (
           !grant ||
           !isId("gk", grant.id) ||
-          (grant.expiresAt !== null && (!Number.isSafeInteger(grant.expiresAt) || grant.expiresAt <= now())) ||
+          (grant.expiresAt !== null &&
+            (!Number.isSafeInteger(grant.expiresAt) || grant.expiresAt <= now())) ||
           (grant.integrationId !== null && grant.integrationId !== endpointId)
-        )
+        ) {
           return null;
+        }
         return { id: grant.id };
       },
       async record(usage, req, buffer, { target, identity }) {
@@ -72,8 +84,10 @@ export function createProxyApp() {
     if (isAppHost(host, c.env) || (c.env.UNKNOWN_HOSTS !== "reject" && host === "127.0.0.1")) {
       const teamId = legacy.exec(path)?.[1];
       if (!teamId) return missing();
-      const row = await read(c, "legacy:" + teamId);
-      if (!row || row.teamId !== teamId || row.gatewayId !== defaultGatewayId(teamId)) return missing();
+      const row = await read(c, `legacy:${teamId}`);
+      if (!row || row.teamId !== teamId || row.gatewayId !== defaultGatewayId(teamId)) {
+        return missing();
+      }
       return serve(c, row);
     }
     const row = await read(c, host);
@@ -86,8 +100,10 @@ export function createProxyApp() {
       .filter(
         (t) =>
           t.routePath &&
-          (path === t.routePath || path.startsWith(t.routePath + "/")) &&
-          (t.routeMethod === "ANY" || t.routeMethod === method || (method === "HEAD" && t.routeMethod === "GET")),
+          (path === t.routePath || path.startsWith(`${t.routePath}/`)) &&
+          (t.routeMethod === "ANY" ||
+            t.routeMethod === method ||
+            (method === "HEAD" && t.routeMethod === "GET")),
       )
       .sort((a, b) => b.routePath!.length - a.routePath!.length)[0];
     if (!alias?.routePath) return missing();

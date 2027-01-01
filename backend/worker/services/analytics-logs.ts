@@ -1,5 +1,7 @@
-import { logsSql, seriesSql, type AnalyticsRange, type LogFilter, type Scope } from "./analytics-sql";
-import { fillBuckets, parseTime, runSql, type AnalyticsBucket, type AnalyticsEnv, type MetricRow } from "./analytics";
+import { fillBuckets, parseTime, runSql } from "./analytics";
+import type { AnalyticsBucket, AnalyticsEnv, MetricRow } from "./analytics";
+import { logsSql, seriesSql } from "./analytics-sql";
+import type { AnalyticsRange, LogFilter, Scope } from "./analytics-sql";
 
 export type LogEntry = {
   at: number;
@@ -15,7 +17,12 @@ export type LogEntry = {
   /** Calls this row stands for: Analytics Engine samples adaptively and can keep one row for several calls (docs/streaming.md). */
   calls: number;
 };
-export type RequestLogs = { range: AnalyticsRange; available: boolean; volume: AnalyticsBucket[]; entries: LogEntry[] };
+export type RequestLogs = {
+  range: AnalyticsRange;
+  available: boolean;
+  volume: AnalyticsBucket[];
+  entries: LogEntry[];
+};
 
 type LogRow = {
   timestamp: string;
@@ -45,7 +52,14 @@ export function toLogEntry(r: LogRow): LogEntry {
   };
 }
 
-export async function logSection(env: AnalyticsEnv, scope: Scope, range: AnalyticsRange, filter: LogFilter, section: "entries" | "volume", limit = 25) {
+export async function logSection(
+  env: AnalyticsEnv,
+  scope: Scope,
+  range: AnalyticsRange,
+  filter: LogFilter,
+  section: "entries" | "volume",
+  limit = 25,
+) {
   if (section === "entries") {
     const { available, rows } = await runSql<LogRow>(env, logsSql(scope, range, filter, limit));
     return { range, available, entries: rows.map(toLogEntry) };
@@ -68,5 +82,10 @@ export async function requestLogs(
     runSql<LogRow>(env, logsSql(scope, range, filter, limit), fetcher),
     runSql<MetricRow>(env, seriesSql(scope, range, "none", filter), fetcher),
   ]);
-  return { range, available: entries.available, volume: fillBuckets(range, volume.rows, now), entries: entries.rows.map(toLogEntry) };
+  return {
+    range,
+    available: entries.available,
+    volume: fillBuckets(range, volume.rows, now),
+    entries: entries.rows.map(toLogEntry),
+  };
 }

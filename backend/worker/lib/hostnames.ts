@@ -31,10 +31,14 @@ export function customHostnameProblem(host: string, blocked: string[]): string |
   if (host.includes("*")) return "Wildcard domains aren't supported";
   if (/^[\d.]+$/.test(host) || host.includes(":")) return "Enter a domain name, not an IP address";
   const labels = host.split(".");
-  if (labels.length < 2 || !labels.every((l) => LABEL.test(l)) || !/^[a-z]{2,63}$/.test(labels.at(-1) ?? "")) {
+  if (
+    labels.length < 2 ||
+    !labels.every((l) => LABEL.test(l)) ||
+    !/^[a-z]{2,63}$/.test(labels.at(-1) ?? "")
+  ) {
     return "Enter a domain such as api.example.com";
   }
-  if (labels.length < 3) return "Use a subdomain such as api." + host;
+  if (labels.length < 3) return `Use a subdomain such as api.${host}`;
   const own = blocked.find((d) => host === d || host.endsWith(`.${d}`));
   if (own) return `Domains on ${own} can't be added`;
   return null;

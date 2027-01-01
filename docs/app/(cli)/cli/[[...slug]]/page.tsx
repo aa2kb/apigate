@@ -10,5 +10,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug?: st
 }
 
 export function generateStaticParams() {
-  return source.generateParams().filter((p) => p.slug?.[0] === "cli").map((p) => ({ slug: p.slug!.slice(1) }));
+  return source
+    .generateParams()
+    .filter((p) => p.slug?.[0] === "cli")
+    .map((p) => ({ slug: p.slug.slice(1) }));
 }

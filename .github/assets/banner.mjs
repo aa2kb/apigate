@@ -10,16 +10,36 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const { tile, gate, wordmark } = JSON.parse(readFileSync(join(here, "../../docs/lib/brand.json"), "utf8"));
+const { tile, gate, wordmark } = JSON.parse(
+  readFileSync(join(here, "../../docs/lib/brand.json"), "utf8"),
+);
 
 const palettes = {
   light: {
-    bg: "#f7faff", mesh: "#89a9fa", meshOpacity: 0.46, ink: "#0d162c", paper: "#fff", tag: "#0b2257",
-    line: "#89a9fa", packet: "#2056ef", icon: "#2056ef", live: "#047960", text: "#0b2257",
+    bg: "#f7faff",
+    mesh: "#89a9fa",
+    meshOpacity: 0.46,
+    ink: "#0d162c",
+    paper: "#fff",
+    tag: "#0b2257",
+    line: "#89a9fa",
+    packet: "#2056ef",
+    icon: "#2056ef",
+    live: "#047960",
+    text: "#0b2257",
   },
   dark: {
-    bg: "#081328", mesh: "#43629f", meshOpacity: 0.46, ink: "#fff", paper: "#0d162c", tag: "#f4f8ff",
-    line: "#43629f", packet: "#7fa7ff", icon: "#7fa7ff", live: "#55ebbf", text: "#f4f8ff",
+    bg: "#081328",
+    mesh: "#43629f",
+    meshOpacity: 0.46,
+    ink: "#fff",
+    paper: "#0d162c",
+    tag: "#f4f8ff",
+    line: "#43629f",
+    packet: "#7fa7ff",
+    icon: "#7fa7ff",
+    live: "#55ebbf",
+    text: "#f4f8ff",
   },
 };
 
@@ -39,9 +59,11 @@ const flowPath = (y) =>
 // Icons for the three callers, drawn in a 48 x 44 card whose top-left is (x, y).
 const callerIcons = [
   // App: a window with a title bar.
-  (x, y, c) => `<rect x="${x + 13}" y="${y + 12}" width="22" height="20" rx="4" stroke="${c.icon}" stroke-width="3" fill="none"/><path d="M${x + 13} ${y + 19}H${x + 35}" stroke="${c.icon}" stroke-width="3"/>`,
+  (x, y, c) =>
+    `<rect x="${x + 13}" y="${y + 12}" width="22" height="20" rx="4" stroke="${c.icon}" stroke-width="3" fill="none"/><path d="M${x + 13} ${y + 19}H${x + 35}" stroke="${c.icon}" stroke-width="3"/>`,
   // CLI: a prompt.
-  (x, y, c) => `<path d="M${x + 16} ${y + 16}l7 6-7 6m11 0h8" stroke="${c.icon}" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
+  (x, y, c) =>
+    `<path d="M${x + 16} ${y + 16}l7 6-7 6m11 0h8" stroke="${c.icon}" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
   // API: braces.
   (x, y, c) =>
     `<path d="M${x + 19} ${y + 12}c-4 0-5 2-5 5v2c0 2-1 3-3 3 2 0 3 1 3 3v2c0 3 1 5 5 5M${x + 29} ${y + 12}c4 0 5 2 5 5v2c0 2 1 3 3 3-2 0-3 1-3 3v2c0 3-1 5-5 5" stroke="${c.icon}" stroke-width="3" fill="none" stroke-linecap="round"/>`,
@@ -61,9 +83,11 @@ function flows(c) {
 
 function callers(c) {
   return rows
-    .map((y, i) => `
+    .map(
+      (y, i) => `
   <rect x="562" y="${y - 22}" width="48" height="44" rx="12" fill="${c.bg}" stroke="${c.line}" stroke-width="2"/>
-  ${callerIcons[i](562, y - 22, c)}`)
+  ${callerIcons[i](562, y - 22, c)}`,
+    )
     .join("");
 }
 
@@ -134,4 +158,6 @@ ${hubArt(c)}
 `;
 }
 
-for (const theme of Object.keys(palettes)) writeFileSync(join(here, `flow-${theme}.svg`), svg(theme));
+for (const theme of Object.keys(palettes)) {
+  writeFileSync(join(here, `flow-${theme}.svg`), svg(theme));
+}

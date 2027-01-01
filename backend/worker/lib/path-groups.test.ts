@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import {
   autoTemplate,
   buildResolver,
@@ -9,10 +10,18 @@ import {
   resolvePath,
   shapeOf,
   validateName,
-  type GroupRule,
 } from "./path-groups";
+import type { GroupRule } from "./path-groups";
 
-const rule = (over: Partial<GroupRule>): GroupRule => ({ id: "pg_1", name: "Task desserts", method: "GET", kind: "pattern", pattern: "/task/{id}/dessert", appliesFrom: 0, ...over });
+const rule = (over: Partial<GroupRule>): GroupRule => ({
+  id: "pg_1",
+  name: "Task desserts",
+  method: "GET",
+  kind: "pattern",
+  pattern: "/task/{id}/dessert",
+  appliesFrom: 0,
+  ...over,
+});
 
 describe("format rules", () => {
   it("recognises IDs, UUIDs and dates but keeps words", () => {
@@ -26,7 +35,10 @@ describe("format rules", () => {
   });
 
   it("templates IDs and keeps literal segments", () => {
-    expect(autoTemplate("/task/8841/dessert")).toEqual({ template: "/task/{id}/dessert", source: "Auto" });
+    expect(autoTemplate("/task/8841/dessert")).toEqual({
+      template: "/task/{id}/dessert",
+      source: "Auto",
+    });
     expect(autoTemplate("/reports/2026-12-05/summary").template).toBe("/reports/{date}/summary");
     expect(autoTemplate("/api/v2/me")).toEqual({ template: "/api/v2/me", source: "Direct" });
     expect(autoTemplate("/")).toEqual({ template: "/", source: "Direct" });
@@ -34,14 +46,22 @@ describe("format rules", () => {
 });
 
 describe("learned positions", () => {
-  const names = Array.from({ length: 25 }, (_, i) => `/users/${["ann", "bob", "cy", "dee", "eve"][i % 5]}${"x".repeat(i)}/orders`);
+  const names = Array.from(
+    { length: 25 },
+    (_, i) => `/users/${["ann", "bob", "cy", "dee", "eve"][i % 5]}${"x".repeat(i)}/orders`,
+  );
   it("learns a position with many different values", () => {
     const learned = learnPositions(names);
-    expect(autoTemplate("/users/zed/orders", learned)).toEqual({ template: "/users/{param}/orders", source: "Auto" });
+    expect(autoTemplate("/users/zed/orders", learned)).toEqual({
+      template: "/users/{param}/orders",
+      source: "Auto",
+    });
     expect(autoTemplate("/users/zed/profile", learned).template).toBe("/users/zed/profile");
   });
   it("needs enough distinct values and ignores route words", () => {
-    expect(autoTemplate("/users/zed/orders", learnPositions(names.slice(0, 5))).template).toBe("/users/zed/orders");
+    expect(autoTemplate("/users/zed/orders", learnPositions(names.slice(0, 5))).template).toBe(
+      "/users/zed/orders",
+    );
     const words = learnPositions(names.concat(["/users/search/orders"]));
     expect(autoTemplate("/users/search/orders", words).template).toBe("/users/search/orders");
   });
@@ -55,13 +75,22 @@ describe("rules", () => {
     expect(compileRule({ kind: "pattern", pattern: "/task/x" })).toMatchObject({ ok: false });
     expect(compileRule({ kind: "pattern", pattern: "/task/a{id}" })).toMatchObject({ ok: false });
     expect(compileRule({ kind: "pattern", pattern: "task/{id}" })).toMatchObject({ ok: false });
-    expect(compileRule({ kind: "pattern", pattern: `/${"a/".repeat(20)}{id}` })).toMatchObject({ ok: false });
+    expect(compileRule({ kind: "pattern", pattern: `/${"a/".repeat(20)}{id}` })).toMatchObject({
+      ok: false,
+    });
   });
   it("accepts only bounded regex segments", () => {
     const ok = compileRule({ kind: "regex", pattern: "^/task/[0-9]{1,8}/dessert$" });
     expect(ok.ok && ok.test("/task/8841/dessert")).toBe(true);
     expect(ok.ok && ok.test("/task/search/dessert")).toBe(false);
-    for (const bad of ["^/(a+)+$", "^/task/.*$", "/task/[0-9]{1,8}", "^/task/[0-9]+$", "^/task/[0-9]{5,2}$", "^/(?=a)x$"]) {
+    for (const bad of [
+      "^/(a+)+$",
+      "^/task/.*$",
+      "/task/[0-9]{1,8}",
+      "^/task/[0-9]+$",
+      "^/task/[0-9]{5,2}$",
+      "^/(?=a)x$",
+    ]) {
       expect(compileRule({ kind: "regex", pattern: bad })).toMatchObject({ ok: false });
     }
   });
@@ -74,10 +103,20 @@ describe("rules", () => {
 
 describe("resolving", () => {
   it("applies explicit rules before auto grouping, oldest first, with the method", () => {
-    const r = buildResolver([rule({}), rule({ id: "pg_2", name: "Any task", method: "ANY", pattern: "/task/{x}/dessert" })]);
-    expect(resolvePath(r, "GET", "/task/8841/dessert")).toMatchObject({ template: "/task/{id}/dessert", source: "Direct", name: "Task desserts" });
+    const r = buildResolver([
+      rule({}),
+      rule({ id: "pg_2", name: "Any task", method: "ANY", pattern: "/task/{x}/dessert" }),
+    ]);
+    expect(resolvePath(r, "GET", "/task/8841/dessert")).toMatchObject({
+      template: "/task/{id}/dessert",
+      source: "Direct",
+      name: "Task desserts",
+    });
     expect(resolvePath(r, "POST", "/task/8841/dessert")).toMatchObject({ name: "Any task" });
-    expect(resolvePath(r, "GET", "/task/8841/other")).toMatchObject({ template: "/task/{id}/other", source: "Auto" });
+    expect(resolvePath(r, "GET", "/task/8841/other")).toMatchObject({
+      template: "/task/{id}/other",
+      source: "Auto",
+    });
   });
   it("applies rules saved without regroup only to newer traffic", () => {
     const r = buildResolver([rule({ appliesFrom: 1000 })]);
@@ -96,14 +135,20 @@ describe("preview", () => {
     { method: "GET", path: "/health", requests: 1 },
   ];
   it("counts matches, nearby non-matches and overlaps", () => {
-    const p = previewRule({ method: "GET", kind: "pattern", pattern: "/task/{id}/dessert" }, rows, []);
+    const p = previewRule(
+      { method: "GET", kind: "pattern", pattern: "/task/{id}/dessert" },
+      rows,
+      [],
+    );
     expect(p).toMatchObject({ requests: 22, paths: 3, unmatched: 1 });
     expect(p.nonMatches).toEqual(["/task/8841/other"]);
     expect(p.overlaps).toEqual([{ source: "Auto", label: "/task/{id}/dessert" }]);
     expect(p.numericHint).toEqual({ kind: "regex", pattern: "^/task/[0-9]{1,4}/dessert$" });
   });
   it("throws a readable error for an unsupported rule", () => {
-    expect(() => previewRule({ method: "ANY", kind: "regex", pattern: "^/a+$" }, rows, [])).toThrow(/bounded/);
+    expect(() => previewRule({ method: "ANY", kind: "regex", pattern: "^/a+$" }, rows, [])).toThrow(
+      /bounded/,
+    );
   });
 });
 

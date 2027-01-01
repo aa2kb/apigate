@@ -23,34 +23,61 @@ export function isStaticProvider(provider: string): provider is StaticProvider {
 const HEADER_NAME = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;
 
 /** What is missing or wrong for a static connection (null when it is complete). */
-export function staticProblem(c: Pick<Connection, "provider" | "clientId" | "clientSecretEnc" | "providerConfig"> | { provider: string; clientId?: string | null; clientSecretEnc?: string | null; providerConfig?: Record<string, string> | null }): string | null {
+export function staticProblem(
+  c:
+    | Pick<Connection, "provider" | "clientId" | "clientSecretEnc" | "providerConfig">
+    | {
+        provider: string;
+        clientId?: string | null;
+        clientSecretEnc?: string | null;
+        providerConfig?: Record<string, string> | null;
+      },
+): string | null {
   if (!isStaticProvider(c.provider)) return null;
   const config = c.providerConfig ?? {};
   if (!config.apiBaseUrl) return "Set the destination this credential is allowed for.";
   if (c.provider === "api_key") {
     const name = config.headerName ?? "";
     if (!name) return "Set the header name for the API key.";
-    if (!HEADER_NAME.test(name) || name.length > 128) return `"${name}" is not a valid header name.`;
-    if (isProtectedHeader(name, "request")) return `${name} is a protected gateway or transport header. Choose another header name, or use Bearer or Basic for Authorization.`;
+    if (!HEADER_NAME.test(name) || name.length > 128) {
+      return `"${name}" is not a valid header name.`;
+    }
+    if (isProtectedHeader(name, "request")) {
+      return `${name} is a protected gateway or transport header. Choose another header name, or use Bearer or Basic for Authorization.`;
+    }
   }
   if (c.provider === "basic") {
     if (!c.clientId) return "Enter the user name.";
     if (c.clientId.includes(":")) return "The user name can't contain a colon.";
   }
-  if (!c.clientSecretEnc) return c.provider === "basic" ? "Enter the password." : c.provider === "bearer" ? "Enter the token." : "Enter the API key.";
+  if (!c.clientSecretEnc) {
+    return c.provider === "basic"
+      ? "Enter the password."
+      : c.provider === "bearer"
+        ? "Enter the token."
+        : "Enter the API key.";
+  }
   return null;
 }
 
 /** Header the credential is sent in (lower case). */
-export function credentialHeader(c: Pick<Connection, "provider" | "providerConfig">): string | null {
+export function credentialHeader(
+  c: Pick<Connection, "provider" | "providerConfig">,
+): string | null {
   if (c.provider === "api_key") return c.providerConfig?.headerName?.toLowerCase() ?? null;
   if (isStaticProvider(c.provider)) return "authorization";
-  if (c.provider === "oauth2") return c.providerConfig?.apiKeyHeader?.trim().toLowerCase() || "authorization";
+  if (c.provider === "oauth2") {
+    return c.providerConfig?.apiKeyHeader?.trim().toLowerCase() || "authorization";
+  }
   return null;
 }
 
 /** Sets the credential on the request headers; overwrites whatever the caller or a rule put there. */
-export function signStatic(provider: StaticProvider, headers: Headers, credential: { username: string | null; secret: string; headerName: string | null }): void {
+export function signStatic(
+  provider: StaticProvider,
+  headers: Headers,
+  credential: { username: string | null; secret: string; headerName: string | null },
+): void {
   if (provider === "api_key") headers.set(credential.headerName ?? "x-api-key", credential.secret);
   else if (provider === "bearer") headers.set("authorization", `Bearer ${credential.secret}`);
   else {

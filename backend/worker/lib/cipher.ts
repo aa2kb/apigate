@@ -1,4 +1,5 @@
-import { createCipher, type Cipher } from "./crypto";
+import { createCipher } from "./crypto";
+import type { Cipher } from "./crypto";
 
 let cached: { secret: string; cipher: Promise<Cipher> } | undefined;
 

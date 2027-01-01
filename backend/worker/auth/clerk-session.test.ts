@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+
 import { createDb } from "../../db/client";
 import { users } from "../../db/schema";
 import { request } from "../test/request";
@@ -9,7 +10,7 @@ import { toSessionClaims } from "./session-claims";
 
 let n = 0;
 const email = (name: string) => `${name}${++n}@example.com`;
-const me = async (as: string) => (await (await request("/api/me", { as })).json() as any).user;
+const me = async (as: string) => ((await (await request("/api/me", { as })).json()) as any).user;
 const status = async (as?: string) => (await request("/api/me", as ? { as } : {})).status;
 
 describe("Clerk session on the API", () => {
@@ -25,7 +26,14 @@ describe("Clerk session on the API", () => {
     const address = email("old");
     const db = createDb(env);
     const t = new Date();
-    await db.insert(users).values({ id: "us_legacy000000001", email: address, firstName: "Old", lastName: "Name", createdAt: t, updatedAt: t });
+    await db.insert(users).values({
+      id: "us_legacy000000001",
+      email: address,
+      firstName: "Old",
+      lastName: "Name",
+      createdAt: t,
+      updatedAt: t,
+    });
     const user = await me((await signIn(address, "New", "Name")).as);
     expect(user).toMatchObject({ id: "us_legacy000000001", firstName: "New" });
   });
@@ -34,7 +42,12 @@ describe("Clerk session on the API", () => {
     const pia = await signIn(email("pia"), "Pia", "Lang");
     const id = (await me(pia.as)).id;
     const moved = await signIn(email("pia.new"), " Pia ", "Lang-Berg", pia.clerkUserId);
-    expect(await me(moved.as)).toMatchObject({ id, email: moved.email, firstName: "Pia", lastName: "Lang-Berg" });
+    expect(await me(moved.as)).toMatchObject({
+      id,
+      email: moved.email,
+      firstName: "Pia",
+      lastName: "Lang-Berg",
+    });
   });
 
   it("keeps the old email when another user already has the new one", async () => {
@@ -42,7 +55,9 @@ describe("Clerk session on the API", () => {
     await me(taken.as);
     const ola = await signIn(email("ola"));
     const id = (await me(ola.as)).id;
-    expect(await me((await signIn(taken.email, "Test", "User", ola.clerkUserId)).as)).toMatchObject({ id, email: ola.email });
+    expect(await me((await signIn(taken.email, "Test", "User", ola.clerkUserId)).as)).toMatchObject(
+      { id, email: ola.email },
+    );
   });
 
   it("refuses missing, invalid, expired and pending tokens", async () => {
@@ -71,11 +86,15 @@ describe("Clerk helpers", () => {
 
   it("checks authorized parties only when configured", () => {
     expect(authorizedParties({})).toBeUndefined();
-    expect(authorizedParties({ CLERK_AUTHORIZED_PARTIES: "https://apigate.dev, https://x.dev" })).toEqual(["https://apigate.dev", "https://x.dev"]);
+    expect(
+      authorizedParties({ CLERK_AUTHORIZED_PARTIES: "https://apigate.dev, https://x.dev" }),
+    ).toEqual(["https://apigate.dev", "https://x.dev"]);
   });
 
   it("normalises claims", () => {
-    expect(toSessionClaims({ sub: "user_1", email: " Ana@Example.com ", first_name: null })).toEqual({ clerkUserId: "user_1", email: "ana@example.com", firstName: "", lastName: "" });
+    expect(
+      toSessionClaims({ sub: "user_1", email: " Ana@Example.com ", first_name: null }),
+    ).toEqual({ clerkUserId: "user_1", email: "ana@example.com", firstName: "", lastName: "" });
     expect(toSessionClaims({ sub: "sess_1", email: "a@b.co" })).toBeNull();
   });
 });

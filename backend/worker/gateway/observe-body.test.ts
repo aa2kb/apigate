@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
+
 import { observeBody } from "./observe-body";
 
 const bytes = (...sizes: number[]) => {
   let i = 0;
   return new ReadableStream<Uint8Array>({
     pull(controller) {
-      if (i >= sizes.length) return controller.close();
+      if (i >= sizes.length) return void controller.close();
       controller.enqueue(new Uint8Array(sizes[i++]));
     },
   });

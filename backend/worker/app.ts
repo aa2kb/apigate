@@ -1,31 +1,32 @@
-import { ReadOnlyViolation } from "../db/read";
-import { guardWrites, writePaused } from "./read-only";
-import { publishChanges } from "./directory/publisher";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { timing } from "hono/timing";
-import * as workspace from "./handlers/workspace";
+
+import { ReadOnlyViolation } from "../db/read";
+import { publishChanges } from "./directory/publisher";
 import { mountDocs } from "./docs/mount";
 import { handleCallback } from "./gateway/callback";
 import { handleRouter } from "./gateway/router";
-import * as integrations from "./handlers/integrations";
-import * as connections from "./handlers/connections";
-import * as keys from "./handlers/keys";
 import * as activity from "./handlers/activity";
-import * as domains from "./handlers/domains";
-import * as identity from "./handlers/identity";
-import * as discovery from "./handlers/discovery";
-import * as groups from "./handlers/groups";
 import * as analytics from "./handlers/analytics";
+import { clerkWebhook } from "./handlers/clerk-webhook";
+import * as connections from "./handlers/connections";
+import * as discovery from "./handlers/discovery";
+import * as domains from "./handlers/domains";
+import * as gateways from "./handlers/gateways";
+import * as groups from "./handlers/groups";
+import * as identity from "./handlers/identity";
+import * as integrations from "./handlers/integrations";
+import * as keys from "./handlers/keys";
 import * as me from "./handlers/me";
 import * as members from "./handlers/members";
 import * as profile from "./handlers/profile";
 import * as system from "./handlers/system";
 import * as teams from "./handlers/teams";
+import * as workspace from "./handlers/workspace";
 import { apiError, HttpError } from "./lib/errors";
-import { clerkWebhook } from "./handlers/clerk-webhook";
 import { withDb } from "./middleware/db";
 import { teamHost } from "./middleware/team-host";
-import * as gateways from "./handlers/gateways";
+import { guardWrites, writePaused } from "./read-only";
 import * as routes from "./routes";
 import type { AppEnv } from "./types";
 
@@ -42,7 +43,10 @@ export function createApp(options: { bridge?: boolean } = {}) {
     defaultHook: (result, c) => {
       if (!result.success) {
         const issue = result.error.issues[0];
-        return c.json(apiError("invalid_request", `${issue.path.join(".") || "request"}: ${issue.message}`), 400);
+        return c.json(
+          apiError("invalid_request", `${issue.path.join(".") || "request"}: ${issue.message}`),
+          400,
+        );
       }
     },
   });
@@ -166,12 +170,18 @@ export function createApp(options: { bridge?: boolean } = {}) {
 
   // The Worker runs first for every path but /assets/* (wrangler.jsonc): app pages fall through to the SPA.
   app.notFound((c) => {
-    if (c.req.path.startsWith("/api/")) return c.json(apiError("not_found", "Route not found"), 404);
+    if (c.req.path.startsWith("/api/")) {
+      return c.json(apiError("not_found", "Route not found"), 404);
+    }
     if (options.bridge) return c.body(null, 404, { [FALLTHROUGH_HEADER]: "1" });
-    return c.env.ASSETS ? c.env.ASSETS.fetch(c.req.raw) : c.json(apiError("not_found", "Route not found"), 404);
+    return c.env.ASSETS
+      ? c.env.ASSETS.fetch(c.req.raw)
+      : c.json(apiError("not_found", "Route not found"), 404);
   });
   app.onError((err, c) => {
-    if (err instanceof ReadOnlyViolation || err.cause instanceof ReadOnlyViolation) return writePaused(c);
+    if (err instanceof ReadOnlyViolation || err.cause instanceof ReadOnlyViolation) {
+      return writePaused(c);
+    }
     if (err instanceof HttpError) return c.json(apiError(err.code, err.message), err.status);
     // Query errors can include bound parameters and encrypted fields.
     console.error("Request failed", err.name);

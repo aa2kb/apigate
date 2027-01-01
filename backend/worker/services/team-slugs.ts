@@ -1,15 +1,18 @@
 import { env } from "cloudflare:workers";
 import { and, eq, ne, isNull, lte, or } from "drizzle-orm";
+
 import type { Db } from "../../db/client";
 import { gateways, teams } from "../../db/schema";
 import { badRequest, conflict, notFound } from "../lib/errors";
-import { normalizeSlug, randomSlug, slugProblem } from "../lib/slugs";
 import { defaultGatewayId } from "../lib/ids";
+import { normalizeSlug, randomSlug, slugProblem } from "../lib/slugs";
 import { DAY, now } from "../lib/time";
 
 /** Additional labels belong to the operator of the DNS zone. */
 function zoneProblem(slug: string) {
-  const labels = ((env as { RESERVED_ZONE_LABELS?: string }).RESERVED_ZONE_LABELS ?? "").toLowerCase().split(/[\s,]+/);
+  const labels = ((env as { RESERVED_ZONE_LABELS?: string }).RESERVED_ZONE_LABELS ?? "")
+    .toLowerCase()
+    .split(/[\s,]+/);
   return labels.includes(slug) ? "This name is reserved" : slugProblem(slug);
 }
 
@@ -17,16 +20,25 @@ export type SlugCheck = { slug: string; available: boolean; reason: string | nul
 
 /** True when another team already uses the slug. */
 async function slugTaken(db: Db, slug: string, exceptGatewayId?: string): Promise<boolean> {
-  const where = exceptGatewayId ? and(eq(gateways.slug, slug), ne(gateways.id, exceptGatewayId)) : eq(gateways.slug, slug);
+  const where = exceptGatewayId
+    ? and(eq(gateways.slug, slug), ne(gateways.id, exceptGatewayId))
+    : eq(gateways.slug, slug);
   return Boolean(await db.query.gateways.findFirst({ where, columns: { id: true } }));
 }
 
 /** Whether `value` can become this team's gateway domain label. */
-export async function checkSlug(db: Db, value: string, teamId: string, gatewayId = defaultGatewayId(teamId)): Promise<SlugCheck> {
+export async function checkSlug(
+  db: Db,
+  value: string,
+  teamId: string,
+  gatewayId = defaultGatewayId(teamId),
+): Promise<SlugCheck> {
   const slug = normalizeSlug(value);
   const problem = zoneProblem(slug);
   if (problem) return { slug, available: false, reason: problem };
-  if (await slugTaken(db, slug, gatewayId)) return { slug, available: false, reason: "Already taken" };
+  if (await slugTaken(db, slug, gatewayId)) {
+    return { slug, available: false, reason: "Already taken" };
+  }
   return { slug, available: true, reason: null };
 }
 
@@ -45,21 +57,38 @@ export async function changeSlug(db: Db, gateway: Gateway, value: string) {
   const wait = nextAllowedAt(gateway.slugChangedAt);
   if (wait) return { changed: false, retryAt: wait };
   const check = await checkSlug(db, slug, teamId, id);
-  if (!check.available) throw check.reason === "Already taken" ? conflict("This team domain is already taken") : badRequest(check.reason ?? "Invalid team domain");
+  if (!check.available) {
+    throw check.reason === "Already taken"
+      ? conflict("This team domain is already taken")
+      : badRequest(check.reason ?? "Invalid team domain");
+  }
   const owned = and(eq(gateways.id, id), eq(gateways.teamId, teamId));
   const time = now();
   try {
-    const [updated] = await db.update(gateways).set({ slug, slugChangedAt: time })
-      .where(and(owned, ne(gateways.slug, slug), or(isNull(gateways.slugChangedAt), lte(gateways.slugChangedAt, time - DAY))))
+    const [updated] = await db
+      .update(gateways)
+      .set({ slug, slugChangedAt: time })
+      .where(
+        and(
+          owned,
+          ne(gateways.slug, slug),
+          or(isNull(gateways.slugChangedAt), lte(gateways.slugChangedAt, time - DAY)),
+        ),
+      )
       .returning({ id: gateways.id });
     if (updated) return { changed: true, retryAt: null };
   } catch (error) {
-    if (/duplicate key.*(gateways|teams)_slug/i.test(String((error as Error).cause ?? error))) throw conflict("This team domain is already taken");
+    if (/duplicate key.*(gateways|teams)_slug/i.test(String((error as Error).cause ?? error))) {
+      throw conflict("This team domain is already taken");
+    }
     throw error;
   }
   const current = await db.query.gateways.findFirst({ where: owned });
   if (!current) throw notFound("Gateway");
-  return { changed: false, retryAt: current.slug === slug ? null : nextAllowedAt(current.slugChangedAt) };
+  return {
+    changed: false,
+    retryAt: current.slug === slug ? null : nextAllowedAt(current.slugChangedAt),
+  };
 }
 
 /** A random label no other team uses (for new teams). */

@@ -1,6 +1,7 @@
 import type { Context, Next } from "hono";
-import { createProxyApp } from "./proxy/app";
+
 import { apiError } from "./lib/errors";
+import { createProxyApp } from "./proxy/app";
 import type { AppEnv, Bindings } from "./types";
 
 /** Backend binding only. Never take this setting from a request. */
@@ -21,7 +22,8 @@ const legacy = /^\/tm_[a-z0-9]{16}\/in_[a-z0-9]{16}\/api\/router(\/|$)/;
 
 // The console signs in with POST /api/onboarding even for returning members.
 // The handler independently guards first-time workspace creation.
-const preview = /^\/api\/teams\/[^/]+\/(groups\/(preview|suggest)|integrations\/[^/]+\/(identity\/preview|transform-preview))$/;
+const preview =
+  /^\/api\/teams\/[^/]+\/(groups\/(preview|suggest)|integrations\/[^/]+\/(identity\/preview|transform-preview))$/;
 export async function guardWrites(c: Context<AppEnv>, next: Next) {
   if (!readOnly(c.env)) return next();
   const { method, path } = c.req;

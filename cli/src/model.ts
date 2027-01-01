@@ -23,7 +23,13 @@ export type OperationObject = {
   summary?: string;
   description?: string;
   security?: Record<string, string[]>[];
-  parameters?: { name: string; in: string; required?: boolean; description?: string; schema?: Schema }[];
+  parameters?: {
+    name: string;
+    in: string;
+    required?: boolean;
+    description?: string;
+    schema?: Schema;
+  }[];
   requestBody?: { required?: boolean; content: Record<string, { schema?: Schema }> };
   "x-cli"?: { command: string };
 };
@@ -66,30 +72,62 @@ export type Operation = {
 
 const METHODS = ["get", "post", "put", "patch", "delete"] as const;
 
-export const kebab = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").replaceAll("_", "-").toLowerCase();
+export const kebab = (name: string) =>
+  name
+    .replaceAll(/([a-z0-9])([A-Z])/g, "$1-$2")
+    .replaceAll("_", "-")
+    .toLowerCase();
 
 function resolve(doc: OpenApiLike, schema: Schema | undefined): Schema {
   let s = schema ?? {};
-  for (let i = 0; i < 8 && s.$ref; i++) s = doc.components?.schemas?.[s.$ref.split("/").pop() ?? ""] ?? {};
+  for (let i = 0; i < 8 && s.$ref; i++) {
+    s = doc.components?.schemas?.[s.$ref.split("/").pop() ?? ""] ?? {};
+  }
   return s;
 }
 
 /** Type names of a schema, with null split out ("string | null", anyOf, nullable). */
-function typesOf(doc: OpenApiLike, schema: Schema | undefined): { types: string[]; nullable: boolean; base: Schema } {
+function typesOf(
+  doc: OpenApiLike,
+  schema: Schema | undefined,
+): { types: string[]; nullable: boolean; base: Schema } {
   const s = resolve(doc, schema);
   const alternatives = s.anyOf ?? s.oneOf;
   if (alternatives) {
     const parts = alternatives.map((a) => typesOf(doc, a));
     const base = parts.find((p) => !(p.types.length === 1 && p.types[0] === "null"))?.base ?? s;
-    return { types: parts.flatMap((p) => p.types).filter((t) => t !== "null"), nullable: parts.some((p) => p.nullable || p.types.includes("null")), base };
+    return {
+      types: parts.flatMap((p) => p.types).filter((t) => t !== "null"),
+      nullable: parts.some((p) => p.nullable || p.types.includes("null")),
+      base,
+    };
   }
   const list = Array.isArray(s.type) ? s.type : s.type ? [s.type] : [];
-  return { types: list.filter((t) => t !== "null"), nullable: list.includes("null") || s.nullable === true, base: s };
+  return {
+    types: list.filter((t) => t !== "null"),
+    nullable: list.includes("null") || s.nullable === true,
+    base: s,
+  };
 }
 
-function field(doc: OpenApiLike, name: string, schema: Schema | undefined, required: boolean, description?: string): Field {
+function field(
+  doc: OpenApiLike,
+  name: string,
+  schema: Schema | undefined,
+  required: boolean,
+  description?: string,
+): Field {
   const { types, nullable, base } = typesOf(doc, schema);
-  const kind: FieldKind = types.length !== 1 ? "json" : types[0] === "boolean" ? "boolean" : types[0] === "integer" || types[0] === "number" ? "number" : types[0] === "string" ? "string" : "json";
+  const kind: FieldKind =
+    types.length === 1
+      ? types[0] === "boolean"
+        ? "boolean"
+        : types[0] === "integer" || types[0] === "number"
+          ? "number"
+          : types[0] === "string"
+            ? "string"
+            : "json"
+      : "json";
   const choices = base.enum?.filter((v): v is string => typeof v === "string");
   return {
     name,
@@ -127,12 +165,22 @@ export function operations(doc: OpenApiLike): Operation[] {
         summary: op.summary ?? "",
         description: op.description ?? "",
         tag: op.tags?.[0] ?? "",
-        auth: security.includes("gatewayKey") ? "gatewayKey" : security.length ? "token" : "none",
+        auth: security.includes("gatewayKey")
+          ? "gatewayKey"
+          : security.length > 0
+            ? "token"
+            : "none",
         teamScoped: pathParams.includes("teamId"),
         teamExample: String(teamParam?.schema?.example ?? "tm_8f2k3j9d0s1a7q4w"),
-        positional: pathParams.filter((n) => n !== "teamId").map((n) => field(doc, n, byName(n)?.schema, true, byName(n)?.description)),
-        query: params.filter((p) => p.in === "query").map((p) => field(doc, p.name, p.schema, p.required === true, p.description)),
-        body: Object.entries(bodyObject?.properties ?? {}).map(([n, s]) => field(doc, n, s, required.has(n))),
+        positional: pathParams
+          .filter((n) => n !== "teamId")
+          .map((n) => field(doc, n, byName(n)?.schema, true, byName(n)?.description)),
+        query: params
+          .filter((p) => p.in === "query")
+          .map((p) => field(doc, p.name, p.schema, p.required === true, p.description)),
+        body: Object.entries(bodyObject?.properties ?? {}).map(([n, s]) =>
+          field(doc, n, s, required.has(n)),
+        ),
         jsonBody: Boolean(jsonSchema),
         rawBody: rawType,
       });
@@ -141,17 +189,30 @@ export function operations(doc: OpenApiLike): Operation[] {
   return found;
 }
 
-const quote = (v: string) => (/^[\w@%+=:,./-]+$/.test(v) ? v : `'${v.replaceAll("'", "'\\''")}'`);
-const placeholder = (f: Field) => `<${f.choices ? f.choices.join("|") : f.kind === "json" ? "json" : f.name}>`;
-const sampleValue = (f: Field) => (f.example !== undefined && f.kind !== "json" ? quote(String(f.example)) : placeholder(f));
+const quote = (v: string) =>
+  /^[\w@%+=:,./-]+$/.test(v) ? v : `'${v.replaceAll("'", String.raw`'\''`)}'`;
+const placeholder = (f: Field) =>
+  `<${f.choices ? f.choices.join("|") : f.kind === "json" ? "json" : f.name}>`;
+const sampleValue = (f: Field) =>
+  f.example !== undefined && f.kind !== "json" ? quote(String(f.example)) : placeholder(f);
 
 /** One line of syntax: `apigate keys create --team <teamId> --name <name> [--expires-at <number>]`. */
 export function usage(op: Operation): string {
   const parts = ["apigate", ...op.command];
   for (const f of op.positional) parts.push(`<${f.name}>`);
   if (op.teamScoped) parts.push("[--team <teamId>]");
-  for (const f of op.query) parts.push(f.required ? `--${f.flag} ${placeholder(f)}` : `[--${f.flag} ${placeholder(f)}]`);
-  for (const f of op.body) parts.push(f.kind === "boolean" ? `${f.required ? "" : "["}--${f.flag}${f.required ? "" : "]"}` : f.required ? `--${f.flag} ${placeholder(f)}` : `[--${f.flag} ${placeholder(f)}]`);
+  for (const f of op.query) {
+    parts.push(f.required ? `--${f.flag} ${placeholder(f)}` : `[--${f.flag} ${placeholder(f)}]`);
+  }
+  for (const f of op.body) {
+    parts.push(
+      f.kind === "boolean"
+        ? `${f.required ? "" : "["}--${f.flag}${f.required ? "" : "]"}`
+        : f.required
+          ? `--${f.flag} ${placeholder(f)}`
+          : `[--${f.flag} ${placeholder(f)}]`,
+    );
+  }
   if (op.rawBody) parts.push("--file <path>");
   if (op.path === "/api/logos/{file}") parts.push("--out <path>");
   return parts.join(" ");
@@ -162,7 +223,9 @@ export function sample(op: Operation): string {
   const parts = ["apigate", ...op.command];
   for (const f of op.positional) parts.push(sampleValue(f));
   if (op.teamScoped) parts.push("--team", op.teamExample);
-  for (const f of [...op.query, ...op.body].filter((f) => f.required)) parts.push(f.kind === "boolean" ? `--${f.flag}` : `--${f.flag} ${sampleValue(f)}`);
+  for (const f of [...op.query, ...op.body].filter((f) => f.required)) {
+    parts.push(f.kind === "boolean" ? `--${f.flag}` : `--${f.flag} ${sampleValue(f)}`);
+  }
   if (op.rawBody) parts.push("--file", "./photo.webp");
   if (op.path === "/api/logos/{file}") parts.push("--out", "./logo.png");
   return parts.join(" ");
@@ -189,6 +252,8 @@ export function parseValue(f: Field, text: string | true): unknown {
       throw new Error(`--${f.flag} must be valid JSON`);
     }
   }
-  if (f.choices && !f.choices.includes(text)) throw new Error(`--${f.flag} must be one of: ${f.choices.join(", ")}`);
+  if (f.choices && !f.choices.includes(text)) {
+    throw new Error(`--${f.flag} must be one of: ${f.choices.join(", ")}`);
+  }
   return text;
 }

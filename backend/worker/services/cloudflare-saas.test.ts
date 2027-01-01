@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
+
 import { HttpError } from "../lib/errors";
-import { createCloudflareSaas, createSimulatedSaas, saasClient, toSaasHostname } from "./cloudflare-saas";
+import {
+  createCloudflareSaas,
+  createSimulatedSaas,
+  saasClient,
+  toSaasHostname,
+} from "./cloudflare-saas";
 
 type Call = { url: string; method: string; auth: string | null; body: unknown };
 
@@ -8,7 +14,12 @@ type Call = { url: string; method: string; auth: string | null; body: unknown };
 function fakeApi(reply: (call: Call) => Response) {
   const calls: Call[] = [];
   const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const call = { url: String(input), method: init?.method ?? "GET", auth: new Headers(init?.headers).get("authorization"), body: init?.body ? JSON.parse(String(init.body)) : null };
+    const call = {
+      url: String(input),
+      method: init?.method ?? "GET",
+      auth: new Headers(init?.headers).get("authorization"),
+      body: init?.body ? JSON.parse(String(init.body)) : null,
+    };
     calls.push(call);
     return reply(call);
   }) as typeof fetch;
@@ -19,18 +30,40 @@ const ok = (result: unknown) => Response.json({ success: true, errors: [], resul
 
 describe("Cloudflare for SaaS client", () => {
   it("maps hostname and certificate states", () => {
-    expect(toSaasHostname({ id: "a", status: "active", ssl: { status: "active" } }).status).toBe("active");
-    expect(toSaasHostname({ id: "a", status: "pending", ssl: { status: "pending_validation" } }).status).toBe("pending");
-    expect(toSaasHostname({ id: "a", status: "active", ssl: { status: "pending_deployment" } }).status).toBe("pending");
+    expect(toSaasHostname({ id: "a", status: "active", ssl: { status: "active" } }).status).toBe(
+      "active",
+    );
+    expect(
+      toSaasHostname({ id: "a", status: "pending", ssl: { status: "pending_validation" } }).status,
+    ).toBe("pending");
+    expect(
+      toSaasHostname({ id: "a", status: "active", ssl: { status: "pending_deployment" } }).status,
+    ).toBe("pending");
     expect(toSaasHostname({ id: "a", status: "moved" }).status).toBe("failed");
-    expect(toSaasHostname({ id: "a", status: "pending", ssl: { status: "validation_timed_out" } }).status).toBe("failed");
-    expect(toSaasHostname({ id: "a", verification_errors: ["no CNAME"], ssl: { validation_errors: [{ message: "bad" }] } }).errors).toEqual(["no CNAME", "bad"]);
+    expect(
+      toSaasHostname({ id: "a", status: "pending", ssl: { status: "validation_timed_out" } })
+        .status,
+    ).toBe("failed");
+    expect(
+      toSaasHostname({
+        id: "a",
+        verification_errors: ["no CNAME"],
+        ssl: { validation_errors: [{ message: "bad" }] },
+      }).errors,
+    ).toEqual(["no CNAME", "bad"]);
   });
 
   it("creates a hostname with HTTP validation and the zone token", async () => {
-    const api = fakeApi(() => ok({ id: "cf1", status: "pending", ssl: { status: "initializing" } }));
+    const api = fakeApi(() =>
+      ok({ id: "cf1", status: "pending", ssl: { status: "initializing" } }),
+    );
     const saas = createCloudflareSaas("tok", "zone1", api.fetchFn);
-    expect(await saas.create("api.acme.com")).toEqual({ id: "cf1", status: "pending", sslStatus: "initializing", errors: [] });
+    expect(await saas.create("api.acme.com")).toEqual({
+      id: "cf1",
+      status: "pending",
+      sslStatus: "initializing",
+      errors: [],
+    });
     expect(api.calls[0]).toMatchObject({
       url: "https://api.cloudflare.com/client/v4/zones/zone1/custom_hostnames",
       method: "POST",
@@ -40,18 +73,34 @@ describe("Cloudflare for SaaS client", () => {
   });
 
   it("returns null for a hostname Cloudflare no longer has and ignores 404 on delete", async () => {
-    const api = fakeApi(() => Response.json({ success: false, errors: [{ message: "not found" }] }, { status: 404 }));
+    const api = fakeApi(() =>
+      Response.json({ success: false, errors: [{ message: "not found" }] }, { status: 404 }),
+    );
     const saas = createCloudflareSaas("tok", "zone1", api.fetchFn);
     expect(await saas.get("gone")).toBeNull();
     await expect(saas.remove("gone")).resolves.toBeUndefined();
-    expect(api.calls.map((c) => `${c.method} ${c.url.split("/").at(-1)}`)).toEqual(["GET gone", "DELETE gone"]);
+    expect(api.calls.map((c) => `${c.method} ${c.url.split("/").at(-1)}`)).toEqual([
+      "GET gone",
+      "DELETE gone",
+    ]);
   });
 
   it("turns Cloudflare errors into a 502 with Cloudflare's message", async () => {
-    const api = fakeApi(() => Response.json({ success: false, errors: [{ message: "Duplicate custom hostname found." }] }, { status: 409 }));
-    const error = await createCloudflareSaas("tok", "zone1", api.fetchFn).create("api.acme.com").catch((e) => e);
+    const api = fakeApi(() =>
+      Response.json(
+        { success: false, errors: [{ message: "Duplicate custom hostname found." }] },
+        { status: 409 },
+      ),
+    );
+    const error = await createCloudflareSaas("tok", "zone1", api.fetchFn)
+      .create("api.acme.com")
+      .catch((error_) => error_);
     expect(error).toBeInstanceOf(HttpError);
-    expect(error).toMatchObject({ status: 502, code: "cloudflare_error", message: "Duplicate custom hostname found." });
+    expect(error).toMatchObject({
+      status: 502,
+      code: "cloudflare_error",
+      message: "Duplicate custom hostname found.",
+    });
   });
 
   it("simulates locally and refuses to run unconfigured in production", async () => {

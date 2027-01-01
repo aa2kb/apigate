@@ -1,6 +1,9 @@
-import { buildResolver, learnPositions, resolvePath, type GroupRule, type Source } from "../lib/path-groups";
-import { apiStatsSql, RANGES, seriesSql, type AnalyticsRange, type Scope } from "./analytics-sql";
-import { bucketStarts, parseTime, runSql, type AnalyticsEnv, type MetricRow } from "./analytics";
+import { buildResolver, learnPositions, resolvePath } from "../lib/path-groups";
+import type { GroupRule, Source } from "../lib/path-groups";
+import { bucketStarts, parseTime, runSql } from "./analytics";
+import type { AnalyticsEnv, MetricRow } from "./analytics";
+import { apiStatsSql, RANGES, seriesSql } from "./analytics-sql";
+import type { AnalyticsRange, Scope } from "./analytics-sql";
 
 /** One route = HTTP method + path (query string excluded), with IDs and groups folded in (docs/path-groups.md). */
 export type ApiStat = {
@@ -18,14 +21,25 @@ export type ApiStat = {
   /** Requests per bucket, oldest first. */
   series: number[];
 };
-export type ApiStats = { range: AnalyticsRange; available: boolean; truncated: boolean; starts: number[]; apis: ApiStat[] };
+export type ApiStats = {
+  range: AnalyticsRange;
+  available: boolean;
+  truncated: boolean;
+  starts: number[];
+  apis: ApiStat[];
+};
 
-export type StatRow = MetricRow & { method: string; path: string; p95: number | string; last_seen: string };
+export type StatRow = MetricRow & {
+  method: string;
+  path: string;
+  p95: number | string;
+  last_seen: string;
+};
 export type SeriesRow = MetricRow & { method: string; path: string };
 
 /** Distinct raw paths and series rows read per request; beyond this the list shows the busiest and says so. */
 export const STAT_ROW_LIMIT = 5000;
-export const SERIES_ROW_LIMIT = 20000;
+export const SERIES_ROW_LIMIT = 20_000;
 
 const apiKey = (r: { method: string; path: string }) => `${r.method} ${r.path || "/"}`;
 
@@ -57,7 +71,15 @@ function groupP95(parts: { p95: number; weight: number }[]): number {
 }
 
 /** Folds per-path totals and series into routes: explicit rules, then learned positions, then formats. */
-export function toApiStats(range: AnalyticsRange, stats: StatRow[], series: SeriesRow[], now: number, available = true, rules: GroupRule[] = [], truncated = false): ApiStats {
+export function toApiStats(
+  range: AnalyticsRange,
+  stats: StatRow[],
+  series: SeriesRow[],
+  now: number,
+  available = true,
+  rules: GroupRule[] = [],
+  truncated = false,
+): ApiStats {
   const starts = bucketStarts(range, now);
   const stepMs = RANGES[range].bucketSeconds * 1000;
   const indexOf = new Map(starts.map((s, i) => [s, i]));
@@ -76,7 +98,19 @@ export function toApiStats(range: AnalyticsRange, stats: StatRow[], series: Seri
     const key = `${method} ${res.template}`;
     let g = groups.get(key);
     if (!g) {
-      g = { method, template: res.template, source: res.source, groupId: res.ruleId ?? null, groupName: res.name ?? null, requests: 0, errors: 0, duration: 0, lastSeen: 0, series: starts.map(() => 0), p95s: new Map() };
+      g = {
+        method,
+        template: res.template,
+        source: res.source,
+        groupId: res.ruleId ?? null,
+        groupName: res.name ?? null,
+        requests: 0,
+        errors: 0,
+        duration: 0,
+        lastSeen: 0,
+        series: starts.map(() => 0),
+        p95s: new Map(),
+      };
       groups.set(key, g);
     }
     return g;
@@ -142,7 +176,14 @@ export function toApiStats(range: AnalyticsRange, stats: StatRow[], series: Seri
   return { range, available, truncated, starts, apis };
 }
 
-export async function apiStats(env: AnalyticsEnv, scope: Scope, range: AnalyticsRange, rules: GroupRule[] = [], now = Date.now(), fetcher: typeof fetch = fetch): Promise<ApiStats> {
+export async function apiStats(
+  env: AnalyticsEnv,
+  scope: Scope,
+  range: AnalyticsRange,
+  rules: GroupRule[] = [],
+  now = Date.now(),
+  fetcher: typeof fetch = fetch,
+): Promise<ApiStats> {
   const [stats, series] = await Promise.all([
     runSql<StatRow>(env, apiStatsSql(scope, range, STAT_ROW_LIMIT), fetcher),
     runSql<SeriesRow>(env, seriesSql(scope, range, "api", {}, SERIES_ROW_LIMIT), fetcher),

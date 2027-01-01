@@ -1,5 +1,6 @@
 import type { RouteHandler } from "@hono/zod-openapi";
 import type { Context } from "hono";
+
 import { apiError, badRequest } from "../lib/errors";
 import type * as routes from "../routes";
 import { AVATAR_MAX_BYTES, isAvatarKey } from "../services/avatar-files";
@@ -8,7 +9,9 @@ import type { AppEnv } from "../types";
 
 /** PUT /api/me/avatar — body: the image bytes (WebP, PNG or JPEG, up to 512 KB). */
 export const uploadAvatar: RouteHandler<typeof routes.uploadAvatar, AppEnv> = async (c) => {
-  if (Number(c.req.header("content-length") ?? 0) > AVATAR_MAX_BYTES) throw badRequest("Photo is larger than 512 KB");
+  if (Number(c.req.header("content-length") ?? 0) > AVATAR_MAX_BYTES) {
+    throw badRequest("Photo is larger than 512 KB");
+  }
   const bytes = new Uint8Array(await c.req.arrayBuffer());
   const imageUrl = await saveAvatar(c.env.AVATARS, c.var.db, c.var.user, bytes);
   return c.json({ imageUrl }, 200);

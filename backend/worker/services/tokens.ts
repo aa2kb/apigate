@@ -1,7 +1,9 @@
-import { isReadDatabase } from "../../db/read";
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
+
 import type { Db } from "../../db/client";
-import { connections, connectionTokens, type OAuthTokenRow } from "../../db/schema";
+import { isReadDatabase } from "../../db/read";
+import { connections, connectionTokens } from "../../db/schema";
+import type { OAuthTokenRow } from "../../db/schema";
 import type { Cipher } from "../lib/crypto";
 import { now } from "../lib/time";
 import type { AccountInfo, TokenSet } from "../providers/types";
@@ -9,7 +11,12 @@ import type { AccountInfo, TokenSet } from "../providers/types";
 /** Consecutive refresh failures before a connection needs a reconnect. */
 export const MAX_REFRESH_FAILURES = 3;
 
-export type DecryptedTokens = { accessToken: string; refreshToken: string | null; tokenType: string; expiresAt: number };
+export type DecryptedTokens = {
+  accessToken: string;
+  refreshToken: string | null;
+  tokenType: string;
+  expiresAt: number;
+};
 
 /**
  * Takes over tokens saved in the legacy oauth_tokens table (written by the previous version while migration 0007 and the deploy overlapped,
@@ -27,13 +34,20 @@ export async function adoptLegacyTokens(db: Db, connectionId?: string): Promise<
       access_expires_at = excluded.access_expires_at, refreshed_at = excluded.refreshed_at, refresh_failures = excluded.refresh_failures, last_error = excluded.last_error, key_version = excluded.key_version
     WHERE excluded.refreshed_at > connection_tokens.refreshed_at`);
   if ((result.rowCount ?? 0) > 0) {
-    await db.execute(sql`UPDATE connections SET status = 'connected' WHERE status = 'ready' AND id IN (SELECT connection_id FROM connection_tokens)`);
+    await db.execute(
+      sql`UPDATE connections SET status = 'connected' WHERE status = 'ready' AND id IN (SELECT connection_id FROM connection_tokens)`,
+    );
   }
 }
 
-export async function getTokenRow(db: Db, connectionId: string): Promise<OAuthTokenRow | undefined> {
+export async function getTokenRow(
+  db: Db,
+  connectionId: string,
+): Promise<OAuthTokenRow | undefined> {
   await adoptLegacyTokens(db, connectionId);
-  return db.query.connectionTokens.findFirst({ where: eq(connectionTokens.connectionId, connectionId) });
+  return db.query.connectionTokens.findFirst({
+    where: eq(connectionTokens.connectionId, connectionId),
+  });
 }
 
 export async function decryptTokens(row: OAuthTokenRow, cipher: Cipher): Promise<DecryptedTokens> {
@@ -49,7 +63,13 @@ export async function decryptTokens(row: OAuthTokenRow, cipher: Cipher): Promise
  * Saves a new token set (encrypted). Keeps the old refresh token if the provider
  * didn't return a new one. Resets the failure counter.
  */
-export async function saveTokens(db: Db, connectionId: string, tokens: TokenSet, cipher: Cipher, previousRefreshToken: string | null = null): Promise<DecryptedTokens> {
+export async function saveTokens(
+  db: Db,
+  connectionId: string,
+  tokens: TokenSet,
+  cipher: Cipher,
+  previousRefreshToken: string | null = null,
+): Promise<DecryptedTokens> {
   const t = now();
   const refreshToken = tokens.refreshToken ?? previousRefreshToken;
   const values = {
@@ -62,12 +82,24 @@ export async function saveTokens(db: Db, connectionId: string, tokens: TokenSet,
     lastError: null,
     keyVersion: cipher.version,
   };
-  await db.insert(connectionTokens).values({ connectionId, ...values }).onConflictDoUpdate({ target: connectionTokens.connectionId, set: values });
-  return { accessToken: tokens.accessToken, refreshToken, tokenType: tokens.tokenType, expiresAt: values.accessExpiresAt };
+  await db
+    .insert(connectionTokens)
+    .values({ connectionId, ...values })
+    .onConflictDoUpdate({ target: connectionTokens.connectionId, set: values });
+  return {
+    accessToken: tokens.accessToken,
+    refreshToken,
+    tokenType: tokens.tokenType,
+    expiresAt: values.accessExpiresAt,
+  };
 }
 
 /** Marks a successful connection and stores the account the token belongs to. */
-export async function markConnected(db: Db, connectionId: string, account: AccountInfo): Promise<void> {
+export async function markConnected(
+  db: Db,
+  connectionId: string,
+  account: AccountInfo,
+): Promise<void> {
   const t = now();
   await db
     .update(connections)
@@ -83,12 +115,25 @@ export async function markConnected(db: Db, connectionId: string, account: Accou
 }
 
 /** Records a failed refresh; returns true when the connection now needs a reconnect. */
-export async function recordRefreshFailure(db: Db, connectionId: string, message: string, fatal = false): Promise<boolean> {
+export async function recordRefreshFailure(
+  db: Db,
+  connectionId: string,
+  message: string,
+  fatal = false,
+): Promise<boolean> {
   const row = await getTokenRow(db, connectionId);
   const failures = (row?.refreshFailures ?? 0) + 1;
-  await db.update(connectionTokens).set({ refreshFailures: failures, lastError: message.slice(0, 300) }).where(eq(connectionTokens.connectionId, connectionId));
+  await db
+    .update(connectionTokens)
+    .set({ refreshFailures: failures, lastError: message.slice(0, 300) })
+    .where(eq(connectionTokens.connectionId, connectionId));
   const needsReconnect = fatal || failures >= MAX_REFRESH_FAILURES;
-  if (needsReconnect) await db.update(connections).set({ status: "needs_reconnect", updatedAt: now() }).where(eq(connections.id, connectionId));
+  if (needsReconnect) {
+    await db
+      .update(connections)
+      .set({ status: "needs_reconnect", updatedAt: now() })
+      .where(eq(connections.id, connectionId));
+  }
   return needsReconnect;
 }
 
@@ -103,6 +148,8 @@ export async function findExpiringConnectionIds(db: Db, before: number): Promise
     .select({ id: connectionTokens.connectionId })
     .from(connectionTokens)
     .innerJoin(connections, eq(connections.id, connectionTokens.connectionId))
-    .where(and(lt(connectionTokens.accessExpiresAt, before), inArray(connections.status, ["connected"])));
+    .where(
+      and(lt(connectionTokens.accessExpiresAt, before), inArray(connections.status, ["connected"])),
+    );
   return rows.map((r) => r.id);
 }

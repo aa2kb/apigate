@@ -1,5 +1,7 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import { operations, sample, type OpenApiLike } from "../../../cli/src/model";
+
+import { operations, sample } from "../../../cli/src/model";
+import type { OpenApiLike } from "../../../cli/src/model";
 import { CLI_COMMANDS } from "../cli/commands";
 import type { AppEnv } from "../types";
 import { PRODUCT_NAME, PRODUCT_SUMMARY, productDetails } from "./about";
@@ -9,10 +11,18 @@ import { API_TAGS } from "./tags";
 export type OpenApiDocument = ReturnType<OpenAPIHono<AppEnv>["getOpenAPI31Document"]>;
 
 /** The public OpenAPI 3.1 document for every route registered on `app` (served at /api/openapi.json). */
-export function openApiDocument(app: OpenAPIHono<AppEnv>, origin: string, appUrl = origin): OpenApiDocument {
+export function openApiDocument(
+  app: OpenAPIHono<AppEnv>,
+  origin: string,
+  appUrl = origin,
+): OpenApiDocument {
   const doc = app.getOpenAPI31Document({
     openapi: "3.1.0",
-    info: { title: `${PRODUCT_NAME} API`, version: "1.0.0", description: `${PRODUCT_SUMMARY}\n\n${productDetails(origin, appUrl)}` },
+    info: {
+      title: `${PRODUCT_NAME} API`,
+      version: "1.0.0",
+      description: `${PRODUCT_SUMMARY}\n\n${productDetails(origin, appUrl)}`,
+    },
     servers: [{ url: origin, description: PRODUCT_NAME }],
     tags: API_TAGS.map((t) => ({ ...t })),
     externalDocs: { url: `${origin}/llms.txt`, description: "llms.txt" },
@@ -22,7 +32,14 @@ export function openApiDocument(app: OpenAPIHono<AppEnv>, origin: string, appUrl
   return doc;
 }
 
-const camel = (command: string) => command.split(" ").map((w, i) => { const c = w.replace(/-(\w)/g, (_m, ch: string) => ch.toUpperCase()); return i ? c[0].toUpperCase() + c.slice(1) : c; }).join("");
+const camel = (command: string) =>
+  command
+    .split(" ")
+    .map((w, i) => {
+      const c = w.replaceAll(/-(\w)/g, (_m, ch: string) => ch.toUpperCase());
+      return i ? c[0].toUpperCase() + c.slice(1) : c;
+    })
+    .join("");
 
 /**
  * Gives every operation its operationId, its CLI command (x-cli) and a CLI code sample (x-codeSamples), so the API
@@ -38,6 +55,10 @@ export function addCliDetails(doc: OpenApiLike) {
   }
   for (const op of operations(doc)) {
     const target = doc.paths?.[op.path]?.[op.method.toLowerCase() as "get"];
-    if (target) Object.assign(target, { "x-codeSamples": [{ lang: "Shell", label: "CLI", source: sample(op) }] });
+    if (target) {
+      Object.assign(target, {
+        "x-codeSamples": [{ lang: "Shell", label: "CLI", source: sample(op) }],
+      });
+    }
   }
 }
