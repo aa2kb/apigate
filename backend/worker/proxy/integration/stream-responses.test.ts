@@ -1,14 +1,12 @@
-import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
-import { env } from "cloudflare:workers";
 import { describe, expect, it as bare, vi } from "vitest";
 
 import { requirePresent } from "../../lib/require-present";
 import { fakeProvider } from "../../test/fake-provider";
 import { readChunk } from "../../test/read-chunk";
 import { connected } from "./connected-proxy";
-import { published } from "./published-gateway";
 import { streamGate } from "./stream-gate";
-import { proxyApp } from "./via-proxy";
+import { throughProxy } from "./through-proxy";
+import { withAnalytics } from "./with-analytics";
 
 vi.mock("../../email/send", async () => (await import("../../test/fake-email")).fakeEmailModule());
 
@@ -19,31 +17,6 @@ const EVENT_STREAM = { headers: { "content-type": "text/event-stream" } };
 
 // Streaming in both directions (docs/streaming.md). The provider's answer goes to the caller as it arrives, and the
 // analytics data point is written when the body ends, never in front of it.
-type Analytics = { bindings: Cloudflare.Env; points: AnalyticsEngineDataPoint[] };
-function withAnalytics(): Analytics {
-  const points: AnalyticsEngineDataPoint[] = [];
-  const writeDataPoint = (point: AnalyticsEngineDataPoint): void => {
-    points.push(point);
-  };
-  const bindings = Object.defineProperty({ ...env }, "GATEWAY_ANALYTICS", {
-    value: { writeDataPoint },
-    enumerable: true,
-  });
-  return { bindings, points };
-}
-async function through(
-  proxyEnv: Analytics,
-  path: string,
-  init: RequestInit & { host: string },
-): Promise<{ res: Response; settled: () => ReturnType<typeof waitOnExecutionContext> }> {
-  const ctx = createExecutionContext();
-  const res = await proxyApp.fetch(
-    new Request(`http://${init.host}:5188${path}`, init),
-    (await published(proxyEnv.bindings)).bindings,
-    ctx,
-  );
-  return { res, settled: () => waitOnExecutionContext(ctx) };
-}
 
 /** A provider answer that sends `first`, then holds the stream open until `finish()` is called. */
 function heldOpen(): {
@@ -76,7 +49,7 @@ describe("streamed responses", () => {
     const held = heldOpen();
     upstream.answer = () => new Response(held.body, EVENT_STREAM);
     const proxyEnv = withAnalytics();
-    const { res, settled } = await through(proxyEnv, `${ctx.router}/events`, {
+    const { res, settled } = await throughProxy(proxyEnv, `${ctx.router}/events`, {
       host: ctx.host,
       headers: { authorization: `Bearer ${ctx.key}` },
     });
@@ -116,7 +89,7 @@ describe("aborted streams", () => {
         }),
       );
     const proxyEnv = withAnalytics();
-    const { res, settled } = await through(proxyEnv, `${ctx.router}/big`, {
+    const { res, settled } = await throughProxy(proxyEnv, `${ctx.router}/big`, {
       host: ctx.host,
       headers: { authorization: `Bearer ${ctx.key}` },
     });
@@ -146,7 +119,7 @@ describe("provider failures", () => {
         }),
       );
     const proxyEnv = withAnalytics();
-    const { res, settled } = await through(proxyEnv, `${ctx.router}/big`, {
+    const { res, settled } = await throughProxy(proxyEnv, `${ctx.router}/big`, {
       host: ctx.host,
       headers: { authorization: `Bearer ${ctx.key}` },
     });
@@ -166,13 +139,13 @@ describe("bodyless responses", () => {
     const ctx = await connected(upstream);
     upstream.answer = () => new Response(null, { status: 204 });
     const proxyEnv = withAnalytics();
-    const { res, settled } = await through(proxyEnv, `${ctx.router}/none`, {
+    const { res, settled } = await throughProxy(proxyEnv, `${ctx.router}/none`, {
       host: ctx.host,
       headers: { authorization: `Bearer ${ctx.key}` },
     });
     expect(res.status).toBe(204);
     await settled();
-    const refused = await through(proxyEnv, `${ctx.router}/none`, {
+    const refused = await throughProxy(proxyEnv, `${ctx.router}/none`, {
       host: ctx.host,
       headers: { authorization: "Bearer sgw_wrong" },
     });

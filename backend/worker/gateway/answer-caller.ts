@@ -18,16 +18,24 @@ function callerHeaders({ c, requestId }: GatewayCall, { res, endpoint }: Outcome
 }
 
 /**
+ * A call without a valid key to an address that is no endpoint of this gateway reached nothing of the
+ * team's, such as a scanner or a health check. An endpoint can also turn request logging off.
+ */
+function isLogged({ source }: GatewayCall, { keyId, endpoint }: Outcome): boolean {
+  if (!source.attached && keyId === null) return false;
+  return endpoint?.logRequests !== false;
+}
+
+/**
  * Sends the answer to the caller. The body goes out as the provider sends it; the data point is
  * written when it has ended (docs/streaming.md).
  */
 export function answerCaller(call: GatewayCall, outcome: Outcome): Response {
   const { c, gatewayId, teamId, integrationId, path, requestId, started } = call;
-  const { res, keyId, code, endpoint } = outcome;
+  const { res, keyId, code } = outcome;
   const durationMs = now() - started;
   const writeDataPoint = (ended: ResponseOutcome, bytes: number): void => {
-    // An endpoint can turn request logging off (its settings): no data point is written.
-    if (endpoint?.logRequests === false) return;
+    if (!isLogged(call, outcome)) return;
     c.env.GATEWAY_ANALYTICS?.writeDataPoint(
       requestDataPoint({
         gatewayId,
