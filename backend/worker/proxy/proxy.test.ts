@@ -6,10 +6,14 @@ import { applyEvent } from "../directory/events";
 import type { GatewayEvent } from "../directory/events";
 import { projections, seal } from "../directory/publisher";
 import { directoryKey } from "../directory/snapshot";
+import { ErrorSchema } from "../schemas";
+import { TeamDomainsSchema } from "../schemas-domains";
 import { connectedEndpoint, createKey } from "../test/endpoint";
 import { fakeProvider } from "../test/fake-provider";
 import type { TestProvider } from "../test/fake-provider";
 import { query } from "../test/postgres";
+import { readChunk } from "../test/read-chunk";
+import { readReply } from "../test/read-reply";
 import { request } from "../test/request";
 import { uniqueEmail } from "../test/unique-email";
 import type { Bindings } from "../types";
@@ -46,18 +50,16 @@ const EVENT_STREAM = { headers: { "content-type": "text/event-stream" } };
 // The proxy Worker (docs/proxy-worker.md) must answer exactly like the main app on everything the router serves.
 // Each case sends the same request to both and compares status, the headers that matter, and the body.
 
-const json = async (res: Response) => (await res.json()) as any;
+const errorCode = async (res: Response): Promise<string> =>
+  (await readReply(res, ErrorSchema)).error.code;
 const proxyApp = createProxyApp();
 
 /** Sends a request to the proxy Worker's app the way the runtime does, and waits for background work. */
 async function viaProxy(path: string, init?: RequestInit & { host?: string }) {
   const origin = init?.host ? `http://${init.host}:5188` : "http://127.0.0.1:5188";
   const ctx = createExecutionContext();
-  const res = await proxyApp.fetch(
-    new Request(`${origin}${path}`, init),
-    (await published()).bindings,
-    ctx,
-  );
+  const { bindings } = await published();
+  const res = await proxyApp.fetch(new Request(`${origin}${path}`, init), bindings, ctx);
   await waitOnExecutionContext(ctx);
   return res;
 }
@@ -65,13 +67,12 @@ async function viaProxy(path: string, init?: RequestInit & { host?: string }) {
 async function connected(upstream: TestProvider) {
   const ctx = await connectedEndpoint(uniqueEmail("proxy"));
   const { key } = await createKey(ctx, ctx.integration.id);
-  const { slug } = await json(
-    await request(`/api/teams/${ctx.team.id}/domains`, { as: ctx.owner.as }),
-  );
+  const domains = await request(`/api/teams/${ctx.team.id}/domains`, { as: ctx.owner.as });
+  const { slug } = await readReply(domains, TeamDomainsSchema);
   upstream.state.calls.length = 0;
   return {
     ...ctx,
-    key: key as string,
+    key,
     host: `${slug}.localhost`,
     router: `/${ctx.integration.id}/api/router`,
     legacy: `/${ctx.team.id}/${ctx.integration.id}/api/router`,
@@ -170,10 +171,8 @@ describe("proxy Worker app", () => {
     const init = { host: ctx.host, headers: { authorization: `Bearer ${ctx.key}` } };
     const main = await request(`${ctx.router}/items`, init);
     const proxy = await viaProxy(`${ctx.router}/items`, init);
-    expect([proxy.status, (await json(proxy)).error.code]).toEqual([
-      main.status,
-      (await json(main)).error.code,
-    ]);
+    expect(proxy.status).toBe(main.status);
+    expect(await errorCode(proxy)).toBe(await errorCode(main));
     expect(main.status).toBe(502);
   });
 
@@ -256,13 +255,13 @@ describe("streaming", () => {
     });
     expect(res.status).toBe(200);
     const reader = res.body!.getReader();
-    const first = await reader.read(); // the provider has not finished: this must not wait for it
-    expect(new TextDecoder().decode(first.value)).toBe("first;");
+    const first = await readChunk(reader); // the provider has not finished: this must not wait for it
+    expect(first).toBe("first;");
     expect(held.sent.second).toBe(false);
     expect(dataPoints(proxyEnv)).toHaveLength(0); // nothing logged while the body is open
 
     held.finish();
-    expect(new TextDecoder().decode((await reader.read()).value)).toBe("second;");
+    expect(await readChunk(reader)).toBe("second;");
     expect((await reader.read()).done).toBe(true);
     await settled();
     const points = dataPoints(proxyEnv);
@@ -383,9 +382,9 @@ describe("streaming", () => {
     await vi.waitFor(() => expect(upstream.sent).toHaveLength(1));
     expect(upstream.sent[0]!.body).toBeInstanceOf(ReadableStream);
     const reader = upstream.sent[0]!.request.body!.getReader(); // what the provider would read
-    expect(new TextDecoder().decode((await reader.read()).value)).toBe("part-1;"); // the caller has not finished sending
+    expect(await readChunk(reader)).toBe("part-1;"); // the caller has not finished sending
     finish();
-    expect(new TextDecoder().decode((await reader.read()).value)).toBe("part-2;");
+    expect(await readChunk(reader)).toBe("part-2;");
     await reader.cancel();
     expect((await sending).status).toBe(200);
 

@@ -1,15 +1,20 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import { createDb } from "../../db/client";
 import { users } from "../../db/schema";
+import { MeSchema, UserId, UserSchema } from "../schemas";
+import { readReply } from "../test/read-reply";
 import { request } from "../test/request";
 import { sessionToken, signIn } from "../test/sign-in";
 import { uniqueEmail } from "../test/unique-email";
 import { authorizedParties, bearerToken, verifySession } from "./clerk";
 import { toSessionClaims } from "./session-claims";
 
-const me = async (as: string) => ((await (await request("/api/me", { as })).json()) as any).user;
+const currentOrLegacyId = UserId.or(z.literal("us_legacy000000001"));
+const session = MeSchema.extend({ user: UserSchema.extend({ id: currentOrLegacyId }) });
+const me = async (as: string) => (await readReply(await request("/api/me", { as }), session)).user;
 const status = async (as?: string) => (await request("/api/me", as ? { as } : {})).status;
 
 describe("Clerk session on the API", () => {

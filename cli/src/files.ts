@@ -2,10 +2,11 @@
  * Where the CLI keeps its sign-ins and how it reads and writes them. File system calls are passed in, so tests can
  * run this against a temporary folder.
  */
+import { channel } from "node:diagnostics_channel";
 import path from "node:path";
 
 import { formatStore, fromLegacy, parseStore, StoreError } from "./store.ts";
-import type { Config, Store } from "./store.ts";
+import type { Store } from "./store.ts";
 
 export type ConfigPaths = { dir: string; file: string; legacy: string };
 
@@ -20,7 +21,9 @@ export function configPaths(env: Record<string, string | undefined>, home: strin
   };
 }
 
-const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
+function missing(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
+}
 
 /** Reads every saved workspace. Before the first save, an older single login shows as the workspace "default". */
 export function readStoreFile(
@@ -33,8 +36,14 @@ export function readStoreFile(
   } catch (error) {
     if (!missing(error)) throw error;
     try {
-      return fromLegacy(JSON.parse(fs.readFileSync(paths.legacy, "utf8")) as Config);
-    } catch {
+      return fromLegacy(JSON.parse(fs.readFileSync(paths.legacy, "utf8")));
+    } catch (legacyError) {
+      if (!missing(legacyError)) {
+        channel("apigate.cli.fallback").publish({
+          operation: "readLegacy",
+          code: legacyError instanceof SyntaxError ? "INVALID_JSON" : "READ_FAILED",
+        });
+      }
       return { workspaces: {} };
     }
   }

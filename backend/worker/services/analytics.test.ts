@@ -61,7 +61,7 @@ describe("analytics", () => {
     expect(
       (await trafficAnalytics({}, { teamId: TEAM, integrationId: ID }, "24h", NOW)).available,
     ).toBe(false);
-    const fetcher = vi.fn().mockResolvedValue(Response.json({ data: [] }));
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ data: [] }));
     const a = await teamAnalytics(
       { CF_ACCOUNT_ID: "acc", CF_ANALYTICS_TOKEN: "tok" },
       TEAM,
@@ -70,17 +70,17 @@ describe("analytics", () => {
       fetcher,
     );
     expect(a.available).toBe(true);
-    const [url, init] = fetcher.mock.calls[0]!;
+    const [url, init] = fetcher.mock.calls[0] ?? [];
     expect(url).toBe("https://api.cloudflare.com/client/v4/accounts/acc/analytics_engine/sql");
-    expect(init.headers.Authorization).toBe("Bearer tok");
-    expect(init.body).toContain(`blob1 = '${TEAM}'`);
+    expect(init?.headers).toHaveProperty("Authorization", "Bearer tok");
+    expect(init?.body).toContain(`blob1 = '${TEAM}'`);
   });
 });
 
 it("attributes history to the default only and counts a shared endpoint once per call", async () => {
   const original = "gw_0123456789abcdef";
   const partner = "gw_abcdef0123456789";
-  const fetcher = vi.fn().mockImplementation(async () =>
+  const fetcher = vi.fn<typeof fetch>().mockImplementation(async () =>
     Response.json({
       data: ["", original, partner].map((gateway_id, i) => ({
         ...row("2026-12-05 10:00:00", i + 1, 0, 0),
@@ -104,10 +104,10 @@ it("attributes history to the default only and counts a shared endpoint once per
     [partner, 3],
   ]);
   expect(totals.totals.requests).toBe(6);
-  expect(totals.integrations[0]!.total).toBe(6);
+  expect(totals.integrations[0]?.total).toBe(6);
   await read(original);
   await read(partner);
-  expect(fetcher.mock.calls[1]![1]!.body).toContain(`(blob10 = '${original}' OR blob10 = '')`);
-  expect(fetcher.mock.calls[2]![1]!.body).toContain(`blob10 = '${partner}'`);
-  expect(fetcher.mock.calls[2]![1]!.body).not.toContain("OR blob10");
+  expect(fetcher.mock.calls[1]?.[1]?.body).toContain(`(blob10 = '${original}' OR blob10 = '')`);
+  expect(fetcher.mock.calls[2]?.[1]?.body).toContain(`blob10 = '${partner}'`);
+  expect(fetcher.mock.calls[2]?.[1]?.body).not.toContain("OR blob10");
 });

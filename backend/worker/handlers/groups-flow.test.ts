@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ErrorSchema } from "../schemas";
+import { ActivityPageSchema } from "../schemas-activity";
+import { GroupListSchema, GroupSchema } from "../schemas-groups";
+import { readReply } from "../test/read-reply";
 import { request } from "../test/request";
 import { teamWithRoles } from "../test/team";
 
 vi.mock("../email/send", async () => (await import("../test/fake-email")).fakeEmailModule());
 
-const json = async (res: Response) => (await res.json()) as any;
+const json = (res: Response): Promise<unknown> => res.json();
 afterEach(() => vi.restoreAllMocks());
 
 describe("path groups", () => {
@@ -16,7 +20,7 @@ describe("path groups", () => {
 
     const created = await request(base, { method: "POST", as: admin.as, json: rule });
     expect(created.status).toBe(201);
-    const group = await json(created);
+    const group = await readReply(created, GroupSchema);
     expect(group).toMatchObject({
       name: "Task desserts",
       method: "GET",
@@ -28,35 +32,31 @@ describe("path groups", () => {
 
     expect((await request(base, { method: "POST", as: admin.as, json: rule })).status).toBe(409);
 
-    const list = await json(await request(base, { as: member.as }));
-    expect(list.groups.map((g: any) => g.id)).toEqual([group.id]);
+    const list = await readReply(await request(base, { as: member.as }), GroupListSchema);
+    expect(list.groups.map((item) => item.id)).toEqual([group.id]);
     expect(list.limit).toBe(50);
 
-    const events = (
-      await json(await request(`/api/teams/${teamId}/activity`, { as: admin.as }))
-    ).events.map((e: any) => e.action);
-    expect(events).toContain("group.created");
+    const response = await request(`/api/teams/${teamId}/activity`, { as: admin.as });
+    const { events } = await readReply(response, ActivityPageSchema);
+    expect(events.map((event) => event.action)).toContain("group.created");
 
-    expect((await request(`${base}/${group.id}`, { method: "DELETE", as: member.as })).status).toBe(
-      403,
-    );
-    expect((await request(`${base}/${group.id}`, { method: "DELETE", as: admin.as })).status).toBe(
-      200,
-    );
-    expect((await request(`${base}/${group.id}`, { method: "DELETE", as: admin.as })).status).toBe(
-      404,
-    );
-    expect((await json(await request(base, { as: admin.as }))).groups).toEqual([]);
+    const deleteGroup = (as: string): Promise<Response> =>
+      request(`${base}/${group.id}`, { method: "DELETE", as });
+    expect((await deleteGroup(member.as)).status).toBe(403);
+    expect((await deleteGroup(admin.as)).status).toBe(200);
+    expect((await deleteGroup(admin.as)).status).toBe(404);
+    expect(await json(await request(base, { as: admin.as }))).toHaveProperty("groups", []);
   });
 
   it("regroups retained traffic from the chosen number of days", async () => {
     const { teamId, admin } = await teamWithRoles("grp2");
-    const group = await json(
+    const group = await readReply(
       await request(`/api/teams/${teamId}/groups`, {
         method: "POST",
         as: admin.as,
         json: { name: "Digits", regex: "^/task/[0-9]{1,8}/dessert$", regroupDays: 7 },
       }),
+      GroupSchema,
     );
     expect(group).toMatchObject({ kind: "regex", method: "ANY" });
     expect(group.createdAt - group.appliesFrom).toBe(7 * 86_400_000);
@@ -73,7 +73,7 @@ describe("path groups", () => {
     );
     expect((await post({ name: "x" })).status).toBe(400);
     expect((await post({ name: "", pattern: "/a/{id}" })).status).toBe(400);
-    const bad = await json(await post({ name: "x", regex: "^/a/.*$" }));
+    const bad = await readReply(await post({ name: "x", regex: "^/a/.*$" }), ErrorSchema);
     expect(bad.error.message).toMatch(/bounded/);
   });
 
@@ -102,7 +102,7 @@ describe("path groups", () => {
       }),
     );
     expect(draft).toMatchObject({ source: "samples", pattern: "/task/{id}/dessert" });
-    expect(draft.segments).toEqual([
+    expect(draft).toHaveProperty("segments", [
       { text: "task", variable: false },
       { text: "1", variable: true },
       { text: "dessert", variable: false },
@@ -136,6 +136,6 @@ describe("path groups", () => {
       json: { description: "recipe pages by name" },
     });
     expect(res.status).toBe(503);
-    expect((await json(res)).error.code).toBe("ai_unavailable");
+    expect(await json(res)).toHaveProperty("error.code", "ai_unavailable");
   });
 });

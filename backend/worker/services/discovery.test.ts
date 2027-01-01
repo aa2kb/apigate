@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDb } from "../../db/client";
 import { defaultGatewayId } from "../lib/ids";
 import { addEndpoint, setupEndpoint } from "../test/endpoint";
+import { readReviewBatch } from "../test/read-review-batch";
 import { request } from "../test/request";
 import { change, load, save } from "./discovery";
 import { hierarchy, initial, discoverySql } from "./discovery-model";
@@ -189,9 +190,9 @@ describe("endpoint discovery", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ data: sample }));
     const calls: string[] = [];
     const model: typeof fetch = async (_, init) => {
-      const payload = JSON.parse(String(init?.body)).messages[1].content;
+      const { payload, items } = readReviewBatch(init?.body);
       calls.push(payload);
-      const matches = JSON.parse(payload).map(() => "/messages");
+      const matches = items.map(() => "/messages");
       return Response.json({ choices: [{ message: { content: JSON.stringify({ matches }) } }] });
     };
     const local = {
@@ -209,13 +210,8 @@ describe("endpoint discovery", () => {
     expect(sanitize("/inbox/a%40b?token=q")).toBe("/inbox/{value}");
     expect((await current()).review).toMatchObject({ assigned: 12, status: "Capped" });
     const snap = await load(db, ctx.team.id);
-    const tree = await hierarchy(
-      ctx.team.id,
-      [{ id: endpoint, name: "Test" }],
-      sample,
-      [],
-      snap.state,
-    );
+    const targets = [{ id: endpoint, name: "Test" }];
+    const tree = await hierarchy(ctx.team.id, targets, sample, [], snap.state);
     const id = tree[0]!.ungrouped.apis[0]!.id;
     change(snap.state, tree, { integrationId: endpoint, groupId: "/messages", routeIds: [id] });
     await save(db, snap);

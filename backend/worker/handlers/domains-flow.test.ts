@@ -1,14 +1,21 @@
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { describe, expect, it as bare, vi } from "vitest";
+import { z } from "zod";
 
 import { createDb } from "../../db/client";
 import { gatewayKeys, teamDomains, teamMembers } from "../../db/schema";
 import { DAY, now } from "../lib/time";
-import { connect } from "../test/endpoint";
+import { ConnectionRecordSchema, CreatedKeySchema, IntegrationSchema, MeSchema } from "../schemas";
+import { ActivityPageSchema } from "../schemas-activity";
+import { CustomDomainSchema, TeamDomainsSchema } from "../schemas-domains";
+import { Gateway, Network } from "../schemas-gateways";
+import { addEndpoint, connect, createKey, fill } from "../test/endpoint";
 import { ACME } from "../test/fake-oauth-api";
 import { fakeProvider } from "../test/fake-provider";
 import { fakeSaas } from "../test/fake-saas";
+import { readReply } from "../test/read-reply";
+import { replyShapes } from "../test/reply-shapes";
 import { request } from "../test/request";
 import { signIn } from "../test/sign-in";
 import { uniqueEmail } from "../test/unique-email";
@@ -20,24 +27,31 @@ vi.mock("../services/cloudflare-saas", async () =>
 
 const it = bare.extend("upstream", { auto: true }, fakeProvider);
 
-const json = async (res: Response) => (await res.json()) as any;
+const json = (res: Response): Promise<unknown> => res.json();
 const db = () => createDb(env);
+const gatewayList = z.tuple([Gateway], Gateway);
 
 /** Owner with a team. */
 async function setup() {
   const owner = await signIn(uniqueEmail("dom"), "Dana", "Domains");
-  const { createdTeam: team } = await json(
+  const { createdTeam: team } = await readReply(
     await request("/api/onboarding", { method: "POST", as: owner.as }),
+    replyShapes.onboarding,
   );
   const base = `/api/teams/${team.id}/domains`;
-  const view = async () => json(await request(base, { as: owner.as }));
-  return { owner, team, base, view };
+  const view = async () => readReply(await request(base, { as: owner.as }), TeamDomainsSchema);
+  async function addDomain(hostname: string): Promise<z.output<typeof CustomDomainSchema>> {
+    const reply = await request(base, { method: "POST", as: owner.as, json: { hostname } });
+    expect(reply.status).toBe(201);
+    return readReply(reply, CustomDomainSchema);
+  }
+  return { owner, team, base, view, addDomain };
 }
 
 /** Adds a plain member to the team (no invitation round trip). */
 async function addMember(teamId: string) {
   const member = await signIn(uniqueEmail("dommember"), "Mo", "Member");
-  const me = await json(await request("/api/me", { as: member.as }));
+  const me = await readReply(await request("/api/me", { as: member.as }), MeSchema);
   await db()
     .insert(teamMembers)
     .values({ teamId, userId: me.user.id, role: "member", joinedAt: now() });
@@ -47,36 +61,21 @@ async function addMember(teamId: string) {
 /** Team with a connected integration and a gateway key. */
 async function connected() {
   const ctx = await setup();
-  const connection = await json(
+  const connection = await readReply(
     await request(`/api/teams/${ctx.team.id}/connections`, {
       method: "POST",
       as: ctx.owner.as,
       json: { name: "Acme" },
     }),
+    ConnectionRecordSchema,
   );
-  const cbase = `/api/teams/${ctx.team.id}/connections/${connection.id}`;
-  await request(cbase, {
-    method: "PATCH",
-    as: ctx.owner.as,
-    json: { clientId: "key123", clientSecret: "secret456", providerConfig: ACME },
-  });
-  await connect({ ...ctx, base: cbase, connection });
-  const created = await json(
-    await request(`/api/teams/${ctx.team.id}/integrations`, {
-      method: "POST",
-      as: ctx.owner.as,
-      json: { upstreamUrl: ACME.apiBaseUrl, connectionId: connection.id },
-    }),
-  );
-  const ibase = `/api/teams/${ctx.team.id}/integrations/${created.id}`;
-  const { key } = await json(
-    await request(`/api/teams/${ctx.team.id}/keys`, {
-      method: "POST",
-      as: ctx.owner.as,
-      json: { name: "CI", integrationId: null },
-    }),
-  );
-  return { ...ctx, connection, integration: created, ibase, key: key as string };
+  const base = `/api/teams/${ctx.team.id}/connections/${connection.id}`;
+  const fixture = { ...ctx, base, connection };
+  await fill(fixture);
+  await connect(fixture);
+  const { integration, ebase: ibase } = await addEndpoint(fixture);
+  const { key } = await createKey(fixture);
+  return { ...ctx, connection, integration, ibase, key };
 }
 
 describe("team domain", () => {
@@ -121,8 +120,9 @@ describe("team domain", () => {
     expect(res.status).toBe(200);
     expect(await json(res)).toMatchObject({ slug: wanted, teamHost: `${wanted}.localhost` });
 
-    const events = await json(
+    const events = await readReply(
       await request(`/api/teams/${a.team.id}/activity`, { as: a.owner.as }),
+      ActivityPageSchema,
     );
     expect(events.events[0]).toMatchObject({
       action: "domain.slug_changed",
@@ -165,7 +165,7 @@ describe("custom domains", () => {
       json: { hostname: `https://${host.toUpperCase()}/` },
     });
     expect(added.status).toBe(201);
-    const domain = await json(added);
+    const domain = await readReply(added, CustomDomainSchema);
     expect(domain).toMatchObject({
       hostname: host,
       status: "pending",
@@ -190,8 +190,9 @@ describe("custom domains", () => {
     );
     expect(primary).toMatchObject({ primaryHost: host, gatewayOrigin: `http://${host}:5188` });
 
-    const cleared = await json(
+    const cleared = await readReply(
       await request(`${ctx.base}/primary`, { method: "DELETE", as: ctx.owner.as }),
+      TeamDomainsSchema,
     );
     expect(cleared.primaryHost).toBe(cleared.teamHost);
   });
@@ -219,9 +220,7 @@ describe("custom domains", () => {
   it("removes a domain from Cloudflare and the team", async () => {
     const ctx = await setup();
     const host = `gone1.acme.com`;
-    const domain = await json(
-      await request(ctx.base, { method: "POST", as: ctx.owner.as, json: { hostname: host } }),
-    );
+    const domain = await ctx.addDomain(host);
     expect([...fakeSaas.hostnames.values()].some((h) => h.hostname === host)).toBe(true);
     expect(
       (await request(`${ctx.base}/${domain.id}`, { method: "DELETE", as: ctx.owner.as })).status,
@@ -242,20 +241,8 @@ describe("custom domains", () => {
 
   it("hourly job activates pending domains and expires ones older than 7 days", async () => {
     const ctx = await setup();
-    const ready = await json(
-      await request(ctx.base, {
-        method: "POST",
-        as: ctx.owner.as,
-        json: { hostname: `ready1.acme.com` },
-      }),
-    );
-    const stale = await json(
-      await request(ctx.base, {
-        method: "POST",
-        as: ctx.owner.as,
-        json: { hostname: `stale1.acme.com` },
-      }),
-    );
+    const ready = await ctx.addDomain("ready1.acme.com");
+    const stale = await ctx.addDomain("stale1.acme.com");
     fakeSaas.activate(`ready1.acme.com`);
     await db()
       .update(teamDomains)
@@ -264,27 +251,19 @@ describe("custom domains", () => {
 
     // Imported after request() reset the module registry, so it sees the mocked Cloudflare client.
     const { checkPendingDomains } = await import("../gateway/domain-cron");
-    const summary = await checkPendingDomains(env as never);
+    const summary = await checkPendingDomains(env);
     expect(summary.active).toBeGreaterThanOrEqual(1);
     expect(summary.expired).toBeGreaterThanOrEqual(1);
-    const byId = Object.fromEntries((await ctx.view()).customDomains.map((d: any) => [d.id, d]));
-    expect(byId[ready.id].status).toBe("active");
-    expect(byId[stale.id]).toMatchObject({
+    const byId = new Map((await ctx.view()).customDomains.map((domain) => [domain.id, domain]));
+    expect(byId.get(ready.id)?.status).toBe("active");
+    expect(byId.get(stale.id)).toMatchObject({
       status: "failed",
       errors: [expect.stringMatching(/7 days/)],
     });
 
     // A failed domain can be added again (here by another team).
     const other = await setup();
-    expect(
-      (
-        await request(other.base, {
-          method: "POST",
-          as: other.owner.as,
-          json: { hostname: `stale1.acme.com` },
-        })
-      ).status,
-    ).toBe(201);
+    await other.addDomain("stale1.acme.com");
   });
 });
 
@@ -297,30 +276,31 @@ describe("router on team hosts", () => {
 
     const res = await request(path, { ...auth, host: `${slug}.localhost` });
     expect(res.status).toBe(200);
-    expect((await json(res)).data.name).toBe("Jane Doe");
+    expect(await json(res)).toHaveProperty("data.name", "Jane Doe");
 
-    const integration = await json(await request(ctx.ibase, { as: ctx.owner.as }));
+    const response = await request(ctx.ibase, { as: ctx.owner.as });
+    const integration = await readReply(response, IntegrationSchema);
     expect(integration.routerUrl).toBe(
       `http://${slug}.localhost:5188/${ctx.integration.id}/api/router`,
     );
-    const connection = await json(
+    const connection = await readReply(
       await request(`/api/teams/${ctx.team.id}/connections/${ctx.connection.id}`, {
         as: ctx.owner.as,
       }),
+      ConnectionRecordSchema,
     );
     expect(connection.callbackUrl).toBe(
       `http://127.0.0.1:5188/${ctx.team.id}/${ctx.connection.id}/api/callback`,
     );
 
     const host = `gw1.acme.com`;
-    const domain = await json(
-      await request(ctx.base, { method: "POST", as: ctx.owner.as, json: { hostname: host } }),
-    );
+    const domain = await ctx.addDomain(host);
     fakeSaas.activate(host);
     await request(`${ctx.base}/${domain.id}/check`, { method: "POST", as: ctx.owner.as });
     await request(`${ctx.base}/${domain.id}/primary`, { method: "POST", as: ctx.owner.as });
     expect((await request(path, { ...auth, host })).status).toBe(200);
-    expect((await json(await request(ctx.ibase, { as: ctx.owner.as }))).routerUrl).toBe(
+    expect(await json(await request(ctx.ibase, { as: ctx.owner.as }))).toHaveProperty(
+      "routerUrl",
       `http://${host}:5188/${ctx.integration.id}/api/router`,
     );
 
@@ -382,12 +362,12 @@ describe("multiple gateways", () => {
     const as = ctx.owner.as;
     const root = `/api/teams/${ctx.team.id}`;
     const base = `${root}/gateways`;
-    const [original] = await json(await request(base, { as }));
+    const [original] = await readReply(await request(base, { as }), gatewayList);
     const endpointId = ctx.integration.id;
     const [keyId] = original.keyIds;
     expect(original).toMatchObject({ isDefault: true, endpointIds: [endpointId] });
     const create = (name: string) => request(base, { method: "POST", as, json: { name } });
-    const secondary = await json(await create("Staging"));
+    const secondary = await readReply(await create("Staging"), Gateway);
     expect(secondary).toMatchObject({ isDefault: false, keyIds: [], endpointIds: [] });
     expect((await create("staging")).status).toBe(409);
     const call = async (host: string, path = `/${endpointId}/api/router/me`, key = ctx.key) =>
@@ -410,8 +390,9 @@ describe("multiple gateways", () => {
     const scope = `?gatewayId=${secondary.id}`;
     const host = `partner1.acme.com`;
     const post = (path: string) => request(ctx.base + path + scope, { method: "POST", as });
-    const domain = await json(
+    const domain = await readReply(
       await request(ctx.base + scope, { method: "POST", as, json: { hostname: host } }),
+      CustomDomainSchema,
     );
     fakeSaas.activate(host);
     expect((await post(`/${domain.id}/check`)).status).toBe(200);
@@ -419,8 +400,9 @@ describe("multiple gateways", () => {
     expect((await ctx.view()).customDomains).toEqual([]);
     expect((await request(`${ctx.base}/${domain.id}`, { method: "DELETE", as })).status).toBe(404);
     expect((await patch(`${ctx.base}/slug${scope}`, { slug: original.slug })).status).toBe(409);
-    const { slug, gatewayOrigin, nextAllowedAt, ...custom } = await json(
+    const { slug, gatewayOrigin, nextAllowedAt, ...custom } = await readReply(
       await request(ctx.base + scope, { as }),
+      TeamDomainsSchema.loose(),
     );
     expect(custom).toMatchObject({
       primaryHost: host,
@@ -441,8 +423,9 @@ describe("multiple gateways", () => {
     });
     expect(await call(host)).toBe(200);
     const network = await json(await request(`${base}/network${scope}`, { as }));
-    expect(network.gateways).toHaveLength(1);
-    expect(network.auth).toEqual([{ id: ctx.connection.id, name: "Acme" }]);
+    const graph = Network.parse(network);
+    expect(graph.gateways).toHaveLength(1);
+    expect(network).toHaveProperty("auth", [{ id: ctx.connection.id, name: "Acme" }]);
     expect(JSON.stringify(network)).not.toMatch(/secret456|sgw_|keyHash|keyEnc/);
     expect(
       (await patch(`${root}/keys/${keyId}/gateways`, { gatewayIds: [original.id] })).status,
@@ -465,9 +448,10 @@ describe("multiple gateways", () => {
     const as = ctx.owner.as;
     const root = `/api/teams/${ctx.team.id}`;
     const base = `${root}/gateways`;
-    const [original] = await json(await request(base, { as }));
-    const [foreign] = await json(
+    const [original] = await readReply(await request(base, { as }), gatewayList);
+    const [foreign] = await readReply(
       await request(`/api/teams/${other.team.id}/gateways`, { as: other.owner.as }),
+      gatewayList,
     );
     const id = ctx.integration.id;
     const change = async (path: string, body: unknown) =>
@@ -491,31 +475,35 @@ describe("multiple gateways", () => {
       expect((await request(`${root + path}?gatewayId=${foreign.id}`, { as })).status).toBe(404);
     }
     expect(await change(ctx.ibase, { routePath: "/same" })).toBe(200);
-    const second = await json(await add({ endpointIds: [id], keyIds: original.keyIds }));
+    const extra = await add({ endpointIds: [id], keyIds: original.keyIds });
+    const second = await readReply(extra, Gateway);
     expect(await change(`${ctx.ibase}/gateways`, { gatewayIds: [second.id] })).toBe(200);
-    expect((await json(await request(ctx.ibase, { as }))).routerUrl).toContain(second.host);
-    const created = await json(
+    const updated = await readReply(await request(ctx.ibase, { as }), IntegrationSchema);
+    expect(updated.routerUrl).toContain(second.host);
+    const created = await readReply(
       await request(`${root}/integrations`, {
         method: "POST",
         as,
         json: { upstreamUrl: ACME.apiBaseUrl, routePath: "/same", routeMethod: "GET" },
       }),
+      IntegrationSchema,
     );
     expect(created.id).toBeTruthy();
     expect(
       await change(`${base}/${second.id}`, { name: "Bad", endpointIds: [id, created.id] }),
     ).toBe(409);
-    const list = await json(await request(base, { as }));
+    const list = await readReply(await request(base, { as }), gatewayList);
     expect(list).toHaveLength(2);
     expect(list[1]).toMatchObject({ name: "New", endpointIds: [id] });
     expect(list[0].endpointIds).toEqual([created.id]);
 
-    const scoped = await json(
+    const scoped = await readReply(
       await request(`${root}/keys`, {
         method: "POST",
         as,
         json: { name: "Scoped", integrationId: id, expiresAt: now() + DAY },
       }),
+      CreatedKeySchema,
     );
     expect(
       await change(`${root}/keys/${scoped.record.id}/gateways`, {

@@ -1,13 +1,18 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it as bare, vi } from "vitest";
+import { z } from "zod";
 
 import { createDb } from "../../db/client";
 import { getCipher } from "../lib/cipher";
+import { ConnectionRecordSchema, ErrorSchema, MeSchema } from "../schemas";
+import { TeamDomainsSchema } from "../schemas-domains";
 import { adoptLegacyTokens } from "../services/tokens";
 import { addEndpoint, authorize, connect, createKey, fill, setupEndpoint } from "../test/endpoint";
+import type { Endpoint } from "../test/endpoint";
 import { ACME } from "../test/fake-oauth-api";
 import { fakeProvider } from "../test/fake-provider";
 import { query } from "../test/postgres";
+import { readReply } from "../test/read-reply";
 import { request } from "../test/request";
 import { signIn } from "../test/sign-in";
 import { uniqueEmail } from "../test/unique-email";
@@ -16,7 +21,10 @@ vi.mock("../email/send", async () => (await import("../test/fake-email")).fakeEm
 
 const it = bare.extend("upstream", { auto: true }, fakeProvider);
 
-const json = async (res: Response) => (await res.json()) as any;
+const json = (res: Response): Promise<unknown> => res.json();
+const failure = (res: Response): Promise<ReturnType<typeof ErrorSchema.parse>> =>
+  readReply(res, ErrorSchema);
+const cipherConfig = z.object({ TOKEN_ENCRYPTION_KEY: z.string() });
 
 const setup = () => setupEndpoint(uniqueEmail("ep"));
 
@@ -29,8 +37,10 @@ async function connectedTeam() {
 }
 
 const bearer = (key: string) => ({ headers: { authorization: `Bearer ${key}` } });
-const hostOf = async (ctx: { team: { id: string }; owner: { as: unknown } }) =>
-  `${(await json(await request(`/api/teams/${ctx.team.id}/domains`, { as: ctx.owner.as as never }))).slug}.localhost`;
+async function hostOf(ctx: Endpoint): Promise<string> {
+  const res = await request(`/api/teams/${ctx.team.id}/domains`, { as: ctx.owner.as });
+  return `${(await readReply(res, TeamDomainsSchema)).slug}.localhost`;
+}
 
 describe("endpoint from a destination URL", () => {
   it("serves a public upstream but still asks callers for a key", async ({ upstream }) => {
@@ -60,7 +70,7 @@ describe("endpoint from a destination URL", () => {
     expect(
       (await request(`/${ctx.team.id}/${integration.id}/api/router/?q=1`, bearer(key))).status,
     ).toBe(200);
-    expect(upstream.state.calls.at(-1)!.url).toBe("https://api.acme.test/v1?q=1");
+    expect(upstream.state.calls.at(-1)?.url).toBe("https://api.acme.test/v1?q=1");
   });
 
   it("names the endpoint after the last path segment or the host", async () => {
@@ -98,24 +108,12 @@ describe("endpoint from a destination URL", () => {
   it("is for admins only and needs the destination", async () => {
     const ctx = await setup();
     const other = await signIn(uniqueEmail("epmember"), "Mo", "Member");
-    expect(
-      (
-        await request(`/api/teams/${ctx.team.id}/integrations`, {
-          method: "POST",
-          as: other.as,
-          json: { upstreamUrl: "https://api.acme.test" },
-        })
-      ).status,
-    ).toBe(404);
-    expect(
-      (
-        await request(`/api/teams/${ctx.team.id}/integrations`, {
-          method: "POST",
-          as: ctx.owner.as,
-          json: { name: "x" },
-        })
-      ).status,
-    ).toBe(400);
+    const path = `/api/teams/${ctx.team.id}/integrations`;
+    const createIntegration = (as: string, body: object): Promise<Response> =>
+      request(path, { method: "POST", as, json: body });
+    const denied = await createIntegration(other.as, { upstreamUrl: "https://api.acme.test" });
+    expect(denied.status).toBe(404);
+    expect((await createIntegration(ctx.owner.as, { name: "x" })).status).toBe(400);
   });
 });
 
@@ -144,13 +142,13 @@ describe("one connection on several endpoints", () => {
       allowedHost: "api.acme.test",
     });
 
-    const connection = await json(await request(ctx.base, { as: ctx.owner.as }));
-    expect(connection.endpoints.map((e: { name: string }) => e.name)).toEqual(["Cases", "Search"]);
-    const list = await json(
-      await request(`/api/teams/${ctx.team.id}/connections`, { as: ctx.owner.as }),
-    );
+    const auth = { as: ctx.owner.as };
+    const connection = await readReply(await request(ctx.base, auth), ConnectionRecordSchema);
+    expect(connection.endpoints.map((item) => item.name)).toEqual(["Cases", "Search"]);
+    const path = `/api/teams/${ctx.team.id}/connections`;
+    const list = await readReply(await request(path, auth), ConnectionRecordSchema.array());
     expect(list).toHaveLength(1);
-    expect(list[0].endpoints).toHaveLength(2);
+    expect(list[0]?.endpoints).toHaveLength(2);
 
     const edited = await json(
       await request(a.ebase, {
@@ -216,13 +214,14 @@ describe("one connection on several endpoints", () => {
       connectionId: ctx.connection.id,
     });
     expect(wrong.status).toBe(400);
-    expect((await json(wrong)).error.message).toContain("allowed host");
-    const draft = await json(
+    expect((await failure(wrong)).error.message).toContain("allowed host");
+    const draft = await readReply(
       await request(`/api/teams/${ctx.team.id}/connections`, {
         method: "POST",
         as: ctx.owner.as,
         json: { name: "Fresh", providerConfig: { ...ACME } },
       }),
+      ConnectionRecordSchema,
     );
     expect((await post({ upstreamUrl: ACME.apiBaseUrl, connectionId: draft.id })).status).toBe(400);
     expect(
@@ -333,7 +332,7 @@ describe("route on the team domain", () => {
     expect(integration.routeUrl).toBe(`http://${host}:5188/cases`);
     const res = await request("/cases/42?x=1", { host, ...bearer(key) });
     expect(res.status).toBe(200);
-    expect(upstream.state.calls.at(-1)!.url).toBe("https://api.acme.test/v1/42?x=1");
+    expect(upstream.state.calls.at(-1)?.url).toBe("https://api.acme.test/v1/42?x=1");
     expect((await request("/cases", { host })).status).toBe(401);
     // Another method or path is not this endpoint.
     expect((await request("/cases", { host, method: "POST", ...bearer(key) })).status).toBe(404);
@@ -360,7 +359,7 @@ describe("route on the team domain", () => {
       },
     });
     expect(clash.status).toBe(409);
-    expect((await json(clash)).error.message).toBe(
+    expect((await failure(clash)).error.message).toBe(
       "This method and gateway path are already in use.",
     );
     await addEndpoint(ctx, { routeMethod: "POST", routePath: "/cases" });
@@ -393,7 +392,7 @@ describe("per endpoint settings at the gateway", () => {
         ),
       );
     const res = await request(`/${ctx.team.id}/${integration.id}/api/router/me`, bearer(key));
-    expect([res.status, (await json(res)).error.code]).toEqual([504, "upstream_timeout"]);
+    expect([res.status, (await failure(res)).error.code]).toEqual([504, "upstream_timeout"]);
   });
 
   it("limits requests per minute for this endpoint only", async () => {
@@ -409,7 +408,7 @@ describe("per endpoint settings at the gateway", () => {
     const third = await call(limited.integration.id);
     expect(third.status).toBe(429);
     expect(Number(third.headers.get("retry-after"))).toBeGreaterThan(0);
-    expect((await json(third)).error.code).toBe("rate_limited");
+    expect((await failure(third)).error.code).toBe("rate_limited");
     expect((await call(free.integration.id)).status).toBe(200);
   });
 
@@ -451,8 +450,8 @@ describe("per endpoint settings at the gateway", () => {
 describe("endpoints that existed before connections", () => {
   it("keep their id, URL, access and sign-in when the migration runs", async ({ upstream }) => {
     const ctx = await setup();
-    const me = await json(await request("/api/me", { as: ctx.owner.as }));
-    const cipher = await getCipher(env as never);
+    const me = await readReply(await request("/api/me", { as: ctx.owner.as }), MeSchema);
+    const cipher = await getCipher(cipherConfig.parse(env));
     const id = "in_legacy0000000001";
     const t = Date.now();
     await query(
@@ -501,9 +500,8 @@ describe("endpoints that existed before connections", () => {
       rateLimitPerMinute: 0,
       logRequests: true,
     });
-    const connection = await json(
-      await request(`/api/teams/${ctx.team.id}/connections/${id}`, { as: ctx.owner.as }),
-    );
+    const path = `/api/teams/${ctx.team.id}/connections/${id}`;
+    const connection = await json(await request(path, { as: ctx.owner.as }));
     expect(connection).toMatchObject({
       id,
       status: "connected",
@@ -511,12 +509,13 @@ describe("endpoints that existed before connections", () => {
       hasClientSecret: true,
       endpoints: [{ id, name: "Old endpoint" }],
     });
-    expect(connection.callbackUrl).toBe(`http://127.0.0.1:5188/${ctx.team.id}/${id}/api/callback`);
+    const callback = `http://127.0.0.1:5188/${ctx.team.id}/${id}/api/callback`;
+    expect(connection).toHaveProperty("callbackUrl", callback);
 
     // The same gateway URL and the same gateway key work, signed with the saved token.
     const res = await request(`/${ctx.team.id}/${id}/api/router/me`, bearer(key));
     expect(res.status).toBe(200);
-    expect(upstream.state.calls.at(-1)!.headers.authorization).toBe("Bearer at-legacy");
+    expect(upstream.state.calls.at(-1)?.headers.authorization).toBe("Bearer at-legacy");
 
     // The previous version, still running during the deploy, rotates the token: the newer one is taken over.
     const newer = t + 60_000;
@@ -531,11 +530,8 @@ describe("endpoints that existed before connections", () => {
       ],
     );
     // Reading the connection takes the newer token over; the access token the gateway already holds stays valid until it expires.
-    expect(
-      await json(
-        await request(`/api/teams/${ctx.team.id}/connections/${id}`, { as: ctx.owner.as }),
-      ),
-    ).toMatchObject({ status: "connected" });
+    const refreshed = await request(path, { as: ctx.owner.as });
+    expect(await json(refreshed)).toMatchObject({ status: "connected" });
     const row = await query<{ access_token_enc: string; refreshed_at: number }>(
       "select access_token_enc, refreshed_at::float8 from connection_tokens where connection_id = $1",
       [id],

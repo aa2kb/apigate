@@ -1,24 +1,28 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { CLI_COMMANDS } from "../../backend/worker/cli/commands";
+import { cliShapes } from "../../backend/worker/test/cli-shapes";
 import { readReply } from "../../backend/worker/test/read-reply";
 import { readTeams } from "../../backend/worker/test/read-teams";
 import { replyShapes } from "../../backend/worker/test/reply-shapes";
 import { request, TEST_ORIGIN } from "../../backend/worker/test/request";
 import { signIn } from "../../backend/worker/test/sign-in";
 import { teamWithRoles } from "../../backend/worker/test/team";
-import { operations, sample } from "../src/model";
-import type { OpenApiLike } from "../src/model";
+import { operations } from "../src/model";
+import { readApiDocument } from "../src/read-api-document";
 import { LOCAL_COMMANDS, runCli } from "../src/run";
 import type { Config, Io, Store } from "../src/run";
+import { assetPart } from "./asset-part";
+import { CliResult } from "./cli-result";
 import { newToken } from "./new-token";
 import { pickEntry } from "./pick-entry";
+import { verifyCommands } from "./verify-commands";
 
 vi.mock("../../backend/worker/email/send", async () =>
   (await import("../../backend/worker/test/fake-email")).fakeEmailModule(),
 );
 
-const json = async (res: Response) => await res.json();
+const json = (res: Response): Promise<unknown> => res.json();
 
 /** The CLI wired to the real app: same code path as production, no network. */
 function cli(
@@ -58,7 +62,7 @@ function cli(
       out = "";
       err = "";
       const code = await runCli(argv, io);
-      return { code, out, err, json: () => JSON.parse(out) };
+      return new CliResult(code, out, err);
     },
     /** The saved sign-in of the default workspace. */
     config: (): Config => store.workspaces[store.defaultWorkspace ?? "default"] ?? {},
@@ -73,37 +77,8 @@ function cli(
 
 describe("API parity: every operation has a command and a CLI sample", () => {
   it("maps every operation to one unique command, with operationId, x-cli and x-codeSamples", async () => {
-    const doc = (await json(await request("/api/openapi.json"))) as OpenApiLike;
-    const seen = new Set<string>();
-    const ids = new Set<string>();
-    for (const [path, item] of Object.entries(doc.paths ?? {})) {
-      for (const [method, op] of Object.entries(item ?? {})) {
-        const key = `${method.toUpperCase()} ${path}`;
-        const o = op as any;
-        if (key === "POST /api/webhooks/clerk") {
-          expect(o["x-cli"]).toBe(false);
-          expect(o["x-codeSamples"]).toBeUndefined();
-          expect(CLI_COMMANDS[key]).toBeUndefined();
-          continue;
-        }
-        expect(CLI_COMMANDS[key], `no CLI command for ${key}`).toBeTruthy();
-        expect(o["x-cli"].command).toBe(CLI_COMMANDS[key]);
-        expect(ids.has(o.operationId), `duplicate operationId ${o.operationId}`).toBe(false);
-        ids.add(o.operationId);
-        expect(o["x-codeSamples"]).toHaveLength(1);
-        expect(o["x-codeSamples"][0]).toMatchObject({ lang: "Shell", label: "CLI" });
-        expect(o["x-codeSamples"][0].source.startsWith(`apigate ${CLI_COMMANDS[key]}`)).toBe(true);
-        seen.add(key);
-      }
-    }
-    expect(
-      Object.keys(CLI_COMMANDS).filter((k) => !seen.has(k)),
-      "commands without an API operation",
-    ).toEqual([]);
-    expect(new Set(Object.values(CLI_COMMANDS)).size).toBe(Object.keys(CLI_COMMANDS).length);
-    const ops = operations(doc);
-    expect(ops).toHaveLength(seen.size);
-    for (const op of ops) expect(sample(op)).toContain(op.command.join(" "));
+    const doc = readApiDocument(await json(await request("/api/openapi.json")));
+    expect(verifyCommands(doc)).toBe(Object.keys(CLI_COMMANDS).length);
   });
 
   it("documents the CLI command of every endpoint in help", async () => {
@@ -143,7 +118,7 @@ describe("the CLI against the real app", () => {
     delete c.config().url;
     expect((await c.run("me", "show", "--url", "https://apigate.dev")).code).toBe(2);
     expect((await c.run("login", "--token", token)).code).toBe(0);
-    expect((await c.run("me", "show")).json().user.email).toBe("cli-ana@example.com");
+    expect((await c.run("me", "show")).json()).toHaveProperty("user.email", "cli-ana@example.com");
     expect((await c.run("teams", "list", "--output", "table")).out).toContain("name");
     expect((await c.run("logout")).out).toBe("Signed out.\n");
     expect(c.config().token).toBeUndefined();
@@ -156,12 +131,14 @@ describe("the CLI against the real app", () => {
     const token = await newToken(ana.as);
     const c = cli({ APIGATE_TOKEN: token });
 
-    const made = (await c.run("tokens", "create", "--name", "second")).json();
+    const made = (await c.run("tokens", "create", "--name", "second")).read(cliShapes.token);
     expect(made.token).toMatch(/^apt_/);
     expect(made.record.name).toBe("second");
     expect(JSON.stringify((await c.run("tokens", "list")).json())).not.toContain(made.token);
 
-    const key = (await c.run("keys", "create", "--name", "ci", "--team", createdTeam.id)).json();
+    const key = (await c.run("keys", "create", "--name", "ci", "--team", createdTeam.id)).read(
+      cliShapes.key,
+    );
     expect(key.key).toMatch(/^sgw_/);
     expect((await c.run("keys", "list")).json()).toHaveLength(1); // the only team is picked automatically
     expect((await c.run("keys", "delete", key.record.id)).json()).toEqual({ ok: true });
@@ -220,9 +197,10 @@ describe("the CLI against the real app", () => {
       0x52, 0x49, 0x46, 0x46, 4, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 1, 2, 3, 4,
     ]);
     const c = cli({ APIGATE_TOKEN: await newToken(ana.as) }, { "./me.webp": webp });
-    const set = (await c.run("me", "avatar", "set", "--file", "./me.webp")).json();
+    const set = (await c.run("me", "avatar", "set", "--file", "./me.webp")).read(cliShapes.avatar);
     expect(set.imageUrl).toMatch(/^\/api\/avatars\//);
-    const [, , , userId, file] = set.imageUrl.split("/");
+    const userId = assetPart(set.imageUrl, "owner");
+    const file = assetPart(set.imageUrl, "file");
     const noToken = cli();
     expect((await noToken.run("health")).json()).toEqual({ status: "ok", database: true });
     const got = await noToken.run("me", "avatar", "get", userId, file, "--out", "./got.webp");
@@ -231,7 +209,9 @@ describe("the CLI against the real app", () => {
     expect(noToken.written["./got.webp"]).toEqual(webp);
     expect((await c.run("me", "avatar", "delete")).json()).toEqual({ ok: true });
   });
+});
 
+describe("CLI permissions and gateway configuration", () => {
   it("uses team roles, reservations, timers and files through the CLI", async () => {
     const t = await teamWithRoles("cli-brand");
     const image = new TextEncoder().encode(
@@ -260,32 +240,33 @@ describe("the CLI against the real app", () => {
     ];
     const share = ["sharing", "show", "--kind", "gateways", "--ids", id];
     expect((await outsider.run(...share)).code).toBe(1);
-    expect((await member.run(...share)).json().memberCount).toBe(3);
+    expect((await member.run(...share)).json()).toHaveProperty("memberCount", 3);
     expect((await member.run(...save)).code).toBe(3);
     expect((await admin.run(...save)).json()).toMatchObject({
       publicHeader: false,
       accentColor: "#223344",
     });
-    expect((await member.run("branding", "show")).json().can.edit).toBe(false);
+    expect((await member.run("branding", "show")).json()).toHaveProperty("can.edit", false);
     const setLogo = ["branding", "logo", "set", "--file", "mark.svg"];
     expect((await member.run(...setLogo)).code).toBe(3);
-    const { logoUrl } = (await owner.run(...setLogo)).json();
+    const { logoUrl } = (await owner.run(...setLogo)).read(cliShapes.logo);
     const pub = cli();
-    expect(
-      (await pub.run("branding", "logo", "get", logoUrl.split("/").pop(), "--out", "copy.svg"))
-        .code,
-    ).toBe(0);
+    const logo = assetPart(logoUrl, "file");
+    expect((await pub.run("branding", "logo", "get", logo, "--out", "copy.svg")).code).toBe(0);
     expect(pub.written["copy.svg"]).toEqual(image);
-    expect((await admin.run("branding", "logo", "delete")).json().logoUrl).toBeNull();
-    expect((await owner.run("branding", "reset")).json().customColors).toBe(false);
+    expect((await admin.run("branding", "logo", "delete")).json()).toHaveProperty("logoUrl", null);
+    expect((await owner.run("branding", "reset")).json()).toHaveProperty("customColors", false);
     expect(
-      (await admin.run("domains", "check-slug", "--slug", "aP1GATE-login")).json().available,
-    ).toBe(false);
+      (await admin.run("domains", "check-slug", "--slug", "aP1GATE-login")).json(),
+    ).toHaveProperty("available", false);
     const change = ["domains", "set-slug", "--slug"];
     expect((await admin.run(...change, "aP1GATE-login")).err).toContain("reserved");
     expect((await member.run(...change, "norwood-cli")).code).toBe(3);
-    const first = (await owner.run(...change, "norwood-cli")).json();
-    expect((await member.run("domains", "address")).json().nextAllowedAt).toBe(first.nextAllowedAt);
+    const first = (await owner.run(...change, "norwood-cli")).read(cliShapes.cooldown);
+    expect((await member.run("domains", "address")).json()).toHaveProperty(
+      "nextAllowedAt",
+      first.nextAllowedAt,
+    );
     expect((await admin.run(...change, "norwood-next")).err).toContain(
       new Date(first.nextAllowedAt).toISOString(),
     );
@@ -298,8 +279,8 @@ describe("the CLI against the real app", () => {
       return (...args: string[]) => c.run(...args, "--team", t.teamId);
     };
     const run = await runAs(t.owner.as);
-    const primary = (await run("gateways", "list")).json()[0];
-    const key = (await run("keys", "create", "--name", "reporter")).json().record;
+    const primary = (await run("gateways", "list")).read(cliShapes.gateways)[0];
+    const key = (await run("keys", "create", "--name", "reporter")).read(cliShapes.key).record;
     const ids = JSON.stringify([key.id]);
     const created = await run(
       "gateways",
@@ -312,14 +293,15 @@ describe("the CLI against the real app", () => {
       "[]",
     );
     expect(created.err).toBe("");
-    const other = created.json();
+    const other = created.read(cliShapes.gateway);
     expect(other.keyIds).toEqual([key.id]);
-    expect((await run("gateways", "update", other.id, "--name", "External")).json().keyIds).toEqual(
+    expect((await run("gateways", "update", other.id, "--name", "External")).json()).toHaveProperty(
+      "keyIds",
       [key.id],
     );
     const { slug, gatewayOrigin, nextAllowedAt, ...custom } = (
       await run("domains", "list", "--gateway-id", other.id)
-    ).json();
+    ).read(cliShapes.domains);
     expect(slug).toBe(other.slug);
     expect((await run("domains", "address", "--gateway-id", other.id)).json()).toEqual({
       slug,
@@ -332,9 +314,9 @@ describe("the CLI against the real app", () => {
       (await run("keys", "gateways", key.id, "--gateway-ids", JSON.stringify([primary.id]))).code,
     ).toBe(0);
     const member = await runAs(t.member.as);
-    expect(
-      (await member("gateways", "network", "--gateway-id", other.id)).json().gateways,
-    ).toMatchObject([{ name: "External", keyIds: [] }]);
+    expect((await member("gateways", "network", "--gateway-id", other.id)).json()).toMatchObject({
+      gateways: [{ name: "External", keyIds: [] }],
+    });
     expect((await member("gateways", "update", other.id, "--name", "Forbidden")).code).toBe(3);
     const outsider = await runAs(t.outsider.as);
     expect((await outsider("gateways", "network", "--gateway-id", other.id)).code).toBe(1);
@@ -343,7 +325,9 @@ describe("the CLI against the real app", () => {
   it("calls the router with a gateway key", async () => {
     const t = await teamWithRoles("cli-call");
     const owner = cli({ APIGATE_TOKEN: await newToken(t.owner.as) });
-    const key = (await owner.run("keys", "create", "--name", "r", "--team", t.teamId)).json().key;
+    const key = (await owner.run("keys", "create", "--name", "r", "--team", t.teamId)).read(
+      cliShapes.key,
+    ).key;
     const res = await owner.run(
       "call",
       "in_aaaaaaaaaaaaaaaa",
@@ -362,7 +346,7 @@ describe("the CLI against the real app", () => {
 
 describe("workspaces: several saved sign-ins side by side", () => {
   it("keeps API commands clear of the local command words and the --workspace flag", async () => {
-    const doc = (await json(await request("/api/openapi.json"))) as OpenApiLike;
+    const doc = readApiDocument(await json(await request("/api/openapi.json")));
     for (const op of operations(doc)) {
       expect(LOCAL_COMMANDS, op.command.join(" ")).not.toContain(op.command[0]);
       expect(
@@ -380,7 +364,7 @@ describe("workspaces: several saved sign-ins side by side", () => {
     const anaToken = await newToken(ana.as);
     const boToken = await newToken(bo.as);
     const anaTeams = await readTeams(ana.as);
-    const boTeams = await json(await request("/api/teams", { as: bo.as }));
+    const boTeams = await readTeams(bo.as);
     const c = cli();
 
     expect((await c.run("login", "--workspace", "acme", "--token", anaToken)).out).toBe(
@@ -397,18 +381,21 @@ describe("workspaces: several saved sign-ins side by side", () => {
 
     // Precedence: flag, then APIGATE_WORKSPACE, then the folder file, then the default.
     c.setFolder("workspace: beta\n");
-    expect((await c.run("me", "show")).json().user.email).toBe("ws-bo@example.com");
-    expect((await c.run("me", "show", "--workspace", "acme")).json().user.email).toBe(
+    expect((await c.run("me", "show")).json()).toHaveProperty("user.email", "ws-bo@example.com");
+    expect((await c.run("me", "show", "--workspace", "acme")).json()).toHaveProperty(
+      "user.email",
       "ws-ana@example.com",
     );
     const env = cli({ APIGATE_WORKSPACE: "acme" }, {}, "", "workspace: beta");
     env.setStore(c.store());
-    expect((await env.run("me", "show")).json().user.email).toBe("ws-ana@example.com");
-    expect((await env.run("me", "show", "--workspace", "beta")).json().user.email).toBe(
+    expect((await env.run("me", "show")).json()).toHaveProperty("user.email", "ws-ana@example.com");
+    expect((await env.run("me", "show", "--workspace", "beta")).json()).toHaveProperty(
+      "user.email",
       "ws-bo@example.com",
     );
     // An explicit token still wins over any saved one.
-    expect((await c.run("me", "show", "--token", anaToken)).json().user.email).toBe(
+    expect((await c.run("me", "show", "--token", anaToken)).json()).toHaveProperty(
+      "user.email",
       "ws-ana@example.com",
     );
 
@@ -417,7 +404,10 @@ describe("workspaces: several saved sign-ins side by side", () => {
     expect((await c.run("use", anaTeams[0].name, "--workspace", "acme")).code).toBe(0);
     expect(c.saved("acme").team).toBe(anaTeams[0].id);
     expect(c.saved("beta").team).toBeUndefined();
-    expect((await c.run("teams", "show", "--workspace", "acme")).json().id).toBe(anaTeams[0].id);
+    expect((await c.run("teams", "show", "--workspace", "acme")).json()).toHaveProperty(
+      "id",
+      anaTeams[0].id,
+    );
 
     const current = (await c.run("workspaces", "current", "--workspace", "beta")).json();
     expect(current).toEqual({
@@ -428,8 +418,8 @@ describe("workspaces: several saved sign-ins side by side", () => {
       token: `${boToken.slice(0, 8)}…`,
       tokenSource: "workspace",
     });
-    const list = (await c.run("workspaces", "list")).json();
-    expect(list.map((w: any) => [w.name, w.default])).toEqual([
+    const list = (await c.run("workspaces", "list")).read(cliShapes.workspaces);
+    expect(list.map((workspace) => [workspace.name, workspace.default])).toEqual([
       ["acme", true],
       ["beta", false],
     ]);
@@ -437,7 +427,7 @@ describe("workspaces: several saved sign-ins side by side", () => {
     expect(JSON.stringify(list)).not.toContain(boToken);
 
     expect((await c.run("workspaces", "use", "beta")).out).toBe("Default workspace: beta\n");
-    expect((await c.run("me", "show")).json().user.email).toBe("ws-bo@example.com");
+    expect((await c.run("me", "show")).json()).toHaveProperty("user.email", "ws-bo@example.com");
     expect((await c.run("logout", "--workspace", "acme")).code).toBe(0);
     expect(c.saved("acme").token).toBeUndefined();
     expect(c.saved("beta").token).toBe(boToken);
@@ -446,7 +436,9 @@ describe("workspaces: several saved sign-ins side by side", () => {
     expect(c.store().defaultWorkspace).toBeUndefined();
     expect(Object.keys(c.store().workspaces)).toEqual(["acme"]);
   });
+});
 
+describe("workspace isolation", () => {
   it("stops before sending anything when the choice is unknown, broken or contradicts itself", async () => {
     const ana = await signIn("ws-cy@example.com", "Cy", "Ws");
     await request("/api/onboarding", { method: "POST", as: ana.as });
@@ -514,7 +506,9 @@ describe("workspaces: several saved sign-ins side by side", () => {
     const t = await teamWithRoles("ws-call");
     const ownerToken = await newToken(t.owner.as);
     const owner = cli({ APIGATE_TOKEN: ownerToken });
-    const key = (await owner.run("keys", "create", "--name", "r", "--team", t.teamId)).json().key;
+    const key = (await owner.run("keys", "create", "--name", "r", "--team", t.teamId)).read(
+      cliShapes.key,
+    ).key;
     const c = cli();
     expect(
       (await c.run("login", "--workspace", "gw", "--token", ownerToken, "--gateway-key", key)).code,
@@ -607,7 +601,9 @@ it("discovery CLI reads the same metrics, assigns only ungrouped routes and resp
         )
       ).code,
     ).toBe(0);
-    const before = (await member.run("discovery", "list", "--integration-id", id)).json();
+    const before = (await member.run("discovery", "list", "--integration-id", id)).read(
+      cliShapes.pending,
+    );
     const route = before.endpoints[0].ungrouped.apis[0];
     expect(route).toMatchObject({ requests: 10, successRate: 70, errorRate: 20, avgMs: 80 });
     const assign = [
@@ -624,7 +620,7 @@ it("discovery CLI reads the same metrics, assigns only ungrouped routes and resp
     expect((await owner.run(...assign)).code).toBe(0);
     expect((await owner.run(...assign)).code).not.toBe(0);
     expect((await owner.run("discovery", "set", "--enabled=false")).code).toBe(0);
-    const after = (await member.run("discovery", "list")).json();
+    const after = (await member.run("discovery", "list")).read(cliShapes.discovery);
     expect(after).toEqual(await json(await request(`${base}/discovery`, { as: t.member.as })));
     const { enabled, review, ...groups } = after;
     expect((await member.run("discovery", "settings")).json()).toEqual({ enabled, review });
@@ -667,27 +663,30 @@ it("manages endpoint identity and user profiles through the same permissions and
   const { id } = await readReply(created, replyShapes.created);
   const owner = cli({ APIGATE_TOKEN: await newToken(t.owner.as), APIGATE_TEAM: t.teamId });
   const member = cli({ APIGATE_TOKEN: await newToken(t.member.as), APIGATE_TEAM: t.teamId });
-  const { key, record } = (await owner.run("keys", "create", "--name", "Test server")).json();
+  const { key, record } = (await owner.run("keys", "create", "--name", "Test server")).read(
+    cliShapes.key,
+  );
   const rule = JSON.stringify({
     kind: "person",
     automatic: false,
     server: { namespace: "crm", keyId: record.id, overwritesClientInput: true },
     fields: { id: { from: "header", path: "x-user-id" } },
   });
-  expect((await owner.run("identity", "preview", id, "--rule", rule)).json().sample[0].value).toBe(
+  expect((await owner.run("identity", "preview", id, "--rule", rule)).json()).toHaveProperty(
+    "sample.0.value",
     "[redacted]",
   );
   const edit = ["identity", "set", id, "--rule", rule, "--revision", "0"];
   expect((await member.run(...edit)).code).toBe(3);
   expect((await owner.run(...edit)).json()).toEqual({ ok: true });
-  expect((await owner.run("identity", "get", id)).json().rule).toEqual(JSON.parse(rule));
+  expect((await owner.run("identity", "get", id)).json()).toHaveProperty("rule", JSON.parse(rule));
   const upstream = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("ok"));
   try {
     await request(`/${t.teamId}/${id}/api/router/me`, {
       as: `Bearer ${key}`,
       headers: { "x-user-id": "Test-42" },
     });
-    const data = (await member.run("users", "list", "--integration-id", id)).json();
+    const data = (await member.run("users", "list", "--integration-id", id)).read(cliShapes.users);
     expect(data).toEqual(await json(await request(`${base}/users`, { as: t.member.as })));
     const p = data.users[0].profileId;
     for (const section of ["profile", "totals", "trend", "activity"]) {
@@ -725,7 +724,7 @@ it("local inventory demo", async () => {
   const token = await newToken(team.owner.as);
   const owner = cli({}, {}, token);
   expect((await owner.run("login", "--stdin")).code).toBe(0);
-  expect((await owner.run("teams", "list")).json()[0].id).toBe(team.teamId);
+  expect((await owner.run("teams", "list")).read(replyShapes.teams)[0].id).toBe(team.teamId);
   expect((await owner.run("gateways", "list")).code).toBe(0);
   expect((await owner.run("integrations", "list")).json()).toEqual([]);
   const member = cli({ APIGATE_TOKEN: await newToken(team.member.as) });
@@ -751,10 +750,10 @@ it("local inventory demo", async () => {
     }),
   );
   expect(created.code, created.err).toBe(0);
-  const { id } = created.json();
+  const { id } = created.read(replyShapes.created);
   const { key, record } = (
     await owner.run("keys", "create", "--name", "Test reader", "--integration-id", id)
-  ).json();
+  ).read(cliShapes.key);
   expect(record.integrationId).toBe(id);
   const route = `/${team.teamId}/${id}/api/router/items/42`;
   const upstream = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {

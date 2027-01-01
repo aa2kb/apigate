@@ -1,10 +1,24 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it as bare, vi } from "vitest";
+import { z } from "zod";
 
-import { addEndpoint, authorize, connect, createKey, fill, setupEndpoint } from "../test/endpoint";
+import { ConnectionRecordSchema, GatewayKeySchema, SignInStatusSchema } from "../schemas";
+import { ActivityPageSchema } from "../schemas-activity";
+import { TeamDomainsSchema } from "../schemas-domains";
+import {
+  addEndpoint,
+  authorize,
+  connect,
+  connectedEndpoint,
+  createKey,
+  fill,
+  setupEndpoint,
+} from "../test/endpoint";
+import type { Endpoint } from "../test/endpoint";
 import { ACME } from "../test/fake-oauth-api";
 import { fakeProvider } from "../test/fake-provider";
 import { query } from "../test/postgres";
+import { readReply } from "../test/read-reply";
 import { request } from "../test/request";
 import { uniqueEmail } from "../test/unique-email";
 
@@ -12,20 +26,18 @@ vi.mock("../email/send", async () => (await import("../test/fake-email")).fakeEm
 
 const it = bare.extend("upstream", { auto: true }, fakeProvider);
 
-const json = async (res: Response) => (await res.json()) as any;
-
-const connection = async (ctx: { base: string; owner: { as: unknown } }) =>
-  json(await request(`${ctx.base}/status`, { as: ctx.owner.as as never }));
+const json = (res: Response): Promise<unknown> => res.json();
+const connection = async (ctx: Endpoint) =>
+  readReply(await request(`${ctx.base}/status`, { as: ctx.owner.as }), SignInStatusSchema);
 const setup = () => setupEndpoint(uniqueEmail("int"));
+const details = async (ctx: Endpoint) =>
+  readReply(await request(ctx.base, { as: ctx.owner.as }), ConnectionRecordSchema);
+const sectionReply = z.record(z.string(), z.unknown());
 
 /** Activity of the setup's team, optionally for one integration. */
-async function activity(
-  ctx: { team: { id: string }; owner: { as: unknown }; integration?: { id: string } },
-  query = "",
-) {
-  return json(
-    await request(`/api/teams/${ctx.team.id}/activity${query}`, { as: ctx.owner.as as never }),
-  );
+async function activity(ctx: Endpoint, query = "") {
+  const path = `/api/teams/${ctx.team.id}/activity${query}`;
+  return readReply(await request(path, { as: ctx.owner.as }), ActivityPageSchema);
 }
 
 describe("connections", () => {
@@ -65,7 +77,8 @@ describe("connections", () => {
       logRequests: true,
     });
     // The router answers on the team domain ({slug}.localhost locally; docs/team-domains.md).
-    const { slug } = await json(await request(`/api/teams/${team.id}/domains`, { as: owner.as }));
+    const domains = await request(`/api/teams/${team.id}/domains`, { as: owner.as });
+    const { slug } = await readReply(domains, TeamDomainsSchema);
     expect(integration.routerUrl).toBe(
       `http://${slug}.localhost:5188/${integration.id}/api/router`,
     );
@@ -97,86 +110,6 @@ describe("connections", () => {
     expect(bad.status).toBe(400);
   });
 
-  it("returns empty analytics buckets when analytics aren't configured", async () => {
-    const base = await setup();
-    const ctx = { ...base, ...(await addEndpoint(base, { connectionId: null })) };
-    const res = await request(`${ctx.ebase}/analytics?range=24h`, { as: ctx.owner.as });
-    expect(res.status).toBe(200);
-    const body = await json(res);
-    expect(body).toMatchObject({ range: "24h", available: false, totals: { requests: 0 } });
-    expect(body.buckets).toHaveLength(24);
-    expect((await request(`${ctx.ebase}/analytics?range=1y`, { as: ctx.owner.as })).status).toBe(
-      400,
-    );
-  });
-
-  it("serves team analytics, API stats and logs (empty without analytics credentials)", async () => {
-    const base = await setup();
-    const ctx = { ...base, ...(await addEndpoint(base, { connectionId: null })) };
-    const team = `/api/teams/${ctx.team.id}`;
-    const overview = await json(await request(`${team}/analytics?range=7d`, { as: ctx.owner.as }));
-    expect(overview).toMatchObject({ range: "7d", available: false, integrations: [] });
-    const apis = await json(
-      await request(`${team}/apis?range=24h&integrationId=${ctx.integration.id}`, {
-        as: ctx.owner.as,
-      }),
-    );
-    expect(apis).toMatchObject({ range: "24h", available: false, apis: [] });
-    expect(apis.starts).toHaveLength(24);
-    const logs = await json(
-      await request(`${team}/logs?status=5xx&method=GET&q=/cases`, { as: ctx.owner.as }),
-    );
-    expect(logs).toMatchObject({ range: "1h", available: false, entries: [] });
-    expect(logs.volume).toHaveLength(30);
-    for (const section of ["totals", "buckets", "gateways", "integrations", "volume", "entries"]) {
-      const resource = ["volume", "entries"].includes(section) ? "logs" : "analytics";
-      const answer = await json(
-        await request(`${team}/${resource}?section=${section}`, { as: ctx.owner.as }),
-      );
-      expect(Object.keys(answer).sort()).toEqual(
-        ["range", "available", section, ...(section === "gateways" ? ["buckets"] : [])].sort(),
-      );
-    }
-    expect((await request(`${team}/analytics?section=other`, { as: ctx.owner.as })).status).toBe(
-      400,
-    );
-    expect(
-      (await request(`${team}/logs?q=${encodeURIComponent("x' OR 1=1")}`, { as: ctx.owner.as }))
-        .status,
-    ).toBe(400);
-    expect((await request(`${team}/logs?status=600`, { as: ctx.owner.as })).status).toBe(400);
-  });
-
-  it("serves the network map: keys, gateway host and endpoints (no traffic without analytics credentials)", async () => {
-    const base = await setup();
-    const ctx = { ...base, ...(await addEndpoint(base, { connectionId: null })) };
-    const { record } = await createKey(ctx);
-    const map = await json(
-      await request(`/api/teams/${ctx.team.id}/network?range=24h`, { as: ctx.owner.as }),
-    );
-    expect(map).toMatchObject({
-      range: "24h",
-      available: false,
-      flows: [],
-      totals: { requests: 0, successRate: 100 },
-    });
-    expect(map.host).toMatch(/\.localhost$/);
-    expect(map.clients).toEqual([
-      { id: record.id, name: record.name, lastUsedAt: null, requests: 0, errors: 0, avgMs: 0 },
-    ]);
-    expect(map.endpoints).toEqual([
-      {
-        id: ctx.integration.id,
-        name: ctx.integration.name,
-        status: "connected",
-        requests: 0,
-        errors: 0,
-        avgMs: 0,
-      },
-    ]);
-    expect((await request(`/api/teams/${ctx.team.id}/network`)).status).toBe(401);
-  });
-
   it("can't connect before credentials are filled in", async () => {
     const ctx = await setup();
     expect(
@@ -194,10 +127,10 @@ describe("connections", () => {
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("http://127.0.0.1:5188/connect/done?ok=1");
 
-    const after = await json(await request(ctx.base, { as: ctx.owner.as }));
+    const after = await details(ctx);
     expect(after.status).toBe("connected");
-    expect(after.token.expiresAt).toBeGreaterThan(Date.now() + 29 * 24 * 3_600_000);
-    const tokens = await query<any>(
+    expect(after.token?.expiresAt).toBeGreaterThan(Date.now() + 29 * 24 * 3_600_000);
+    const tokens = await query(
       "select access_token_enc, refresh_token_enc from connection_tokens where connection_id = $1",
       [ctx.connection.id],
     );
@@ -218,10 +151,9 @@ describe("connections", () => {
 
     const bad = await connect(ctx, "bad-code");
     expect(bad.res.headers.get("location")).toBe("http://127.0.0.1:5188/connect/done");
-    expect(await connection(ctx)).toMatchObject({
-      status: "failed",
-      error: expect.stringContaining("Code expired"),
-    });
+    const failed = await connection(ctx);
+    expect(failed.status).toBe("failed");
+    expect(failed.error).toContain("Code expired");
 
     const denied = await authorize(ctx);
     const refused = await request(
@@ -231,7 +163,7 @@ describe("connections", () => {
     expect(await connection(ctx)).toMatchObject({ status: "failed", error: "No thanks" });
     const unknown = await request(`${callback}?code=good-code&state=nope`);
     expect(unknown.headers.get("location")).toBe("http://127.0.0.1:5188/connect/done");
-    expect((await json(await request(ctx.base, { as: ctx.owner.as }))).status).toBe("connected");
+    expect((await details(ctx)).status).toBe("connected");
   });
 
   it("finishes from any device: the link is the proof, and only the newest link works", async () => {
@@ -244,13 +176,13 @@ describe("connections", () => {
     expect(await connection(ctx)).toMatchObject({ status: "waiting" });
     // The older link was replaced; opening it changes nothing.
     await request(`${callback}?code=good-code&state=${encodeURIComponent(older.state)}`);
-    expect((await json(await request(ctx.base, { as: ctx.owner.as }))).status).toBe("ready");
+    expect((await details(ctx)).status).toBe("ready");
     // The newer link works with no cookie or session, as on another laptop.
     const done = await request(
       `${callback}?code=good-code&state=${encodeURIComponent(newer.state)}`,
     );
     expect(done.headers.get("location")).toBe("http://127.0.0.1:5188/connect/done?ok=1");
-    expect((await json(await request(ctx.base, { as: ctx.owner.as }))).status).toBe("connected");
+    expect((await details(ctx)).status).toBe("connected");
     expect(await connection(ctx)).toMatchObject({ status: "connected", error: null });
   });
 
@@ -308,13 +240,10 @@ describe("connections", () => {
 
 describe("router", () => {
   async function connected() {
-    const ctx = await setup();
-    await fill(ctx);
-    await connect(ctx);
-    const endpoint = await addEndpoint(ctx);
+    const ctx = await connectedEndpoint(uniqueEmail("int"));
     const { key, record } = await createKey(ctx);
-    const router = `/${ctx.team.id}/${endpoint.integration.id}/api/router`;
-    return { ...ctx, ...endpoint, key, record, router };
+    const router = `/${ctx.team.id}/${ctx.integration.id}/api/router`;
+    return { ...ctx, key, record, router };
   }
 
   it("forwards any method with our token and without caller secrets", async ({ upstream }) => {
@@ -332,7 +261,7 @@ describe("router", () => {
     expect(res.headers.get("x-upstream")).toBe("acme");
     expect(res.headers.get("set-cookie")).toBeNull();
     expect(res.headers.get("x-gateway-request-id")).toMatch(/^[0-9a-z]{12}$/);
-    expect((await json(res)).echo).toEqual({
+    expect(await json(res)).toHaveProperty("echo", {
       method: "POST",
       path: "/cases/search",
       query: "?x=1",
@@ -340,10 +269,10 @@ describe("router", () => {
       contentType: "application/json",
       cookie: null,
     });
-    const call = upstream.state.calls.at(-1)!;
-    expect(upstream.state.validAccess.has(call.headers.authorization!.replace("Bearer ", ""))).toBe(
-      true,
-    );
+    const call = upstream.state.calls.at(-1);
+    if (!call?.headers.authorization) throw new Error("Missing upstream authorization");
+    const token = call.headers.authorization.replace("Bearer ", "");
+    expect(upstream.state.validAccess.has(token)).toBe(true);
     expect(call.headers[ACME.apiKeyHeader]).toBe("key123");
     expect(JSON.stringify(call.headers)).not.toContain(ctx.key);
   });
@@ -374,8 +303,9 @@ describe("router", () => {
       (await request(`${ctx.router}/me`, { headers: { authorization: `Bearer ${ctx.key}` } }))
         .status,
     ).toBe(401);
-    const keys = await json(await request(`/api/teams/${ctx.team.id}/keys`, { as: ctx.owner.as }));
-    expect(keys.map((k: { id: string }) => k.id)).not.toContain(ctx.record.id);
+    const response = await request(`/api/teams/${ctx.team.id}/keys`, { as: ctx.owner.as });
+    const keys = await readReply(response, GatewayKeySchema.array());
+    expect(keys.map((key) => key.id)).not.toContain(ctx.record.id);
     expect(keys[0]).not.toHaveProperty("keyHash");
     expect(keys[0]).not.toHaveProperty("keyEnc");
   });
@@ -388,7 +318,7 @@ describe("router", () => {
       as: ctx.owner.as,
     });
     expect(res.status).toBe(200);
-    expect((await json(res)).key).toBe(ctx.key);
+    expect(await json(res)).toHaveProperty("key", ctx.key);
     const missing = await request(`/api/teams/${ctx.team.id}/keys/gk_0000000000000000/reveal`, {
       method: "POST",
       as: ctx.owner.as,
@@ -413,7 +343,9 @@ describe("router", () => {
     });
     expect(res.status).toBe(200);
     expect(upstream.state.refreshCalls).toBe(1);
-    const refreshed = (await activity(ctx)).events.find((e: any) => e.action === "token.refreshed");
+    const refreshed = (await activity(ctx)).events.find(
+      (event) => event.action === "token.refreshed",
+    );
     expect(refreshed).toMatchObject({
       source: "gateway",
       actor: null,
@@ -444,22 +376,22 @@ describe("token refresh", () => {
     const later = await connectedWithExpiry(5 * 3_600_000);
     const { refreshExpiringTokens } = await import("../gateway/cron");
     const before = upstream.state.refreshCalls;
-    const summary = await refreshExpiringTokens(env as never);
+    const summary = await refreshExpiringTokens(env);
     expect(summary.refreshed).toBeGreaterThanOrEqual(1);
     expect(upstream.state.refreshCalls - before).toBe(summary.refreshed);
-    const a = await json(await request(soon.base, { as: soon.owner.as }));
-    const b = await json(await request(later.base, { as: later.owner.as }));
-    expect(a.token.expiresAt).toBeGreaterThan(Date.now() + 7 * 3_600_000);
-    expect(b.token.expiresAt).toBeLessThan(Date.now() + 6 * 3_600_000);
+    const a = await details(soon);
+    const b = await details(later);
+    expect(a.token?.expiresAt).toBeGreaterThan(Date.now() + 7 * 3_600_000);
+    expect(b.token?.expiresAt).toBeLessThan(Date.now() + 6 * 3_600_000);
     const soonRefresh = (await activity(soon)).events.find(
-      (e: any) => e.action === "token.refreshed",
+      (event) => event.action === "token.refreshed",
     );
     expect(soonRefresh).toMatchObject({
       source: "cron",
       actor: null,
       metadata: { name: "EMEA prod" },
     });
-    expect((await activity(later)).events.some((e: any) => e.action === "token.refreshed")).toBe(
+    expect((await activity(later)).events.some((event) => event.action === "token.refreshed")).toBe(
       false,
     );
   });
@@ -470,7 +402,7 @@ describe("token refresh", () => {
       (await request(`${ctx.base}/refresh`, { method: "POST", as: ctx.owner.as })).status,
     ).toBe(200);
     const refreshes = (await activity(ctx)).events.filter(
-      (e: any) => e.action === "token.refreshed",
+      (event) => event.action === "token.refreshed",
     );
     expect(refreshes).toHaveLength(1);
     expect(refreshes[0]).toMatchObject({ source: "user", actor: { email: ctx.owner.email } });
@@ -483,12 +415,12 @@ describe("token refresh", () => {
       const res = await request(`${ctx.base}/refresh`, { method: "POST", as: ctx.owner.as });
       expect(res.status).toBeGreaterThanOrEqual(400);
     }
-    const after = await json(await request(ctx.base, { as: ctx.owner.as }));
+    const after = await details(ctx);
     expect(after.status).toBe("needs_reconnect");
-    expect(after.token.refreshFailures).toBe(3);
+    expect(after.token?.refreshFailures).toBe(3);
     const { events } = await activity(ctx);
-    expect(events.map((e: any) => e.action)).toContain("connection.needs_reconnect");
-    expect(events.find((e: any) => e.action === "token.refresh_failed")).toMatchObject({
+    expect(events.map((event) => event.action)).toContain("connection.needs_reconnect");
+    expect(events.find((event) => event.action === "token.refresh_failed")).toMatchObject({
       source: "user",
       integrationId: null,
       metadata: { connectionId: ctx.connection.id },
@@ -512,7 +444,7 @@ describe("activity", () => {
     await createKey(ctx, mineEndpoint.integration.id);
 
     const all = await activity(ctx);
-    expect(all.events.map((e: any) => e.action)).toEqual([
+    expect(all.events.map((event) => event.action)).toEqual([
       "key.created",
       "integration.created",
       "integration.created",
@@ -522,13 +454,14 @@ describe("activity", () => {
       "team.created",
     ]);
     const mine = await activity(ctx, `?integrationId=${mineEndpoint.integration.id}`);
-    expect(mine.events.map((e: any) => e.action)).toEqual(["key.created", "integration.created"]);
-    expect(mine.events.every((e: any) => e.integrationName === "v1")).toBe(true);
+    const actions = mine.events.map((event) => event.action);
+    expect(actions).toEqual(["key.created", "integration.created"]);
+    expect(mine.events.every((event) => event.integrationName === "v1")).toBe(true);
     expect((await activity(ctx, `?integrationId=${other.id}`)).events).toHaveLength(1);
 
     const first = await activity(ctx, "?limit=2");
     expect(first.events).toHaveLength(2);
-    expect(first.nextBefore).toBe(first.events[1].createdAt);
+    expect(first.nextBefore).toBe(first.events[1]?.createdAt);
     expect((await activity(ctx, "?limit=100")).nextBefore).toBeNull();
     expect(
       (await request(`/api/teams/${ctx.team.id}/activity?integrationId=nope`, { as: ctx.owner.as }))
@@ -539,7 +472,8 @@ describe("activity", () => {
 
 describe("docs", () => {
   it("serves the OpenAPI document with every route", async () => {
-    const doc = await json(await request("/api/openapi.json"));
+    const response = await request("/api/openapi.json");
+    const doc = await readReply(response, z.object({ paths: sectionReply }));
     const paths = Object.keys(doc.paths);
     expect(paths).toContain("/api/teams/{teamId}/connections/{connectionId}/authorize");
     expect(paths).toContain("/{teamId}/{integrationId}/api/router/{path}");

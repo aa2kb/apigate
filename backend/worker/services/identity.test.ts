@@ -5,8 +5,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createDb } from "../../db/client";
 import { getCipher } from "../lib/cipher";
 import { defaultGatewayId } from "../lib/ids";
+import { detail as userDetailSchema } from "../schemas-identity";
 import type { Rule } from "../schemas-identity";
 import { addEndpoint, createKey, setupEndpoint } from "../test/endpoint";
+import { readReviewBatch } from "../test/read-review-batch";
 import { request } from "../test/request";
 import type { Bindings } from "../types";
 import { observeIdentity } from "./identity";
@@ -24,7 +26,7 @@ async function setup(name: string) {
   const as = ctx.owner.as;
   const add = async () => {
     const { integration } = await addEndpoint(ctx, { connectionId: null });
-    return integration.id as string;
+    return integration.id;
   };
   const endpointId = await add();
   const key = await createKey(ctx);
@@ -74,16 +76,13 @@ it("joins only verified users across endpoints and gateways, keeps field sources
   const headers = { "X-Subject": "P-100" };
   await call(endpointId, {}, "?userEmail=none@example.com");
   await call(endpointId, { "X-Subject": "name@example.com" });
-  await request(`/${teamId}/${endpointId}/api/router/users`, {
-    as: `Bearer ${other.key}`,
-    headers,
-  });
+  const router = `/${teamId}/${endpointId}/api/router/users`;
+  await request(router, { as: `Bearer ${other.key}`, headers });
   expect((await list()).users).toHaveLength(0);
   expect((await call(endpointId, headers, "?userEmail=test@example.com")).status).toBe(200);
   origin.mockResolvedValueOnce(new Response("busy", { status: 503 }));
-  expect((await call(second, {}, "", { user: { id: "P-100", given: "Synthetic" } })).status).toBe(
-    503,
-  );
+  const body = { user: { id: "P-100", given: "Synthetic" } };
+  expect((await call(second, {}, "", body)).status).toBe(503);
   const profiles = await list();
   expect(profiles.users).toHaveLength(1);
   const [p] = profiles.users;
@@ -96,14 +95,15 @@ it("joins only verified users across endpoints and gateways, keeps field sources
   });
   expect(p!.sources).toHaveLength(4);
   const url = `${base}/users/${p!.profileId}`;
-  const detail = await (await request(`${url}?errorsOnly=true`, { as })).json<any>();
+  const response = await request(`${url}?errorsOnly=true`, { as });
+  const detail = userDetailSchema.parse(await response.json());
   expect(detail).toMatchObject({
     requests: 2,
     endpoints: 2,
     errorRate: 50,
     activity: [{ status: 503, route: "POST /users/{id}" }],
   });
-  expect(detail.trend.reduce((s: number, x: { count: number }) => s + x.count, 0)).toBe(2);
+  expect(detail.trend.reduce((sum, point) => sum + point.count, 0)).toBe(2);
   const gatewayId = "gw_1234567890123456";
   const time = Date.now();
   const o = {
@@ -226,12 +226,14 @@ it("sanitizes daily independent reviews, won't infer trust or overwrite a concur
   await reviewIdentity(db, teamId, time, "fixture", ai);
   await reviewIdentity(db, teamId, time, "fixture", ai);
   expect(ai).toHaveBeenCalledTimes(1);
-  const input = String(ai.mock.calls[0]![1]?.body);
+  const input = ai.mock.calls[0]?.[1]?.body;
+  if (typeof input !== "string") throw new TypeError("Missing identity review body");
   expect(input).toContain("x-user-id");
   for (const forbidden of ["privateValue", "password", teamId, endpointId, "Authorization"]) {
     expect(input).not.toContain(forbidden);
   }
-  expect((await (await request(config(second), { as })).json<any>()).rule).toEqual(rule);
+  const configReply = await request(config(second), { as });
+  expect(await configReply.json()).toHaveProperty("rule", rule);
   expect((await edit(second, auto, 1)).status).toBe(409);
   await call(endpointId, raw);
   await call(second, raw);
@@ -299,9 +301,8 @@ it("caps the daily batch at eight endpoints and keeps competing stable IDs unide
   for (let i = 0; i < 8; i++) ids.push(await add());
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("ok"));
   for (const id of ids) {
-    expect((await edit(id, { kind: "person", automatic: true, fields: {}, server })).status).toBe(
-      200,
-    );
+    const edited = await edit(id, { kind: "person", automatic: true, fields: {}, server });
+    expect(edited.status).toBe(200);
     for (let n = 0; n < 5; n++) await call(id, { "x-user-id": "trusted-user" }, "?userId=other");
   }
   const ai = vi.fn(async (_url: unknown, _init?: RequestInit) =>
@@ -312,8 +313,7 @@ it("caps the daily batch at eight endpoints and keeps competing stable IDs unide
     }),
   );
   await reviewIdentity(db, teamId, Date.now(), "fixture", ai);
-  const batch = JSON.parse(JSON.parse(String(ai.mock.calls[0]![1]?.body)).messages[1]!.content);
-  expect(batch).toHaveLength(8);
+  expect(readReviewBatch(ai.mock.calls[0]?.[1]?.body).items).toHaveLength(8);
   for (const id of ids) await call(id, { "x-user-id": "trusted-user" });
   expect((await list()).users).toHaveLength(0);
 });

@@ -6,11 +6,12 @@
 // Self-contained SVG: CSS animation only, no scripts, external fonts or images. Motion runs only when the reader allows it.
 // Run from the repo root: node .github/assets/banner.mjs
 import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
-const here = dirname(fileURLToPath(import.meta.url));
-const { tile, gate, wordmark } = JSON.parse(
+import { readBrand } from "../../scripts/read-brand.ts";
+
+const here = import.meta.dirname;
+const { tile, gate, wordmark } = readBrand(
   readFileSync(join(here, "../../docs/lib/brand.json"), "utf8"),
 );
 
@@ -53,10 +54,12 @@ const DUR = 3.75;
 const rows = [65, 165, 265];
 const hub = { x: 785, y: 165 };
 
+/** @param {number} y - Vertical center of the request row. */
 const flowPath = (y) =>
   `M610 ${y} H648 Q670 ${y} 699 ${(y + hub.y) / 2} T754 ${hub.y} H818 Q846 ${hub.y} 875 ${(y + hub.y) / 2} T932 ${y} H983`;
 
 // Icons for the three callers, drawn in a 48 x 44 card whose top-left is (x, y).
+/** @type {ReadonlyArray<(x: number, y: number, palette: typeof palettes.light) => string>} */
 const callerIcons = [
   // App: a window with a title bar.
   (x, y, c) =>
@@ -69,6 +72,7 @@ const callerIcons = [
     `<path d="M${x + 19} ${y + 12}c-4 0-5 2-5 5v2c0 2-1 3-3 3 2 0 3 1 3 3v2c0 3 1 5 5 5M${x + 29} ${y + 12}c4 0 5 2 5 5v2c0 2 1 3 3 3-2 0-3 1-3 3v2c0 3-1 5-5 5" stroke="${c.icon}" stroke-width="3" fill="none" stroke-linecap="round"/>`,
 ];
 
+/** @param {typeof palettes.light} c - Palette for the paths and packets. */
 function flows(c) {
   return rows
     .map((y, i) => {
@@ -81,17 +85,21 @@ function flows(c) {
     .join("");
 }
 
+/** @param {typeof palettes.light} c - Palette for the caller icons and frames. */
 function callers(c) {
   return rows
-    .map(
-      (y, i) => `
+    .map((y, i) => {
+      const draw = callerIcons.at(i);
+      if (!draw) throw new Error(`Missing caller icon for row ${i}`);
+      return `
   <rect x="562" y="${y - 22}" width="48" height="44" rx="12" fill="${c.bg}" stroke="${c.line}" stroke-width="2"/>
-  ${callerIcons[i](562, y - 22, c)}`,
-    )
+  ${draw(562, y - 22, c)}`;
+    })
     .join("");
 }
 
 // Upstream APIs: a small card with two status rows. The dot lights as each request lands.
+/** @param {typeof palettes.light} c - Palette for the upstream status cards. */
 function upstreams(c) {
   return rows
     .map((y, i) => {
@@ -110,6 +118,7 @@ function upstreams(c) {
 }
 
 // The gateway: a ring with a travelling node around the cut tile (the tile markup is the one scripts/brand.mjs writes).
+/** @param {typeof palettes.light} c - Palette for the central gateway. */
 function hubArt(c) {
   const { x, y } = hub;
   return `
@@ -118,8 +127,8 @@ function hubArt(c) {
   <g id="gateway"><path d="M751 119H819L831 131V211H751L739 199V119Z" fill="${c.ink}"/><path d="M760 148H809M760 165H809M760 182H809" stroke="${c.paper}" stroke-width="5" stroke-linecap="round"/><circle cx="774" cy="148" r="7" fill="${c.paper}"/><circle cx="795" cy="165" r="7" fill="${c.paper}"/><circle cx="780" cy="182" r="7" fill="${c.paper}"/></g>`;
 }
 
-function svg(theme) {
-  const c = palettes[theme];
+/** @param {typeof palettes.light} c - Palette for the complete banner. */
+function svg(c) {
   const mark = `<svg x="56" y="85" width="112" height="112" viewBox="-257.25 -257.25 1200.5 1200.5"><path fill="${c.ink}" d="${tile}"/><path fill="${c.paper}" fill-rule="evenodd" d="${gate}"/></svg>`;
   const word = `<svg x="200" y="100.47" width="304" height="81.06" viewBox="0 0 990 264"><path fill="${c.ink}" fill-rule="evenodd" d="${wordmark}"/></svg>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-labelledby="title desc">
@@ -158,6 +167,6 @@ ${hubArt(c)}
 `;
 }
 
-for (const theme of Object.keys(palettes)) {
-  writeFileSync(join(here, `flow-${theme}.svg`), svg(theme));
+for (const [theme, palette] of Object.entries(palettes)) {
+  writeFileSync(join(here, `flow-${theme}.svg`), svg(palette));
 }

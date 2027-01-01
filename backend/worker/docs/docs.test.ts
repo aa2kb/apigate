@@ -1,10 +1,37 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import scalarConfig from "../../../docs/lib/scalar-config.json";
+import { readReply } from "../test/read-reply";
 import { request, TEST_ORIGIN } from "../test/request";
 import { endpointLines, llmsTxt } from "./llms";
 
-const openapi = async () => (await request("/api/openapi.json")).json() as Promise<any>;
+const tag = z.object({ name: z.string() });
+const operation = z.object({
+  security: z.unknown().optional(),
+  tags: z.array(z.string()).optional(),
+});
+const description = z.object({
+  info: z.object({ title: z.string(), description: z.string() }),
+  servers: z.array(z.unknown()),
+  tags: z.tuple([tag], tag),
+  components: z.object({ securitySchemes: z.record(z.string(), z.unknown()) }),
+  paths: z.record(z.string(), z.record(z.string(), operation)),
+});
+
+async function openapi(): Promise<z.output<typeof description>> {
+  return readReply(await request("/api/openapi.json"), description);
+}
+
+function security(
+  paths: z.output<typeof description>["paths"],
+  path: string,
+  method: string,
+): unknown {
+  const endpoint = paths[path]?.[method];
+  if (!endpoint) throw new Error(`Missing ${method} ${path}`);
+  return endpoint.security;
+}
 
 describe("public API docs", () => {
   it("serves the OpenAPI document without a session, with product info, server, tags and auth", async () => {
@@ -18,26 +45,28 @@ describe("public API docs", () => {
       "apiToken",
       "gatewayKey",
     ]);
-    expect(doc.paths["/{teamId}/{integrationId}/api/router/{path}"].post.security).toEqual([
+    expect(security(doc.paths, "/{teamId}/{integrationId}/api/router/{path}", "post")).toEqual([
       { gatewayKey: [] },
     ]);
-    expect(doc.paths["/api/teams"].get.security).toEqual([{ session: [] }, { apiToken: [] }]);
-    expect(doc.paths["/api/teams/{teamId}/keys"].post.security).toEqual([
+    expect(security(doc.paths, "/api/teams", "get")).toEqual([{ session: [] }, { apiToken: [] }]);
+    expect(security(doc.paths, "/api/teams/{teamId}/keys", "post")).toEqual([
       { session: [] },
       { apiToken: [] },
     ]);
-    expect(doc.paths["/api/health"].get.security).toBeUndefined();
+    expect(security(doc.paths, "/api/health", "get")).toBeUndefined();
   });
 
   it("documents every tagged operation under a known tag", async () => {
     const doc = await openapi();
-    const known = new Set(doc.tags.map((t: { name: string }) => t.name));
-    const used = Object.values(doc.paths).flatMap((item: any) =>
-      Object.values(item).flatMap((op: any) => op.tags ?? []),
+    const known = new Set(doc.tags.map((entry) => entry.name));
+    const used = Object.values(doc.paths).flatMap((item) =>
+      Object.values(item).flatMap((entry) => entry.tags ?? []),
     );
-    expect(used.filter((t) => !known.has(t))).toEqual([]);
+    expect(used.filter((name) => !known.has(name))).toEqual([]);
   });
+});
 
+describe("reference navigation", () => {
   it("embeds Scalar with its cloud features off", () => {
     const config: Record<string, unknown> = scalarConfig;
     expect(config.url).toBe("/api/openapi.json");

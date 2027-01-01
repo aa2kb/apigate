@@ -74,36 +74,39 @@ function problemsOf(file: string, job: Job): string[] {
   return problems;
 }
 
-const dirs = process.argv.slice(2);
-const problems: string[] = [];
-let checked = 0;
-if (
-  dirs.length === 0 &&
-  existsSync(".github/workflows") &&
-  readdirSync(".github/workflows").length > 0
-) {
-  throw new Error("Run checks locally. This repository has no workflows.");
-}
-for (const dir of dirs) {
-  for (const name of readdirSync(dir)
-    .filter((file) => /\.ya?ml$/.test(file))
-    .sort()) {
-    const file = join(dir, name);
-    const jobs = jobsOf(readFileSync(file, "utf8"));
-    if (typeof jobs === "string") {
-      problems.push(`${file}: ${jobs}`);
-      continue;
-    }
-    for (const job of jobs.filter((each) => each.keys.has("runs-on"))) {
-      checked++;
-      problems.push(...problemsOf(file, job));
+function checkWorkflows(dirs: readonly string[]): void {
+  const problems: string[] = [];
+  let checked = 0;
+  if (
+    dirs.length === 0 &&
+    existsSync(".github/workflows") &&
+    readdirSync(".github/workflows").length > 0
+  ) {
+    throw new Error("Run checks locally. This repository has no workflows.");
+  }
+  for (const dir of dirs) {
+    for (const name of readdirSync(dir)
+      .filter((file) => /\.ya?ml$/.test(file))
+      .toSorted()) {
+      const file = join(dir, name);
+      const jobs = jobsOf(readFileSync(file, "utf8"));
+      if (typeof jobs === "string") {
+        problems.push(`${file}: ${jobs}`);
+        continue;
+      }
+      for (const job of jobs.filter((each) => each.keys.has("runs-on"))) {
+        checked++;
+        problems.push(...problemsOf(file, job));
+      }
     }
   }
+  if (problems.length > 0) {
+    console.error(problems.join("\n"));
+    process.exit(1);
+  }
+  console.log(
+    `Workflow check passed: ${checked} jobs set timeout-minutes of at most ${LIMIT} and run on GitHub-hosted runners`,
+  );
 }
-if (problems.length > 0) {
-  console.error(problems.join("\n"));
-  process.exit(1);
-}
-console.log(
-  `Workflow check passed: ${checked} jobs set timeout-minutes of at most ${LIMIT} and run on GitHub-hosted runners`,
-);
+
+checkWorkflows(process.argv.slice(2));

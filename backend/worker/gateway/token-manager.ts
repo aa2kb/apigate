@@ -21,6 +21,13 @@ export type TokenResult =
       message: string;
     };
 
+function refreshFailure(error: unknown): string {
+  if (error instanceof TokenEndpointError) return error.message;
+  const hasProperties = typeof error === "object" || typeof error === "function";
+  const message = hasProperties && error !== null && "message" in error ? error.message : undefined;
+  return `Refresh failed: ${String(message ?? error)}`;
+}
+
 export type TokenDeps = {
   db: Db;
   cipher: Cipher;
@@ -126,10 +133,7 @@ export async function ensureFreshToken(
       refreshed: true,
     };
   } catch (error) {
-    const message =
-      error instanceof TokenEndpointError
-        ? error.message
-        : `Refresh failed: ${String((error as Error)?.message ?? error)}`;
+    const message = refreshFailure(error);
     const needsReconnect = await recordRefreshFailure(db, connectionId, message);
     await recordAudit(db, {
       teamId: connection.teamId,

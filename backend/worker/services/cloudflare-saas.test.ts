@@ -10,19 +10,26 @@ import {
 
 type Call = { url: string; method: string; auth: string | null; body: unknown };
 
+function parseBody(body: unknown): unknown {
+  if (body == null || body === "") return null;
+  if (typeof body !== "string") throw new TypeError("Expected JSON");
+  return JSON.parse(body);
+}
+
 /** A fake Custom Hostnames API that answers with `reply`. */
 function fakeApi(reply: (call: Call) => Response) {
   const calls: Call[] = [];
-  const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const fetchFn: typeof fetch = async (input, init) => {
+    if (typeof input !== "string") throw new TypeError("Expected a hostname API URL");
     const call = {
-      url: String(input),
+      url: input,
       method: init?.method ?? "GET",
       auth: new Headers(init?.headers).get("authorization"),
-      body: init?.body ? JSON.parse(String(init.body)) : null,
+      body: parseBody(init?.body),
     };
     calls.push(call);
     return reply(call);
-  }) as typeof fetch;
+  };
   return { calls, fetchFn };
 }
 
@@ -94,7 +101,7 @@ describe("Cloudflare for SaaS client", () => {
     );
     const error = await createCloudflareSaas("tok", "zone1", api.fetchFn)
       .create("api.acme.com")
-      .catch((error_) => error_);
+      .catch((error_: unknown) => error_);
     expect(error).toBeInstanceOf(HttpError);
     expect(error).toMatchObject({
       status: 502,
@@ -105,6 +112,6 @@ describe("Cloudflare for SaaS client", () => {
 
   it("simulates locally and refuses to run unconfigured in production", async () => {
     expect((await createSimulatedSaas().create("api.acme.com")).status).toBe("active");
-    expect(() => saasClient({ SAAS_MODE: undefined } as never)).toThrow(/aren't set up/);
+    expect(() => saasClient({})).toThrow(/aren't set up/);
   });
 });

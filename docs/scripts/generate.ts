@@ -7,15 +7,17 @@ import path from "node:path";
 
 import { operations, sample, usage } from "../../cli/src/model.ts";
 import type { Field, Operation } from "../../cli/src/model.ts";
+import { readApiDocument } from "../../cli/src/read-api-document.ts";
 import { prepareDocs } from "./input.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 prepareDocs(ROOT, process.env.APIGATE_DOCS_DIR);
 const OUT = path.join(ROOT, "generated/docs/cli/commands");
-const doc = JSON.parse(readFileSync(path.resolve(ROOT, "openapi/openapi.snapshot.json"), "utf8"));
+const snapshot = readFileSync(path.resolve(ROOT, "openapi/openapi.snapshot.json"), "utf8");
+const doc = readApiDocument(JSON.parse(snapshot));
 
 /** Order and wording of the command groups (the first word after `apigate`). */
-const GROUPS: Record<string, { title: string; about: string }> = {
+const GROUPS: Readonly<Record<string, { title: string; about: string }>> = {
   integrations: {
     title: "integrations",
     about:
@@ -157,8 +159,11 @@ function section(op: Operation): string {
 mkdirSync(OUT, { recursive: true });
 
 const ops = operations(doc);
-const byGroup = new Map<string, Operation[]>();
-for (const op of ops) byGroup.set(op.command[0]!, [...(byGroup.get(op.command[0]!) ?? []), op]);
+const byGroup = Map.groupBy(ops, (operation) => {
+  const [group] = operation.command;
+  if (!group) throw new Error("Missing CLI command group");
+  return group;
+});
 const known = Object.keys(GROUPS);
 const missing = [...byGroup.keys()].filter((g) => !known.includes(g));
 if (missing.length > 0) {
@@ -167,19 +172,22 @@ if (missing.length > 0) {
   );
 }
 
-const order = known.filter((g) => byGroup.has(g));
-for (const group of order) {
-  const list = byGroup.get(group)!;
-  const front = `---\ntitle: ${GROUPS[group]!.title}\ndescription: ${JSON.stringify(GROUPS[group]!.about)}\n---\n\n`;
+const groups = Object.entries(GROUPS).flatMap(([group, { title, about }]) => {
+  const list = byGroup.get(group);
+  return list ? [{ group, title, about, list }] : [];
+});
+for (const { group, title, about, list } of groups) {
+  const front = `---\ntitle: ${title}\ndescription: ${JSON.stringify(about)}\n---\n\n`;
   writeFileSync(
     path.join(OUT, `${group}.mdx`),
-    `${front}${prose(GROUPS[group]!.about)}\n\n${list.map(section).join("\n")}`,
+    `${front}${prose(about)}\n\n${list.map(section).join("\n")}`,
   );
 }
 
-const table = order.map(
-  (g) =>
-    `| [\`apigate ${g}\`](/cli/commands/${g}) | ${byGroup.get(g)!.length} | ${prose(GROUPS[g]!.about)} |`,
+const order = groups.map(({ group }) => group);
+const table = groups.map(
+  ({ group, list, about }) =>
+    `| [\`apigate ${group}\`](/cli/commands/${group}) | ${list.length} | ${prose(about)} |`,
 );
 writeFileSync(
   path.join(OUT, "index.mdx"),

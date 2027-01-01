@@ -1,7 +1,10 @@
 import { env } from "cloudflare:workers";
 import { afterAll, describe, expect, it as bare, vi } from "vitest";
 
+import { ErrorSchema } from "./schemas";
+import { CustomDomainSchema, TeamDomainsSchema } from "./schemas-domains";
 import { fakeSaas } from "./test/fake-saas";
+import { readReply } from "./test/read-reply";
 import { FELL_THROUGH, request } from "./test/request";
 import { teamWithRoles } from "./test/team";
 
@@ -10,8 +13,7 @@ vi.mock("./services/cloudflare-saas", async () =>
   (await import("./test/fake-saas")).fakeSaasModule(),
 );
 
-const json = async (res: Response) => (await res.json()) as any;
-const bindings = env as unknown as { UNKNOWN_HOSTS?: string };
+const bindings: typeof env & { UNKNOWN_HOSTS?: string } = env;
 const INTEGRATION = `in_${"0".repeat(16)}`;
 const CUSTOM = "gw.parity-hosts.example";
 
@@ -20,9 +22,10 @@ const it = bare.extend("parity", { scope: "file" }, async () => {
   bindings.UNKNOWN_HOSTS = "reject"; // as in production
   const team = await teamWithRoles("hosts");
   const base = `/api/teams/${team.teamId}/domains`;
-  const { slug } = await json(await request(base, { as: team.owner.as }));
-  const domain = await json(
+  const { slug } = await readReply(await request(base, { as: team.owner.as }), TeamDomainsSchema);
+  const domain = await readReply(
     await request(base, { method: "POST", as: team.owner.as, json: { hostname: CUSTOM } }),
+    CustomDomainSchema,
   );
   fakeSaas.activate(CUSTOM);
   await request(`${base}/${domain.id}/check`, { method: "POST", as: team.owner.as });
@@ -43,7 +46,8 @@ async function answer(res: Response): Promise<string> {
   if (res.status === FELL_THROUGH) return "page";
   const type = res.headers.get("content-type") ?? "";
   const body = await res.text(); // empty for HEAD
-  const code = type.includes("json") && body ? JSON.parse(body)?.error?.code : undefined;
+  if (!type.includes("json") || !body) return String(res.status);
+  const code = ErrorSchema.safeParse(JSON.parse(body)).data?.error.code;
   return code ? `${res.status} ${code}` : `${res.status}`;
 }
 

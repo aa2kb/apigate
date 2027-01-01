@@ -6,18 +6,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import hourly from "../crons/hourly";
 import { createDb } from "../db/client";
 import * as schema from "../db/schema";
-import { users } from "../db/schema";
 import consume from "../queues/events";
 import { createApp } from "./app";
 import { forwardToExistingApp } from "./bridge";
-import { projections, seal } from "./directory/publisher";
-import { directoryKey } from "./directory/snapshot";
 import { ensureFreshToken } from "./gateway/token-manager";
 import { getCipher } from "./lib/cipher";
+import { AvatarSchema, CreatedApiTokenSchema, OnboardingSchema } from "./schemas";
 import { empty } from "./schemas-identity";
 import { findUserByClerkId } from "./services/clerk-users";
 import { connect, connectedEndpoint, createKey, fill, setupEndpoint } from "./test/endpoint";
 import { createFakeOAuthApi } from "./test/fake-oauth-api";
+import { legacyGateway } from "./test/legacy-gateway";
 import { request, TEST_ORIGIN } from "./test/request";
 import { signIn } from "./test/sign-in";
 import type { Bindings } from "./types";
@@ -63,14 +62,14 @@ describe("Backend read-only window", () => {
 
   it("lets returning users sign in without syncing claims, timestamps or issuing a new workspace", async () => {
     const owner = await signIn("existing-read@example.com");
-    const { createdTeam } = (await (
-      await request("/api/onboarding", { method: "POST", as: owner.as })
-    ).json()) as any;
+    const result = await request("/api/onboarding", { method: "POST", as: owner.as });
+    const { createdTeam } = OnboardingSchema.parse(await result.json());
+    if (!createdTeam) throw new Error("Expected personal team");
     const db = createDb(env);
     await db
-      .update(users)
+      .update(schema.users)
       .set({ lastSeenAt: null })
-      .where(eq(users.clerkUserId, owner.clerkUserId));
+      .where(eq(schema.users.clerkUserId, owner.clerkUserId));
     const before = await findUserByClerkId(db, owner.clerkUserId);
     const changed = await signIn(owner.email, "Changed");
     const me = await paused("/api/me", "GET", changed.as);
@@ -94,7 +93,7 @@ describe("Backend read-only window", () => {
     const { as } = await signIn("readonly-cli@example.com");
     const res = await request("/api/me/tokens", { as, method: "POST", json: { name: "test" } });
     expect(res.status).toBe(201);
-    const { token } = (await res.json()) as { token: string };
+    const { token } = CreatedApiTokenSchema.parse(await res.json());
     const list = await paused("/api/me/tokens", "GET", `Bearer ${token}`);
     expect(await list.json()).toMatchObject([{ name: "test", lastUsedAt: null }]);
     expect((await paused("/api/me", "GET", "Bearer apt_invalid")).status).toBe(401);
@@ -126,15 +125,13 @@ describe("Backend read-only window", () => {
     const { key } = await createKey({ owner, team }, integration.id);
     const url = `${TEST_ORIGIN}/${team.id}/${integration.id}/api/router/me`;
     const backend = env as unknown as Bindings;
-    const address = await directoryKey(`legacy:${team.id}`);
-    const snapshot = (await projections(backend)).records.get(address)!;
-    const row = await seal(backend, address, snapshot);
+    const { address, sealed } = await legacyGateway(backend, team.id);
     const send = vi.fn(async () => {});
     const frozen = {
       ...env,
       APIGATE_READ_ONLY: "true",
       QUEUE_EVENTS: { send },
-      GATEWAY_KV: { get: async (k: string) => (k === address ? row : null) },
+      GATEWAY_KV: { get: async (k: string) => (k === address ? sealed : null) },
     };
     const ctx = createExecutionContext();
     const call = (token: string) =>
@@ -196,9 +193,8 @@ it("serves every GET, returning onboarding and previews without changing any tab
   const { key } = await createKey({ owner, team }, integration.id);
   const base = `/api/teams/${team.id}`;
   const image = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 9, 9]);
-  const avatar = (await (
-    await request("/api/me/avatar", { method: "PUT", as, body: image })
-  ).json()) as { imageUrl: string };
+  const uploaded = await request("/api/me/avatar", { method: "PUT", as, body: image });
+  const avatar = AvatarSchema.parse(await uploaded.json());
   const svg = new TextEncoder().encode(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 64"><path fill="#fff" d="M0 0H240V64H0Z"/></svg>',
   );
@@ -211,9 +207,7 @@ it("serves every GET, returning onboarding and previews without changing any tab
     .from(schema.teamBranding)
     .where(eq(schema.teamBranding.teamId, team.id));
   const frozen = { ...env, APIGATE_READ_ONLY: "true" } as unknown as Bindings;
-  const address = await directoryKey(`legacy:${team.id}`);
-  const record = (await projections(frozen)).records.get(address)!;
-  const sealed = await seal(frozen, address, record);
+  const { address, sealed, gatewayId } = await legacyGateway(frozen, team.id);
   const send = vi.fn(async () => {});
   const bindings = {
     ...frozen,
@@ -227,7 +221,7 @@ it("serves every GET, returning onboarding and previews without changing any tab
     profileId,
     requestId: "request12345",
     endpointId: integration.id,
-    gatewayId: record.gatewayId,
+    gatewayId,
     at: Date.now(),
     route: "GET /me",
     status: 200,
@@ -286,7 +280,7 @@ it("serves every GET, returning onboarding and previews without changing any tab
     let path =
       aliases[pattern] ||
       pattern
-        .replaceAll(/:(\w+)/g, (_, id) => {
+        .replaceAll(/:(\w+)/g, (_, id: string) => {
           if (!values[id]) throw new Error(`Missing read fixture for ${pattern}`);
           return values[id];
         })
@@ -325,7 +319,7 @@ it("refuses mutating SQL even when issued through a read handler", async () => {
     await expect(async () => await guarded.execute(sql.raw(text))).rejects.toThrow();
   }
 
-  await expect(guarded.transaction(async (tx) => tx.delete(users))).rejects.toThrow();
+  await expect(guarded.transaction(async (tx) => tx.delete(schema.users))).rejects.toThrow();
   const check = await guarded.execute(sql`select current_setting('transaction_read_only') as mode`);
   expect(check.rows[0]!.mode).toBe("on");
   expect(await snapshot()).toEqual(before);

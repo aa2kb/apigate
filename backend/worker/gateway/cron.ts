@@ -1,12 +1,13 @@
 import { createDb } from "../../db/client";
 import { HOUR, now } from "../lib/time";
 import { findExpiringConnectionIds } from "../services/tokens";
-import type { Bindings } from "../types";
 import { tokenStub } from "./integration-token";
 
 /** The hourly job looks ahead to the end of the next hour. */
 export const REFRESH_WINDOW = 2 * HOUR;
 const CONCURRENCY = 5;
+
+type RefreshBindings = Parameters<typeof createDb>[0] & Parameters<typeof tokenStub>[0];
 
 export type CronSummary = { checked: number; refreshed: number; failed: number };
 
@@ -14,7 +15,7 @@ export type CronSummary = { checked: number; refreshed: number; failed: number }
  * Hourly (minute 0): refresh every connected connection whose token expires
  * in the current or the next hour. Each refresh runs in that connection's Durable Object.
  */
-export async function refreshExpiringTokens(env: Bindings): Promise<CronSummary> {
+export async function refreshExpiringTokens(env: RefreshBindings): Promise<CronSummary> {
   const ids = await findExpiringConnectionIds(createDb(env), now() + REFRESH_WINDOW);
   const summary: CronSummary = { checked: ids.length, refreshed: 0, failed: 0 };
   for (let i = 0; i < ids.length; i += CONCURRENCY) {

@@ -1,10 +1,10 @@
 import { expect } from "vitest";
 
+import { readReply } from "./read-reply";
+import { replyShapes } from "./reply-shapes";
 import { request } from "./request";
 import { signIn } from "./sign-in";
 import type { TestUser } from "./sign-in";
-
-const json = async (res: Response) => (await res.json()) as any;
 
 export type TeamPeople = {
   teamId: string;
@@ -16,18 +16,21 @@ export type TeamPeople = {
 
 /** A team with one person per role plus an outsider. The test file must mock ../email/send. */
 export async function teamWithRoles(tag: string): Promise<TeamPeople> {
-  const person = (role: string) => signIn(`${tag}-${role}@example.com`, tag, role);
+  const person = (role: string): Promise<TestUser> =>
+    signIn(`${tag}-${role}@example.com`, tag, role);
   const owner = await person("owner");
-  const { createdTeam } = await json(
+  const { createdTeam } = await readReply(
     await request("/api/onboarding", { method: "POST", as: owner.as }),
+    replyShapes.onboarding,
   );
-  const join = async (role: "admin" | "member") => {
-    const invitation = await json(
+  const join = async (role: "admin" | "member"): Promise<TestUser> => {
+    const invitation = await readReply(
       await request(`/api/teams/${createdTeam.id}/invitations`, {
         method: "POST",
         as: owner.as,
         json: { email: `${tag}-${role}@example.com`, role },
       }),
+      replyShapes.created,
     );
     const user = await person(role);
     await request("/api/me", { as: user.as });

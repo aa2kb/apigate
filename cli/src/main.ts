@@ -3,10 +3,16 @@
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { buffer } from "node:stream/consumers";
 
 import { configPaths, readStoreFile, writeStoreFile } from "./files.ts";
 import { runCli } from "./run.ts";
 import type { Io } from "./run.ts";
+
+function missingFolderFile(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("code" in error)) return false;
+  return error.code === "ENOENT" || error.code === "EISDIR" || error.code === "ENOTDIR";
+}
 
 const paths = configPaths(process.env, homedir());
 
@@ -23,7 +29,7 @@ const io: Io = {
       return readFileSync(path.join(process.cwd(), ".apigate"), "utf8");
     } catch (error) {
       // No file, or `.apigate` is a folder (as in the home folder, which holds ~/.apigate/): no folder selection.
-      if (["ENOENT", "EISDIR", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) {
+      if (missingFolderFile(error)) {
         return undefined;
       }
       throw error;
@@ -36,9 +42,8 @@ const io: Io = {
     writeFileSync(file, data);
   },
   async readStdin() {
-    const chunks: Buffer[] = [];
-    for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
-    return Buffer.concat(chunks).toString("utf8");
+    const bytes = await buffer(process.stdin);
+    return bytes.toString("utf8");
   },
 };
 

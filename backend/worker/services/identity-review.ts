@@ -19,6 +19,7 @@ import { recordAudit } from "./audit";
 import { candidates } from "./identity";
 import { describeField } from "./identity-rule";
 import { AI_MODEL } from "./path-group-ai";
+import { readReviewList } from "./review-list";
 
 export const DAY = 86_400_000;
 export async function reviewIdentity(
@@ -100,10 +101,8 @@ export async function reviewIdentity(
           }),
         });
         if (!res.ok) throw new Error();
-        const answer = await res.json<{ choices: { message: { content: string } }[] }>();
-        const parsed = JSON.parse(answer.choices[0]?.message.content ?? "").approved;
+        const parsed = readReviewList(await res.json(), "approved");
         if (
-          !Array.isArray(parsed) ||
           parsed.length !== batch.length ||
           !parsed.every((a) => Array.isArray(a) && a.every(Number.isInteger))
         ) {

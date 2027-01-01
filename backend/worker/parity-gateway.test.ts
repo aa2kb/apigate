@@ -1,10 +1,13 @@
 import { describe, expect, it as bare, vi } from "vitest";
 
 import { RETRY_BODY_LIMIT } from "./gateway/router";
+import { ErrorSchema } from "./schemas";
 import { connectedEndpoint, createKey } from "./test/endpoint";
 import { fakeProvider } from "./test/fake-provider";
 import type { TestProvider } from "./test/fake-provider";
 import { query } from "./test/postgres";
+import { readChunk } from "./test/read-chunk";
+import { readReply } from "./test/read-reply";
 import { request } from "./test/request";
 import { uniqueEmail } from "./test/unique-email";
 
@@ -16,14 +19,15 @@ const it = bare.extend("upstream", { auto: true }, fakeProvider);
 const EVENT_STREAM = { headers: { "content-type": "text/event-stream" } };
 const SLOW_DOWN = { status: 429, headers: { "retry-after": "30" } };
 
-const json = async (res: Response) => (await res.json()) as any;
+const errorCode = async (res: Response): Promise<string> =>
+  (await readReply(res, ErrorSchema)).error.code;
 
 async function connected(upstream: TestProvider) {
   const ctx = await connectedEndpoint(uniqueEmail("gateway"));
   const { key } = await createKey(ctx, ctx.integration.id);
   const router = `/${ctx.team.id}/${ctx.integration.id}/api/router`;
   upstream.state.calls.length = 0;
-  return { ...ctx, key: key as string, router, as: `Bearer ${key}` };
+  return { ...ctx, key, router, as: `Bearer ${key}` };
 }
 
 const apiCalls = (upstream: TestProvider) =>
@@ -129,9 +133,9 @@ describe("parity: gateway", () => {
     const reader = res.body!.getReader();
     const [, first] = await Promise.all([
       writer.write(new TextEncoder().encode("data: 1\n\n")),
-      reader.read(),
+      readChunk(reader),
     ]);
-    expect(new TextDecoder().decode(first.value)).toBe("data: 1\n\n");
+    expect(first).toBe("data: 1\n\n");
     await Promise.all([writer.close(), reader.read()]);
   });
 
@@ -141,7 +145,7 @@ describe("parity: gateway", () => {
       throw new TypeError("network down");
     };
     const res = await request(`${ctx.router}/items`, { as: ctx.as });
-    expect([res.status, (await json(res)).error.code]).toEqual([502, "upstream_unreachable"]);
+    expect([res.status, await errorCode(res)]).toEqual([502, "upstream_unreachable"]);
   });
 
   it("answers 409 when there is no connection or it has lapsed", async ({ upstream }) => {
@@ -149,7 +153,7 @@ describe("parity: gateway", () => {
     const state = async (status: string) => {
       await query("update connections set status = $1 where id = $2", [status, ctx.connection.id]);
       const res = await request(`${ctx.router}/items`, { as: ctx.as });
-      return [res.status, (await json(res)).error.code];
+      return [res.status, await errorCode(res)];
     };
     expect(await state("ready")).toEqual([409, "not_connected"]);
     expect(await state("needs_reconnect")).toEqual([409, "needs_reconnect"]);

@@ -2,8 +2,9 @@ import { createDb } from "../../db/client";
 import { now } from "../lib/time";
 import { saasClient } from "../services/cloudflare-saas";
 import { expireDomain, isStale, listPendingDomains, refreshDomain } from "../services/team-domains";
-import type { Bindings } from "../types";
 import { writeLog } from "../write-log";
+
+type DomainBindings = Parameters<typeof createDb>[0] & Parameters<typeof saasClient>[0];
 
 export type DomainCronSummary = {
   checked: number;
@@ -13,7 +14,7 @@ export type DomainCronSummary = {
 };
 
 /** Hourly: re-check pending custom domains; give up on those pending for more than 7 days. */
-export async function checkPendingDomains(env: Bindings): Promise<DomainCronSummary> {
+export async function checkPendingDomains(env: DomainBindings): Promise<DomainCronSummary> {
   const summary: DomainCronSummary = { checked: 0, active: 0, expired: 0, failed: 0 };
   if (env.SAAS_MODE !== "simulate" && !env.CF_SAAS_TOKEN) return summary;
   const db = createDb(env);

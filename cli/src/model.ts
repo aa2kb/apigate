@@ -31,7 +31,7 @@ export type OperationObject = {
     schema?: Schema;
   }[];
   requestBody?: { required?: boolean; content: Record<string, { schema?: Schema }> };
-  "x-cli"?: { command: string };
+  "x-cli"?: false | { command?: string };
 };
 export type OpenApiLike = {
   paths?: Record<string, Record<string, OperationObject | undefined> | undefined>;
@@ -146,8 +146,8 @@ export function operations(doc: OpenApiLike): Operation[] {
   for (const [path, item] of Object.entries(doc.paths ?? {})) {
     for (const method of METHODS) {
       const op = item?.[method];
-      const command = op?.["x-cli"]?.command;
-      if (!op || !command) continue;
+      const cli = op?.["x-cli"];
+      if (!op || typeof cli !== "object" || !cli.command) continue;
       const params = op.parameters ?? [];
       const pathParams = [...path.matchAll(/\{(\w+)\}/g)].map(([, name = ""]) => name);
       const byName = (n: string) => params.find((p) => p.in === "path" && p.name === n);
@@ -159,7 +159,7 @@ export function operations(doc: OpenApiLike): Operation[] {
       const required = new Set(bodyObject?.required ?? []);
       const security = (op.security ?? []).flatMap((s) => Object.keys(s));
       found.push({
-        command: command.split(" "),
+        command: cli.command.split(" "),
         method: method.toUpperCase(),
         path,
         summary: op.summary ?? "",

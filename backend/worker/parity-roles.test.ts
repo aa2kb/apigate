@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
+import { readReply } from "./test/read-reply";
 import { request } from "./test/request";
 import { teamWithRoles } from "./test/team";
 
@@ -29,9 +31,9 @@ const SAMPLE: Record<string, string> = {
 describe("parity: access by role", () => {
   it("answers every operation as before", async () => {
     const team = await teamWithRoles("parity");
-    const doc = (await (await request("/api/openapi.json")).json()) as {
-      paths: Record<string, object>;
-    };
+    const pathItems = z.record(z.string(), z.record(z.string(), z.unknown()));
+    const response = await request("/api/openapi.json");
+    const doc = await readReply(response, z.object({ paths: pathItems }));
     const operations = Object.entries(doc.paths).flatMap(([path, item]) =>
       METHODS.filter((m) => m in item).map((m) => `${m.toUpperCase()} ${path}`),
     );
@@ -46,8 +48,9 @@ describe("parity: access by role", () => {
     };
     const lines: string[] = [];
     for (const operation of [...operations.filter((o) => o !== LAST), LAST]) {
-      const [method, template] = operation.split(" ") as [string, string];
-      const path = template.replaceAll(/\{(\w+)\}/g, (_, name) =>
+      const [method, template] = operation.split(" ");
+      if (!method || !template) throw new Error("Missing route or method");
+      const path = template.replaceAll(/\{(\w+)\}/g, (_, name: string) =>
         name === "teamId" ? team.teamId : SAMPLE[name]!,
       );
       const cells: string[] = [];

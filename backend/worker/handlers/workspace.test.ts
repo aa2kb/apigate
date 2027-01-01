@@ -8,6 +8,8 @@ import { nextAllowedAt } from "../services/team-slugs";
 import { addEndpoint, authorize, createKey, fill, setupEndpoint } from "../test/endpoint";
 import { sentEmails } from "../test/fake-email";
 import { query } from "../test/postgres";
+import { readReply } from "../test/read-reply";
+import { replyShapes } from "../test/reply-shapes";
 import { request } from "../test/request";
 import { teamWithRoles } from "../test/team";
 
@@ -22,7 +24,12 @@ const palette = {
 const logo =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 64"><path fill="#fff" d="M0 0H240V64H0Z"/></svg>';
 const svg = (body: string) => new TextEncoder().encode(body);
-const json = async (res: Response) => (await res.json()) as any;
+const json = (res: Response): Promise<unknown> => res.json();
+
+async function createGateway(base: string, as: string, name: string): Promise<string> {
+  const res = await request(`${base}/gateways`, { as, method: "POST", json: { name } });
+  return (await readReply(res, replyShapes.created)).id;
+}
 
 describe("workspace addresses", () => {
   it("limits concurrent changes atomically, including changes through the explicit default gateway", async () => {
@@ -41,26 +48,21 @@ describe("workspace addresses", () => {
     const [ok, limited] = a.ok ? [a, b] : [b, a];
     const result = TeamDomainsSchema.parse(await json(ok));
     expect(result.nextAllowedAt).toBeGreaterThan(Date.now() + DAY - 5000);
-    expect(CooldownSchema.parse(await json(limited)).error.nextAllowedAt).toBe(
-      result.nextAllowedAt,
-    );
+    const cooldown = await readReply(limited, CooldownSchema);
+    expect(cooldown.error.nextAllowedAt).toBe(result.nextAllowedAt);
     expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(86_390);
-    const read = AddressSchema.parse(
-      await json(await request(`${path}/address`, { as: admin.as })),
-    );
+    const read = await readReply(await request(`${path}/address`, { as: admin.as }), AddressSchema);
     expect(read.nextAllowedAt).toBe(result.nextAllowedAt);
-    expect((await json(await change(read.slug.toUpperCase()))).nextAllowedAt).toBe(
-      result.nextAllowedAt,
-    );
+    const upper = await json(await change(read.slug.toUpperCase()));
+    expect(upper).toHaveProperty("nextAllowedAt", result.nextAllowedAt);
     const stored = await query("select slug from teams where id=$1", [teamId]);
     expect(stored?.slug).toBe(read.slug);
-    const other = await json(
-      await request(`${base}/gateways`, { as: owner.as, method: "POST", json: { name: "Other" } }),
-    );
-    const second = `?gatewayId=${other.id}`;
+    const other = await createGateway(base, owner.as, "Other");
+    const second = `?gatewayId=${other}`;
     expect((await change("norwood-second", second)).status).toBe(200);
     expect((await change("norwood-third", second)).status).toBe(429);
-    expect((await json(await request(`${path}/address`, { as: admin.as }))).slug).toBe(read.slug);
+    const address = await request(`${path}/address`, { as: admin.as });
+    expect(await json(address)).toHaveProperty("slug", read.slug);
     expect(nextAllowedAt(123, 122 + DAY)).toBe(123 + DAY);
     expect(nextAllowedAt(123, 123 + DAY)).toBeNull();
     await query("update gateways set slug_changed_at=$1 where id=$2", [
@@ -104,7 +106,8 @@ describe("workspace branding", () => {
     });
     const uploaded = Branding.parse(await json(await upload(svg(logo))));
     expect(uploaded.accentColor).toBe(saved.accentColor);
-    const url = uploaded.logoUrl!;
+    const url = uploaded.logoUrl;
+    if (!url) throw new Error("Missing SVG logo URL");
     const file = await request(url);
     expect(file.headers.get("content-type")).toBe("image/svg+xml");
     expect(file.headers.get("content-security-policy")).toContain("sandbox");
@@ -185,13 +188,14 @@ describe("workspace branding", () => {
       ),
       (s) => s.charCodeAt(0),
     );
-    const first = await json(await upload(png));
+    const first = await readReply(await upload(png), Branding);
+    if (!first.logoUrl) throw new Error("Missing PNG logo URL");
     expect(first.logoUrl).toMatch(/\.png$/);
     const webp = Uint8Array.from(
       atob("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA"),
       (s) => s.charCodeAt(0),
     );
-    expect((await json(await upload(webp))).logoUrl).toMatch(/\.webp$/);
+    expect((await readReply(await upload(webp), Branding)).logoUrl).toMatch(/\.webp$/);
     expect((await request(first.logoUrl)).status).toBe(404);
   });
 
@@ -217,16 +221,10 @@ describe("list sharing", () => {
     const { teamId, member, admin, outsider } = await teamWithRoles("viewers");
     const base = `/api/teams/${teamId}`;
     const id = defaultGatewayId(teamId);
-    const second = await json(
-      await request(`${base}/gateways`, {
-        as: admin.as,
-        method: "POST",
-        json: { name: "Clients" },
-      }),
-    );
+    const second = await createGateway(base, admin.as, "Clients");
     const read = (ids: string, as = member.as) =>
       request(`${base}/sharing?kind=gateways&ids=${ids}`, { as });
-    const response = await read(`${id},${second.id}`);
+    const response = await read(`${id},${second}`);
     expect(response.headers.has("server-timing")).toBe(true);
     const data = await json(response);
     const shared = Sharing.parse(data);
@@ -234,24 +232,25 @@ describe("list sharing", () => {
     expect(shared.members).toHaveLength(3);
     expect(shared.items.map((i) => i.owner?.name)).toEqual(["viewers owner", "viewers admin"]);
     expect(JSON.stringify(data)).not.toContain("@");
-    const group = await json(
+    const group = await readReply(
       await request(`${base}/groups`, {
         as: admin.as,
         method: "POST",
         json: { name: "Task", method: "GET", pattern: "/task/{id}" },
       }),
+      replyShapes.created,
     );
-    const visible = await json(
-      await request(`${base}/sharing?kind=groups&ids=${group.id}`, { as: member.as }),
-    );
-    expect(Sharing.parse(visible).items[0]!.owner?.name).toBe("viewers admin");
-    const creator = shared.items[1]!.owner!;
+    const groups = `${base}/sharing?kind=groups&ids=${group.id}`;
+    const visible = await json(await request(groups, { as: member.as }));
+    expect(Sharing.parse(visible).items[0]?.owner?.name).toBe("viewers admin");
+    const creator = shared.items[1]?.owner;
+    if (!creator) throw new Error("Expected a creator");
     expect(
       (await request(`${base}/members/${creator.userId}`, { as: admin.as, method: "DELETE" }))
         .status,
     ).toBe(200);
-    const after = Sharing.parse(await json(await read(second.id)));
-    expect(after.items[0]!.owner).toBeNull();
+    const after = Sharing.parse(await json(await read(second)));
+    expect(after.items[0]?.owner).toBeNull();
     expect(after.memberCount).toBe(2);
     expect((await read(id, outsider.as)).status).toBe(404);
     expect((await read(Array(101).fill(id).join(","))).status).toBe(400);
@@ -259,10 +258,10 @@ describe("list sharing", () => {
     expect((await read(`${id},${defaultGatewayId(foreign.team.id)}`)).status).toBe(404);
     const { integration } = await addEndpoint(foreign, { connectionId: null });
     const { record } = await createKey(foreign);
-    for (const [kind, item] of [
-      ["connections", foreign.connection],
-      ["integrations", integration],
-      ["keys", record],
+    for (const { kind, item } of [
+      { kind: "connections", item: foreign.connection },
+      { kind: "integrations", item: integration },
+      { kind: "keys", item: record },
     ]) {
       const res = await request(
         `/api/teams/${foreign.team.id}/sharing?kind=${kind}&ids=${item.id}`,

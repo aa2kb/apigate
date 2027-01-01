@@ -5,7 +5,7 @@
  */
 import { execFileSync } from "node:child_process";
 
-const ALLOWED = new Set([
+const ALLOWED: ReadonlySet<string> = new Set([
   // folders
   ".github",
   "backend",

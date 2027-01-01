@@ -9,6 +9,7 @@ import { load, observe, save } from "./discovery";
 import { remember } from "./discovery-model";
 import type { Decisions, Tree } from "./discovery-model";
 import { AI_MODEL } from "./path-group-ai";
+import { readReviewList } from "./review-list";
 
 const CAP = 12;
 const DAY = 86_400_000;
@@ -52,6 +53,10 @@ function candidates(tree: Tree, state: Decisions) {
     }
   }
   return result;
+}
+
+function validMatch(match: unknown, prefixes: readonly string[] = []): boolean {
+  return match === null || (typeof match === "string" && prefixes.includes(match));
 }
 
 const dayOf = (at: number): number => Math.floor(at / DAY);
@@ -113,14 +118,12 @@ export async function reviewTeam(
       }),
     });
     if (!res.ok) throw new Error();
-    const reply = (await res.json()) as { choices: { message: { content: string } }[] };
-    const matches: unknown = JSON.parse(reply.choices[0]?.message.content ?? "").matches;
+    const matches = readReviewList(await res.json(), "matches");
     if (
-      !Array.isArray(matches) ||
       matches.length !== batch.length ||
-      matches.some((m, i) => m !== null && !batch[i]?.input.prefixes.includes(m))
+      matches.some((match, index) => !validMatch(match, batch[index]?.input.prefixes))
     ) {
-      throw new Error();
+      throw new Error("Invalid review matches");
     }
     for (const [i, route] of batch.entries()) {
       const family = route.targets.find((g) => g.prefix === matches[i]);

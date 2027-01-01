@@ -25,7 +25,6 @@ const FIELDS: Record<string, keyof Config> = {
   team: "team",
   gateway_key: "gatewayKey",
 };
-const FIELD_ORDER: (keyof Config)[] = ["url", "token", "team", "gatewayKey"];
 
 export class StoreError extends Error {}
 
@@ -36,18 +35,25 @@ export function validName(name: string): boolean {
 
 type Tree = { [key: string]: Tree | string | null };
 
+function quotedValue(text: string, line: number): string {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new StoreError(`line ${line}: unreadable value`);
+  }
+  if (typeof value !== "string") throw new StoreError(`line ${line}: unreadable value`);
+  return value;
+}
+
 function scalar(text: string, line: number): string | null {
-  const fail = () => new StoreError(`line ${line}: unreadable value`);
+  const fail = (): StoreError => new StoreError(`line ${line}: unreadable value`);
   let value: string;
   let rest: string;
   if (text.startsWith('"')) {
     const m = /^"(?:[^"\\]|\\.)*"/.exec(text);
     if (!m) throw fail();
-    try {
-      value = JSON.parse(m[0]) as string;
-    } catch {
-      throw fail();
-    }
+    value = quotedValue(m[0], line);
     rest = text.slice(m[0].length);
   } else if (text.startsWith("'")) {
     const m = /^'(?:[^']|'')*'/.exec(text);
@@ -155,25 +161,28 @@ export function formatStore(store: Store): string {
   for (const name of names) {
     if (!validName(name)) throw new StoreError(`"${name}" is not a valid workspace name`);
     const config = store.workspaces[name] ?? {};
-    const fields = FIELD_ORDER.filter((f) => typeof config[f] === "string" && config[f] !== "");
+    const fields = Object.entries(FIELDS).filter(
+      ([, field]) => typeof config[field] === "string" && config[field] !== "",
+    );
     if (fields.length === 0) {
       lines.push(`  ${name}: {}`);
       continue;
     }
     lines.push(`  ${name}:`);
-    for (const f of fields) {
-      const yamlKey = Object.keys(FIELDS).find((k) => FIELDS[k] === f) as string;
-      lines.push(`    ${yamlKey}: ${JSON.stringify(config[f])}`);
+    for (const [yamlKey, field] of fields) {
+      lines.push(`    ${yamlKey}: ${JSON.stringify(config[field])}`);
     }
   }
   return `${lines.join("\n")}\n`;
 }
 
 /** The older `~/.config/apigate/config.json` single login, as the store it becomes (nothing when it held nothing). */
-export function fromLegacy(legacy: Config): Store {
+export function fromLegacy(legacy: unknown): Store {
+  if (typeof legacy !== "object" || legacy === null) return { workspaces: {} };
   const config: Config = {};
-  for (const f of FIELD_ORDER) {
-    if (typeof legacy[f] === "string" && legacy[f]) config[f] = legacy[f];
+  for (const f of Object.values(FIELDS)) {
+    const value: unknown = Reflect.get(legacy, f);
+    if (typeof value === "string" && value) config[f] = value;
   }
   if (Object.keys(config).length === 0) return { workspaces: {} };
   return { defaultWorkspace: LEGACY_WORKSPACE, workspaces: { [LEGACY_WORKSPACE]: config } };
@@ -188,7 +197,8 @@ export function parseFolderFile(text: string): string {
   try {
     tree = parseTree(text);
   } catch (error) {
-    throw new StoreError(`.apigate in this folder: ${(error as Error).message}`);
+    if (!(error instanceof Error)) throw error;
+    throw new StoreError(`.apigate in this folder: ${error.message}`);
   }
   const name = tree.workspace;
   if (typeof name !== "string" || !validName(name)) {

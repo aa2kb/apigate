@@ -18,10 +18,15 @@ export function parseTokenResponse(body: Record<string, unknown>): TokenSet {
   };
 }
 
+function tokenFields(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 /** Short, secret-free description of an error body. */
 function describeError(text: string): string {
-  const json = parseJson(text) as Record<string, unknown> | null | undefined;
+  const json = parseJson(text);
   if (json === undefined || json === null) return text.slice(0, 200) || "error";
+  if (!tokenFields(json)) return "error";
   return String(json.error_description ?? json.error ?? json.message ?? "error").slice(0, 200);
 }
 
@@ -44,7 +49,9 @@ export async function postTokenForm(
   const text = await res.text();
   if (!res.ok) throw new TokenEndpointError(res.status, describeError(text));
   try {
-    return parseTokenResponse(JSON.parse(text));
+    const data: unknown = JSON.parse(text);
+    if (data === null) throw new TokenEndpointError(res.status, "Token response was not JSON");
+    return parseTokenResponse(tokenFields(data) ? data : {});
   } catch (error) {
     if (error instanceof TokenEndpointError) throw error;
     throw new TokenEndpointError(res.status, "Token response was not JSON");

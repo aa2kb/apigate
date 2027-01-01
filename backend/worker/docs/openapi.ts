@@ -2,6 +2,7 @@ import type { OpenAPIHono } from "@hono/zod-openapi";
 
 import { operations, sample } from "../../../cli/src/model";
 import type { OpenApiLike } from "../../../cli/src/model";
+import { readApiDocument } from "../../../cli/src/read-api-document";
 import { CLI_COMMANDS } from "../cli/commands";
 import type { AppEnv } from "../types";
 import { PRODUCT_NAME, PRODUCT_SUMMARY, productDetails } from "./about";
@@ -28,11 +29,12 @@ export function openApiDocument(
     externalDocs: { url: `${origin}/llms.txt`, description: "llms.txt" },
   });
   doc.components = { ...doc.components, securitySchemes: securitySchemes() };
-  addCliDetails(doc as unknown as OpenApiLike);
+  // The checked view retains the operation objects, so the extensions reach the public document.
+  addCliDetails(readApiDocument(doc));
   return doc;
 }
 
-const camel = (command: string) =>
+const camel = (command: string): string =>
   command
     .split(" ")
     .map((w, i) => {
@@ -45,7 +47,7 @@ const camel = (command: string) =>
  * Gives every operation its operationId, its CLI command (x-cli) and a CLI code sample (x-codeSamples), so the API
  * reference shows the matching `apigate` command next to each endpoint (docs/cli.md).
  */
-export function addCliDetails(doc: OpenApiLike) {
+export function addCliDetails(doc: OpenApiLike): void {
   for (const [path, item] of Object.entries(doc.paths ?? {})) {
     for (const [method, op] of Object.entries(item ?? {})) {
       const command = CLI_COMMANDS[`${method.toUpperCase()} ${path}`];
@@ -54,7 +56,7 @@ export function addCliDetails(doc: OpenApiLike) {
     }
   }
   for (const op of operations(doc)) {
-    const target = doc.paths?.[op.path]?.[op.method.toLowerCase() as "get"];
+    const target = doc.paths?.[op.path]?.[op.method.toLowerCase()];
     if (target) {
       Object.assign(target, {
         "x-codeSamples": [{ lang: "Shell", label: "CLI", source: sample(op) }],

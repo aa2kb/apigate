@@ -3,10 +3,14 @@
  * (cli/src/model.ts), so the CLI can never lag behind the API. All input and output goes through `Io`, so tests run
  * the same code against the real app (docs/cli.md).
  */
+import { apiErrorMessage } from "./api-error-message.ts";
 import { operations, parseValue, usage } from "./model.ts";
 import type { Field, Operation, OpenApiLike } from "./model.ts";
+import { readApiDocument } from "./read-api-document.ts";
+import { replyField } from "./reply-field.ts";
 import { LEGACY_WORKSPACE, mask, parseFolderFile, validName } from "./store.ts";
 import type { Config, Store } from "./store.ts";
+import { teamSelection } from "./team-selection.ts";
 
 export type { Config, Store } from "./store.ts";
 
@@ -37,8 +41,8 @@ class CliError extends Error {
   }
 }
 
-const GLOBAL_BOOLEANS = new Set(["help", "stdin", "version"]);
-const MIME: Record<string, string> = {
+const GLOBAL_BOOLEANS: ReadonlySet<string> = new Set(["help", "stdin", "version"]);
+const MIME: Readonly<Record<string, string>> = {
   svg: "image/svg+xml",
   webp: "image/webp",
   png: "image/png",
@@ -48,7 +52,7 @@ const MIME: Record<string, string> = {
 
 type Parsed = { positionals: string[]; flags: Map<string, string | true> };
 
-function parseRest(tokens: string[], booleans: Set<string>): Parsed {
+function parseRest(tokens: string[], booleans: ReadonlySet<string>): Parsed {
   const positionals: string[] = [];
   const flags = new Map<string, string | true>();
   for (let i = 0; i < tokens.length; i++) {
@@ -195,25 +199,11 @@ async function loadDocument(
   if (!res.ok) {
     throw new CliError(`Cannot read the API description from ${base} (HTTP ${res.status}).`);
   }
-  return (await res.json()) as OpenApiLike & { info?: { version?: string } };
+  return readApiDocument(await res.json());
 }
 
 async function apiError(res: Response): Promise<CliError> {
-  const text = await res.text();
-  let message = `HTTP ${res.status}`;
-  try {
-    const e = (
-      JSON.parse(text) as { error?: { code?: string; message?: string; nextAllowedAt?: number } }
-    ).error;
-    if (e?.message) message = e.code ? `${e.message} (${e.code})` : e.message;
-    if (res.status === 429 && e?.code === "slug_cooldown" && typeof e.nextAllowedAt === "number") {
-      message += ` Next change ${new Date(e.nextAllowedAt).toISOString()} (${res.headers.get(
-        "retry-after",
-      )} seconds).`;
-    }
-  } catch {
-    if (text) message = `${message}: ${text.slice(0, 200)}`;
-  }
+  const message = await apiErrorMessage(res);
   return new CliError(message, res.status === 401 ? 2 : res.status === 403 ? 3 : 1);
 }
 
@@ -255,12 +245,9 @@ async function resolveTeam(ctx: Context): Promise<string> {
     redirect: "error",
   });
   if (!res.ok) throw await apiError(res);
-  const teams = (await res.json()) as { id: string; name: string }[];
-  const [only] = teams;
-  if (only && teams.length === 1) return only.id;
-  throw new CliError(
-    `${teams.length > 0 ? `You are in ${teams.length} teams` : "You are in no team"}: pass --team <teamId> or run \`apigate use <team>\`.${teams.map((t) => `\n  ${t.id}  ${t.name}`).join("")}`,
-  );
+  const selection = teamSelection(await res.json());
+  if (selection.kind === "missing") throw new CliError(selection.message);
+  return selection.id;
 }
 
 async function buildBody(
@@ -272,7 +259,12 @@ async function buildBody(
     const file = flagText(flags, "file");
     if (!file) throw new CliError("Missing --file <path>");
     const type = MIME[file.split(".").pop()?.toLowerCase() ?? ""] ?? op.rawBody;
-    return { body: (await io.readFile(file)) as unknown as RequestInit["body"], contentType: type };
+    const bytes = await io.readFile(file);
+    const body =
+      bytes.buffer instanceof ArrayBuffer
+        ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+        : new Uint8Array(bytes);
+    return { body, contentType: type };
   }
   if (!op.jsonBody) return {};
   const whole = flagText(flags, "json");
@@ -289,11 +281,7 @@ async function buildBody(
       if (f.required) throw new CliError(`Missing --${f.flag}`);
       continue;
     }
-    try {
-      body[f.name] = parseValue(f, v);
-    } catch (error) {
-      throw new CliError((error as Error).message);
-    }
+    body[f.name] = parseValue(f, v);
   }
   return { body: JSON.stringify(body), contentType: "application/json" };
 }
@@ -320,18 +308,12 @@ async function runOperation(ctx: Context, op: Operation, positionals: string[]):
       if (f.required) throw new CliError(`Missing --${f.flag}`);
       continue;
     }
-    try {
-      query.set(f.name, String(parseValue(f, v)));
-    } catch (error) {
-      throw new CliError((error as Error).message);
-    }
+    query.set(f.name, String(parseValue(f, v)));
   }
   const router = op.auth === "gatewayKey";
   const { body, contentType } = router
     ? {
-        body: flagText(flags, "data")
-          ? await dataArg(io, flagText(flags, "data") as string)
-          : undefined,
+        body: await dataArg(io, flagText(flags, "data")),
         contentType: undefined,
       }
     : await buildBody(ctx, op);
@@ -378,7 +360,8 @@ async function runOperation(ctx: Context, op: Operation, positionals: string[]):
   return 0;
 }
 
-async function dataArg(io: Io, value: string): Promise<string> {
+async function dataArg(io: Io, value: string | undefined): Promise<string | undefined> {
+  if (!value) return undefined;
   return value.startsWith("@")
     ? new TextDecoder().decode(await io.readFile(value.slice(1)))
     : value;
@@ -405,10 +388,10 @@ async function login(ctx: Context): Promise<number> {
     redirect: "error",
   });
   if (!res.ok) throw await apiError(res);
-  const me = (await res.json()) as { user: { email: string } };
+  const me: unknown = await res.json();
   const gatewayKey = flagText(flags, "gateway-key");
   await ctx.save({ ...ctx.config, token, url: base, ...(gatewayKey ? { gatewayKey } : {}) });
-  io.out(`Signed in as ${me.user.email}\n`);
+  io.out(`Signed in as ${String(replyField(replyField(me, "user"), "email"))}\n`);
   return 0;
 }
 
@@ -425,17 +408,13 @@ async function switchTeam(ctx: Context, name: string | undefined): Promise<numbe
     redirect: "error",
   });
   if (!res.ok) throw await apiError(res);
-  const teams = (await res.json()) as { id: string; name: string }[];
-  const team =
-    teams.find((t) => t.id === name) ??
-    teams.find((t) => t.name.toLowerCase() === name.toLowerCase());
-  if (!team) {
-    throw new CliError(
-      `No team "${name}". Your teams: ${teams.map((t) => `${t.name} (${t.id})`).join(", ") || "none"}`,
-    );
-  }
-  await ctx.save({ ...config, team: team.id, url: base });
-  io.out(`Default team: ${team.name} (${team.id})\n`);
+  const team = teamSelection(await res.json(), name);
+  if (team.kind === "missing") throw new CliError(team.message);
+  const next = { ...config, url: base };
+  if (team.id === undefined) delete next.team;
+  else next.team = team.id;
+  await ctx.save(next);
+  io.out(`Default team: ${team.label}\n`);
   return 0;
 }
 
@@ -483,11 +462,7 @@ async function selectWorkspace(
   } else {
     const folder = await io.readFolderFile();
     if (folder !== undefined) {
-      try {
-        chosen = { name: parseFolderFile(folder), source: "folder" };
-      } catch (error) {
-        throw new CliError((error as Error).message);
-      }
+      chosen = { name: parseFolderFile(folder), source: "folder" };
     } else if (store.defaultWorkspace) chosen = { name: store.defaultWorkspace, source: "default" };
   }
   if (chosen && !validName(chosen.name)) {
@@ -693,11 +668,18 @@ export async function runCli(argv: string[], io: Io): Promise<number> {
       parsed.positionals,
     );
   } catch (error) {
-    if (error instanceof CliError) {
-      io.err(`error: ${error.message}\n`);
-      return error.code;
-    }
-    io.err(`error: ${(error as Error).message}\n`);
-    return 1;
+    return reportFailure(io, error);
   }
+}
+
+function reportFailure(io: Io, error: unknown): number {
+  const message =
+    typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    typeof error.message === "string"
+      ? error.message
+      : undefined;
+  io.err(`error: ${message}\n`);
+  return error instanceof CliError ? error.code : 1;
 }

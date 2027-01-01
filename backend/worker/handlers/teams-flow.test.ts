@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { InvitationSchema, MeSchema, MemberSchema, OnboardingSchema } from "../schemas";
+import { ActivityPageSchema } from "../schemas-activity";
 import { sentEmails } from "../test/fake-email";
+import { readReply } from "../test/read-reply";
 import { request } from "../test/request";
 import { signIn } from "../test/sign-in";
 import { uniqueEmail } from "../test/unique-email";
@@ -8,11 +11,27 @@ import { uniqueEmail } from "../test/unique-email";
 vi.mock("../email/send", async () => (await import("../test/fake-email")).fakeEmailModule());
 
 /** A fresh signed-in user per test (each file shares a Postgres database). */
-function person(first: string, last: string) {
+function person(first: string, last: string): ReturnType<typeof signIn> {
   return signIn(uniqueEmail(first.toLowerCase()), first, last);
 }
 
-const json = async (res: Response) => (await res.json()) as any;
+const json = (res: Response): Promise<unknown> => res.json();
+const profile = async (as: string): Promise<ReturnType<typeof MeSchema.parse>> =>
+  readReply(await request("/api/me", { as }), MeSchema);
+const onboard = async (as: string): Promise<ReturnType<typeof OnboardingSchema.parse>> =>
+  readReply(await request("/api/onboarding", { method: "POST", as }), OnboardingSchema);
+
+async function personalTeam(as: string): Promise<{ id: string }> {
+  const { createdTeam } = await onboard(as);
+  if (!createdTeam) throw new Error("Expected a new personal team");
+  return createdTeam;
+}
+
+async function invite(teamId: string, as: string, email: string): Promise<string> {
+  const path = `/api/teams/${teamId}/invitations`;
+  const res = await request(path, { method: "POST", as, json: { email } });
+  return (await readReply(res, InvitationSchema)).id;
+}
 
 describe("me, onboarding and teams", () => {
   beforeEach(() => void sentEmails.splice(0));
@@ -27,16 +46,16 @@ describe("me, onboarding and teams", () => {
 
   it("creates the user on first call and a personal team named First Last at onboarding (once)", async () => {
     const jane = await person("Jane", "Doe");
-    const me = await json(await request("/api/me", { as: jane.as }));
+    const me = await profile(jane.as);
     expect(me.user).toMatchObject({ email: jane.email, firstName: "Jane", lastName: "Doe" });
     expect(me.user.id).toMatch(/^us_/);
     expect(me.teams).toEqual([]);
 
-    const first = await json(await request("/api/onboarding", { method: "POST", as: jane.as }));
+    const first = await onboard(jane.as);
     expect(first.createdTeam).toMatchObject({ name: "Jane Doe", isPersonal: true, role: "owner" });
-    expect(first.createdTeam.id).toMatch(/^tm_/);
+    expect(first.createdTeam?.id).toMatch(/^tm_/);
 
-    const second = await json(await request("/api/onboarding", { method: "POST", as: jane.as }));
+    const second = await onboard(jane.as);
     expect(second.createdTeam).toBeNull();
     expect(second.teams).toHaveLength(1);
   });
@@ -48,19 +67,20 @@ describe("me, onboarding and teams", () => {
       [1, 2, 3].map(() => request("/api/onboarding", { method: "POST", as: kim.as })),
     );
     expect(results.map((r) => r.status)).toEqual([200, 200, 200]);
-    const me = await json(await request("/api/me", { as: kim.as }));
+    const me = await profile(kim.as);
     expect(me.teams).toHaveLength(1);
-    const { events } = await json(
-      await request(`/api/teams/${me.teams[0].id}/activity`, { as: kim.as }),
+    const [team] = me.teams;
+    if (!team) throw new Error("Expected one team");
+    const { events } = await readReply(
+      await request(`/api/teams/${team.id}/activity`, { as: kim.as }),
+      ActivityPageSchema,
     );
-    expect(events.filter((e: { action: string }) => e.action === "team.created")).toHaveLength(1);
+    expect(events.filter((event) => event.action === "team.created")).toHaveLength(1);
   });
 
   it("invites by email; the invitee sees it at onboarding instead of getting a personal team", async () => {
     const owner = await person("Olivia", "Owner");
-    const { createdTeam: team } = await json(
-      await request("/api/onboarding", { method: "POST", as: owner.as }),
-    );
+    const team = await personalTeam(owner.as);
     const inviteeEmail = "newbie@example.com";
 
     const invited = await request(`/api/teams/${team.id}/invitations`, {
@@ -69,7 +89,7 @@ describe("me, onboarding and teams", () => {
       json: { email: inviteeEmail, role: "admin" },
     });
     expect(invited.status).toBe(201);
-    const invitation = await json(invited);
+    const invitation = await readReply(invited, InvitationSchema);
     expect(invitation).toMatchObject({
       email: inviteeEmail,
       role: "admin",
@@ -89,11 +109,9 @@ describe("me, onboarding and teams", () => {
     expect(dup.status).toBe(409);
 
     const newbie = await signIn(inviteeEmail, "New", "Bie");
-    const onboarding = await json(
-      await request("/api/onboarding", { method: "POST", as: newbie.as }),
-    );
+    const onboarding = await onboard(newbie.as);
     expect(onboarding.createdTeam).toBeNull();
-    expect(onboarding.invitations.map((i: any) => i.id)).toEqual([invitation.id]);
+    expect(onboarding.invitations.map((item) => item.id)).toEqual([invitation.id]);
 
     const joined = await json(
       await request(`/api/invitations/${invitation.id}/accept`, { method: "POST", as: newbie.as }),
@@ -105,8 +123,9 @@ describe("me, onboarding and teams", () => {
     });
     expect(again.status).toBe(409);
 
-    const members = await json(await request(`/api/teams/${team.id}/members`, { as: newbie.as }));
-    expect(members.map((m: any) => [m.firstName, m.role])).toEqual([
+    const response = await request(`/api/teams/${team.id}/members`, { as: newbie.as });
+    const members = await readReply(response, MemberSchema.array());
+    expect(members.map((member) => [member.firstName, member.role])).toEqual([
       ["Olivia", "owner"],
       ["New", "admin"],
     ]);
@@ -115,28 +134,19 @@ describe("me, onboarding and teams", () => {
   it("someone else's invitation can't be accepted", async () => {
     const owner = await person("Al", "Pha");
     const other = await person("Eve", "Il");
-    const { createdTeam: team } = await json(
-      await request("/api/onboarding", { method: "POST", as: owner.as }),
-    );
+    const team = await personalTeam(owner.as);
     await request("/api/me", { as: other.as });
-    const inv = await json(
-      await request(`/api/teams/${team.id}/invitations`, {
-        method: "POST",
-        as: owner.as,
-        json: { email: "x@example.com" },
-      }),
-    );
+    const invitationId = await invite(team.id, owner.as, "x@example.com");
     expect(
-      (await request(`/api/invitations/${inv.id}/accept`, { method: "POST", as: other.as })).status,
+      (await request(`/api/invitations/${invitationId}/accept`, { method: "POST", as: other.as }))
+        .status,
     ).toBe(404);
   });
 
   it("enforces roles and hides teams from non-members", async () => {
     const owner = await person("Rita", "Role");
     const outsider = await person("Out", "Sider");
-    const { createdTeam: team } = await json(
-      await request("/api/onboarding", { method: "POST", as: owner.as }),
-    );
+    const team = await personalTeam(owner.as);
     await request("/api/me", { as: outsider.as });
 
     expect((await request(`/api/teams/${team.id}`, { as: outsider.as })).status).toBe(404);
@@ -144,16 +154,10 @@ describe("me, onboarding and teams", () => {
     expect((await request(`/api/teams/not-an-id`, { as: owner.as })).status).toBe(404);
 
     const memberEmail = "member@example.com";
-    const inv = await json(
-      await request(`/api/teams/${team.id}/invitations`, {
-        method: "POST",
-        as: owner.as,
-        json: { email: memberEmail },
-      }),
-    );
+    const invitationId = await invite(team.id, owner.as, memberEmail);
     const member = await signIn(memberEmail, "Mem", "Ber");
     await request("/api/me", { as: member.as });
-    await request(`/api/invitations/${inv.id}/accept`, { method: "POST", as: member.as });
+    await request(`/api/invitations/${invitationId}/accept`, { method: "POST", as: member.as });
 
     const create = await request(`/api/teams/${team.id}/integrations`, {
       method: "POST",
@@ -177,15 +181,13 @@ describe("me, onboarding and teams", () => {
         json: { name: "Platform" },
       }),
     );
-    expect(renamed.name).toBe("Platform");
+    expect(renamed).toHaveProperty("name", "Platform");
   });
 
   it("keeps at least one owner and lets members leave", async () => {
     const owner = await person("Last", "Owner");
-    const { createdTeam: team } = await json(
-      await request("/api/onboarding", { method: "POST", as: owner.as }),
-    );
-    const me = await json(await request("/api/me", { as: owner.as }));
+    const team = await personalTeam(owner.as);
+    const me = await profile(owner.as);
 
     const leave = await request(`/api/teams/${team.id}/members/${me.user.id}`, {
       method: "DELETE",
@@ -200,16 +202,10 @@ describe("me, onboarding and teams", () => {
     expect(demote.status).toBe(409);
 
     const email = "leaver@example.com";
-    const inv = await json(
-      await request(`/api/teams/${team.id}/invitations`, {
-        method: "POST",
-        as: owner.as,
-        json: { email },
-      }),
-    );
+    const invitationId = await invite(team.id, owner.as, email);
     const leaver = await signIn(email, "Lea", "Ver");
-    const leaverMe = await json(await request("/api/me", { as: leaver.as }));
-    await request(`/api/invitations/${inv.id}/accept`, { method: "POST", as: leaver.as });
+    const leaverMe = await profile(leaver.as);
+    await request(`/api/invitations/${invitationId}/accept`, { method: "POST", as: leaver.as });
     expect(
       (
         await request(`/api/teams/${team.id}/members/${leaverMe.user.id}`, {
@@ -223,19 +219,11 @@ describe("me, onboarding and teams", () => {
 
   it("revokes invitations and records an audit trail", async () => {
     const owner = await person("Aud", "It");
-    const { createdTeam: team } = await json(
-      await request("/api/onboarding", { method: "POST", as: owner.as }),
-    );
-    const inv = await json(
-      await request(`/api/teams/${team.id}/invitations`, {
-        method: "POST",
-        as: owner.as,
-        json: { email: "r@example.com" },
-      }),
-    );
+    const team = await personalTeam(owner.as);
+    const invitationId = await invite(team.id, owner.as, "r@example.com");
     expect(
       (
-        await request(`/api/teams/${team.id}/invitations/${inv.id}`, {
+        await request(`/api/teams/${team.id}/invitations/${invitationId}`, {
           method: "DELETE",
           as: owner.as,
         })
@@ -244,10 +232,11 @@ describe("me, onboarding and teams", () => {
     expect(
       await json(await request(`/api/teams/${team.id}/invitations`, { as: owner.as })),
     ).toEqual([]);
-    const { events } = await json(
+    const { events } = await readReply(
       await request(`/api/teams/${team.id}/activity`, { as: owner.as }),
+      ActivityPageSchema,
     );
-    expect(events.map((e: any) => e.action)).toEqual([
+    expect(events.map((event) => event.action)).toEqual([
       "member.invitation_revoked",
       "member.invited",
       "team.created",
@@ -264,7 +253,7 @@ describe("me, onboarding and teams", () => {
       json: { name: "  Data team " },
     });
     expect(created.status).toBe(201);
-    expect((await json(created)).name).toBe("Data team");
+    expect(await json(created)).toHaveProperty("name", "Data team");
     expect(await json(await request("/api/teams", { as: u.as }))).toHaveLength(2);
     expect(
       (await request("/api/teams", { method: "POST", as: u.as, json: { name: "" } })).status,
