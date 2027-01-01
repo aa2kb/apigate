@@ -4,8 +4,6 @@
       "no-magic-numbers": 20,
       "standard/short-names": 3,
       "typescript-only": 1,
-      "typescript/no-unsafe-assignment": 2,
-      "typescript/no-unsafe-member-access": 34,
       "unicorn/prefer-import-meta-properties": 1
     },
     "backend/crons/hourly.ts": {
@@ -1687,8 +1685,7 @@
       "no-magic-numbers": 3,
       "standard/clear-names": 1,
       "standard/short-names": 1,
-      "typescript-only": 1,
-      "typescript/no-unsafe-argument": 3
+      "typescript-only": 1
     },
     "scripts/brand.test.ts": {
       "typescript/explicit-function-return-type": 1
@@ -1752,5 +1749,5 @@
       "typescript-only": 1
     }
   },
-  "rules": "6766bdf4a0bf"
+  "rules": "a0bfbc4b57b3"
 }
