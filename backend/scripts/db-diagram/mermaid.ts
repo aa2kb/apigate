@@ -1,23 +1,18 @@
-import { getTableName, is } from "drizzle-orm";
-import { PgTable, getTableConfig } from "drizzle-orm/pg-core";
+import { getTableName } from "drizzle-orm";
+import type { PgTable } from "drizzle-orm/pg-core";
+import { getTableConfig } from "drizzle-orm/pg-core";
 
 type Relation = { from: string; to: string; label: string; optional: boolean };
-
-/** Collects the Drizzle Postgres tables exported by a schema module, sorted by name (stable output). */
-export function tablesOf(schema: Record<string, unknown>): PgTable[] {
-  return Object.values(schema)
-    .filter((v): v is PgTable => is(v, PgTable))
-    .sort((a, b) => getTableName(a).localeCompare(getTableName(b)));
-}
 
 /** Key markers for one column: PK, FK, UK. */
 function keysOf(table: PgTable, column: string): string[] {
   const cfg = getTableConfig(table);
-  const col = cfg.columns.find((c) => c.name === column)!;
+  const field = cfg.columns.find((candidate) => candidate.name === column);
+  if (!field) throw new Error(`Unknown database column: ${column}`);
   const composite = cfg.primaryKeys.some((pk) => pk.columns.some((c) => c.name === column));
   const fk = cfg.foreignKeys.some((f) => f.reference().columns.some((c) => c.name === column));
   const unique =
-    col.isUnique ||
+    field.isUnique ||
     cfg.indexes.some(
       ({ config: { columns, unique: isUnique } }) =>
         isUnique &&
@@ -25,9 +20,9 @@ function keysOf(table: PgTable, column: string): string[] {
         columns.some((indexed) => "name" in indexed && indexed.name === column),
     );
   return [
-    col.primary || composite ? "PK" : "",
+    field.primary || composite ? "PK" : "",
     fk ? "FK" : "",
-    unique && !col.primary ? "UK" : "",
+    unique && !field.primary ? "UK" : "",
   ].filter(Boolean);
 }
 
@@ -61,21 +56,8 @@ function relations(tables: PgTable[]): Relation[] {
 
 /** Renders a Mermaid erDiagram for the given tables. */
 export function toMermaid(tables: PgTable[]): string {
-  const rels = relations(tables).map(
+  const relationships = relations(tables).map(
     (r) => `    ${r.from} ||--o{ ${r.to} : "${r.label}${r.optional ? " (optional)" : ""}"`,
   );
-  return ["erDiagram", ...rels, "", ...tables.map(entity)].join("\n");
-}
-
-/** Full markdown document written to docs/reference/database-schema.md. */
-export function toMarkdown(tables: PgTable[]): string {
-  return `# Database schema
-
-Generated from \`backend/db/schema.ts\` by \`pnpm run db:diagram\`. Do not edit by hand.
-Clerk handles sign-in and sessions; users links each Clerk user (clerk_user_id) to our id. Teams, members and invitations are ours.
-
-\`\`\`mermaid
-${toMermaid(tables)}
-\`\`\`
-`;
+  return ["erDiagram", ...relationships, "", ...tables.map((table) => entity(table))].join("\n");
 }

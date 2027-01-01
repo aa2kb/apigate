@@ -3,7 +3,8 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 
 import * as schema from "../../db/schema.ts";
-import { tablesOf, toMarkdown } from "./mermaid.ts";
+import { tablesOf } from "./tables-of.ts";
+import { toMarkdown } from "./to-markdown.ts";
 
 const out = path.resolve(import.meta.dirname, "../../../docs/reference/database-schema.md");
 writeFileSync(out, toMarkdown(tablesOf(schema)));

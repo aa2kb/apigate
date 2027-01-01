@@ -1,11 +1,10 @@
-/** Application SQL is parameterized. Reject unknown statements, stacked SQL,
- * modifying CTEs and schema changes before the driver receives the query. */
-export class ReadOnlyViolation extends Error {
-  constructor() {
-    super("Database writes are paused");
-  }
-}
+import { ReadOnlyViolationError as ReadOnlyViolation } from "./read-only-violation";
 
+export { ReadOnlyViolationError as ReadOnlyViolation } from "./read-only-violation";
+export { isReadDatabase } from "./is-read-database";
+export { markReadDatabase } from "./mark-read-database";
+
+/** Reject non-read SQL before it reaches the driver. */
 export function requireRead(text: string): void {
   if (
     typeof text !== "string" ||
@@ -16,11 +15,4 @@ export function requireRead(text: string): void {
   ) {
     throw new ReadOnlyViolation();
   }
-}
-
-// Related read paths skip optional maintenance on these exact handles.
-const readMark = Symbol("read-only database");
-export const isReadDatabase = (db: object) => readMark in db;
-export function markReadDatabase<T extends object>(db: T): T {
-  return Object.assign(db, { [readMark]: true });
 }

@@ -4,7 +4,9 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import * as schema from "../../db/schema.ts";
-import { tablesOf, toMarkdown, toMermaid } from "./mermaid.ts";
+import { toMermaid } from "./mermaid.ts";
+import { tablesOf } from "./tables-of.ts";
+import { toMarkdown } from "./to-markdown.ts";
 
 describe("database diagram", () => {
   const tables = tablesOf(schema);

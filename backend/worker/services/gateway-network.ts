@@ -46,7 +46,7 @@ export async function network(
         .from(connections)
         .where(eq(connections.teamId, teamId)),
     ],
-    true,
+    "snapshot",
   );
   const visible = endpoints.filter((e) => rows.some((g) => g.endpointIds.includes(e.id)));
   return {

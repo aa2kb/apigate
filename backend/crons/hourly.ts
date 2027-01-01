@@ -16,7 +16,8 @@ import { identityMaintenance } from "../worker/services/identity-review";
 export const cron = "0 * * * *";
 
 /** How long the receipt of a gateway event is kept, so a late retry is not counted twice. */
-const RECEIPT_RETENTION = 31 * DAY;
+const retentionDays = 31;
+const RECEIPT_RETENTION = retentionDays * DAY;
 
 /** Hourly: refresh tokens that expire in the current or next hour; re-check pending custom domains. */
 export default defineScheduled(async (_controller, env) => {

@@ -15,6 +15,5 @@ export default defineMiddleware(async (c, next) => {
   if (response) return response;
   const shell = await consoleShell(c.req.raw, c.env);
   if (shell) return shell;
-  await next();
-  return undefined;
+  return next();
 });

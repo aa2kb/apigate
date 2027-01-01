@@ -62,7 +62,7 @@ export async function sharing(db: Db, team: Team, query: z.infer<typeof SharingQ
         .innerJoin(users, and(eq(users.id, teamMembers.userId), isNull(users.deletedAt)))
         .where(inTeam),
     ],
-    true,
+    "snapshot",
   );
   if (rows.length !== ids.length) throw notFound("Resource");
   const owners = new Map(

@@ -5,34 +5,8 @@
       "standard/short-names": 3,
       "typescript-only": 1
     },
-    "backend/crons/hourly.ts": {
-      "no-magic-numbers": 1
-    },
-    "backend/db/client.ts": {
-      "standard/no-boolean-flags": 1,
-      "standard/one-main-export": 1,
-      "typescript/explicit-function-return-type": 1,
-      "unicorn/no-useless-undefined": 1
-    },
-    "backend/db/read.ts": {
-      "standard/documented-exports": 3,
-      "standard/one-main-export": 3,
-      "typescript/explicit-function-return-type": 1,
-      "unicorn/custom-error-definition": 2
-    },
-    "backend/db/schema.ts": {
-      "max-lines": 338,
-      "typescript/consistent-type-imports": 1
-    },
-    "backend/middleware/01.existing-app.ts": {
-      "unicorn/no-useless-undefined": 1
-    },
     "backend/scripts/db-diagram/mermaid.ts": {
-      "standard/one-main-export": 2,
-      "standard/short-names": 1,
-      "typescript/no-non-null-assertion": 1,
-      "unicorn/no-array-callback-reference": 1,
-      "unicorn/no-array-sort": 1
+      "standard/short-names": 1
     },
     "backend/scripts/postgres/migrate.ts": {
       "complexity migrateDatabase": 13,

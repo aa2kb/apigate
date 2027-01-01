@@ -44,7 +44,7 @@ async function readWholeProfile(
     transaction(
       source.db,
       (tx) => [queries.totals(tx), queries.trend(tx), queries.activity(tx, page)],
-      true,
+      "snapshot",
     ),
   ]);
   if (!user) throw notFound("User profile");

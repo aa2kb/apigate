@@ -58,7 +58,7 @@ export async function readUserTraffic(db: Db, request: TrafficRequest): Promise<
       const [found, rows] = await transaction(
         db,
         (tx) => [selectIdentity(tx, request), queries.activity(tx, page)],
-        true,
+        "snapshot",
       );
       requireIdentity(found);
       const next = rows.length > PAGE_SIZE ? offset + PAGE_SIZE : null;
@@ -68,7 +68,7 @@ export async function readUserTraffic(db: Db, request: TrafficRequest): Promise<
       const [found, [totals]] = await transaction(
         db,
         (tx) => [selectIdentity(tx, request), queries.totals(tx)],
-        true,
+        "snapshot",
       );
       requireIdentity(found);
       return { ...totals };
@@ -77,7 +77,7 @@ export async function readUserTraffic(db: Db, request: TrafficRequest): Promise<
       const [found, points] = await transaction(
         db,
         (tx) => [selectIdentity(tx, request), queries.trend(tx)],
-        true,
+        "snapshot",
       );
       requireIdentity(found);
       return { trend: buildTrend(points, window) };

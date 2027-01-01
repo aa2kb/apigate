@@ -80,7 +80,7 @@ export async function readProfileRecords(
   const [seen, stored] = await transaction(
     db,
     (tx) => [selectScopes(tx, selection), selectFields(tx, selection)],
-    true,
+    "snapshot",
   );
   return { seen, stored };
 }

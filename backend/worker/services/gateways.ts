@@ -80,7 +80,7 @@ export async function listGateways(
         .where(owned),
       activeDomains(tx, teamId),
     ],
-    true,
+    "snapshot",
   );
   if (id && rows.length === 0) throw notFound("Gateway");
   return rows.map((row) => {

@@ -100,7 +100,7 @@ export async function readDirectoryRows(env: Bindings): Promise<DirectoryRows> {
       tx.select(tokenColumns).from(connectionTokens),
       tx.select(ruleColumns).from(identityRules),
     ],
-    true,
+    "snapshot",
   );
   return { hosts, customHosts, keys, endpoints, credentials, tokens, rules };
 }
