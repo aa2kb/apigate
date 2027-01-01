@@ -35,7 +35,7 @@ export default defineConfig({
         ],
         test: {
           name: "worker",
-          globalSetup: ["./scripts/postgres/setup.ts"],
+          globalSetup: ["./scripts/postgres/prepare-database.ts"],
           include: ["worker/**/*.test.ts", "../cli/tests/**/*.test.ts"],
           setupFiles: ["./worker/test/apply-migrations.ts"],
         },

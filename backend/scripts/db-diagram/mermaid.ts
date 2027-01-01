@@ -41,8 +41,8 @@ function entity(table: PgTable): string {
 function relations(tables: PgTable[]): Relation[] {
   return tables.flatMap((t) => {
     const cfg = getTableConfig(t);
-    return cfg.foreignKeys.map((f) => {
-      const ref = f.reference();
+    return cfg.foreignKeys.map((foreignKey) => {
+      const ref = foreignKey.reference();
       const column = ref.columns[0];
       return {
         from: getTableName(ref.foreignTable),

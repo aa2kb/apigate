@@ -6,11 +6,13 @@ import path from "node:path";
 import { Client } from "pg";
 
 import { migrateDatabase } from "./migrate.ts";
+import { setting } from "./setting.ts";
 
 // A disposable server for CI and local demos. Only the owner can read its directory.
-function startCluster(url: URL) {
+function startCluster(url: URL): () => void {
   const bin =
-    process.env.PG_BINDIR || execFileSync("pg_config", ["--bindir"], { encoding: "utf8" }).trim();
+    setting(process.env.PG_BINDIR) ??
+    execFileSync("pg_config", ["--bindir"], { encoding: "utf8" }).trim();
   const folder = mkdtempSync(path.join(tmpdir(), "gateway-pg-"));
   const data = path.join(folder, "db");
   const password = path.join(folder, "password");
@@ -52,8 +54,10 @@ function startCluster(url: URL) {
   };
 }
 
-export default async function setup(): Promise<() => Promise<void>> {
-  const connectionString = process.env.APIGATE_TEST_DATABASE!;
+/** Create a disposable test database and return its cleanup routine. */
+export default async function prepareDatabase(): Promise<() => Promise<void>> {
+  const connectionString = process.env.APIGATE_TEST_DATABASE;
+  if (!connectionString) throw new Error("Expected a disposable local database");
   const url = new URL(connectionString);
   const name = url.pathname.slice(1);
   if (

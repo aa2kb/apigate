@@ -5,27 +5,6 @@
       "standard/short-names": 3,
       "typescript-only": 1
     },
-    "backend/scripts/db-diagram/mermaid.ts": {
-      "standard/short-names": 1
-    },
-    "backend/scripts/postgres/migrate.ts": {
-      "complexity migrateDatabase": 13,
-      "max-lines-per-function migrateDatabase": 4,
-      "typescript/explicit-function-return-type": 1,
-      "typescript/no-unnecessary-condition": 1
-    },
-    "backend/scripts/postgres/setup.ts": {
-      "standard/clear-names": 1,
-      "standard/documented-exports": 1,
-      "typescript/no-non-null-assertion": 1,
-      "typescript/prefer-nullish-coalescing": 1
-    },
-    "backend/scripts/postgres/test-database.ts": {
-      "typescript/prefer-nullish-coalescing": 2
-    },
-    "backend/scripts/postgres/tests.mjs": {
-      "typescript-only": 1
-    },
     "backend/worker/app.ts": {
       "no-console": 1
     },
