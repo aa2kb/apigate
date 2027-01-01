@@ -109,12 +109,11 @@ describe("config files", () => {
       [paths.legacy]: JSON.stringify({ url: "https://apigate.dev", token: "apt_old" }),
     };
     const fs = {
-      readFileSync: (f: string) =>
-        f in files
-          ? files[f]
-          : (() => {
-              throw enoent();
-            })(),
+      readFileSync: (f: string) => {
+        const text = files[f];
+        if (text === undefined) throw enoent();
+        return text;
+      },
     };
     expect(readStoreFile(paths, fs)).toEqual({
       defaultWorkspace: "default",

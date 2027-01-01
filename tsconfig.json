@@ -1,0 +1,5 @@
+{
+  "extends": ["./scripts/lint/tsconfig.strict.json"],
+  "files": [],
+  "references": [{ "path": "./backend" }, { "path": "./cli" }, { "path": "./docs" }]
+}

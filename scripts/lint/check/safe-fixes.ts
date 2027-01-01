@@ -1,6 +1,12 @@
 /**
  * Rules whose automatic fix was reviewed: it changes how code is written or typed, never what it does.
  * A person makes the repair for every other rule, so a new rule is never fixed without review.
+ *
+ * Left out after review:
+ * - `eslint/no-implicit-coercion`: `Boolean(row)` in place of `!!row` takes away what the compiler
+ *   knew about the row.
+ * - `typescript/no-confusing-void-expression`: it throws a result away when the compiler picked an
+ *   overload that returns nothing, and the call does return something.
  */
 export const safeFixes: ReadonlySet<string> = new Set([
   "eslint/arrow-body-style",
@@ -8,7 +14,6 @@ export const safeFixes: ReadonlySet<string> = new Set([
   "eslint/no-else-return",
   "eslint/no-extra-boolean-cast",
   "eslint/no-extra-label",
-  "eslint/no-implicit-coercion",
   "eslint/no-unused-labels",
   "eslint/no-useless-computed-key",
   "eslint/no-useless-rename",
@@ -40,7 +45,6 @@ export const safeFixes: ReadonlySet<string> = new Set([
   "typescript/consistent-type-exports",
   "typescript/consistent-type-imports",
   "typescript/dot-notation",
-  "typescript/no-confusing-void-expression",
   "typescript/no-duplicate-type-constituents",
   "typescript/no-extra-non-null-assertion",
   "typescript/no-unnecessary-template-expression",

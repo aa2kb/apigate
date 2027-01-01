@@ -1608,16 +1608,15 @@
       "no-param-reassign": 1,
       "standard/short-names": 2,
       "standard/tests-beside-code": 1,
-      "type-checked": 1,
       "typescript/consistent-type-imports": 1,
-      "typescript/explicit-function-return-type": 4,
+      "typescript/explicit-function-return-type": 3,
       "typescript/no-base-to-string": 1,
       "typescript/no-explicit-any": 2,
-      "typescript/no-unsafe-argument": 43,
-      "typescript/no-unsafe-assignment": 46,
+      "typescript/no-unsafe-argument": 27,
+      "typescript/no-unsafe-assignment": 36,
       "typescript/no-unsafe-call": 5,
-      "typescript/no-unsafe-member-access": 84,
-      "typescript/no-unsafe-return": 3,
+      "typescript/no-unsafe-member-access": 69,
+      "typescript/no-unsafe-return": 2,
       "typescript/return-await": 1,
       "unicorn/no-array-sort": 1,
       "unicorn/no-nested-ternary": 1,
@@ -1625,10 +1624,9 @@
       "vitest/prefer-strict-boolean-matchers": 1
     },
     "cli/tests/store.test.ts": {
-      "max-lines-per-function": 22,
+      "max-lines-per-function": 21,
       "standard/short-names": 3,
       "standard/tests-beside-code": 1,
-      "type-checked": 1,
       "typescript/explicit-function-return-type": 1,
       "typescript/no-dynamic-delete": 1,
       "typescript/strict-void-return": 3,
@@ -1816,7 +1814,6 @@
       "complexity jobsOf": 8,
       "standard/no-global-state": 2,
       "typescript/explicit-function-return-type": 2,
-      "typescript/no-unnecessary-condition": 3,
       "unicorn/no-array-sort": 1
     },
     "scripts/demo.mjs": {
@@ -1828,5 +1825,5 @@
       "typescript-only": 1
     }
   },
-  "rules": "7c2d9dc28ad7"
+  "rules": "6766bdf4a0bf"
 }

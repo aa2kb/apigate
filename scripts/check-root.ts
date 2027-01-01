@@ -21,6 +21,7 @@ const ALLOWED = new Set([
   "pnpm-workspace.yaml",
   "pnpm-lock.yaml",
   "tsconfig.base.json",
+  "tsconfig.json",
   ".gitignore",
   ".gitattributes",
   ".git-blame-ignore-revs",

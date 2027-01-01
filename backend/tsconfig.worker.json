@@ -6,5 +6,6 @@
     "moduleResolution": "bundler",
     "types": ["./worker-configuration.d.ts", "vite/client", "@cloudflare/vitest-plugin/types"]
   },
-  "include": ["worker", "db", "../cli/tests"]
+  "include": ["worker", "db", "../cli/tests"],
+  "exclude": []
 }

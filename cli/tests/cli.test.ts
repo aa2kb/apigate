@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { CLI_COMMANDS } from "../../backend/worker/cli/commands";
+import { readReply } from "../../backend/worker/test/read-reply";
+import { readTeams } from "../../backend/worker/test/read-teams";
+import { replyShapes } from "../../backend/worker/test/reply-shapes";
 import { request, TEST_ORIGIN } from "../../backend/worker/test/request";
 import { signIn } from "../../backend/worker/test/sign-in";
 import { teamWithRoles } from "../../backend/worker/test/team";
@@ -8,6 +11,8 @@ import { operations, sample } from "../src/model";
 import type { OpenApiLike } from "../src/model";
 import { LOCAL_COMMANDS, runCli } from "../src/run";
 import type { Config, Io, Store } from "../src/run";
+import { newToken } from "./new-token";
+import { pickEntry } from "./pick-entry";
 
 vi.mock("../../backend/worker/email/send", async () =>
   (await import("../../backend/worker/test/fake-email")).fakeEmailModule(),
@@ -33,9 +38,9 @@ function cli(
       const url = new URL(String(input));
       const headers = Object.fromEntries(new Headers(init?.headers));
       return request(`${url.pathname}${url.search}`, {
-        method: init?.method,
+        method: init?.method ?? "GET",
         headers,
-        body: init?.body as BodyInit | undefined,
+        body: init?.body ?? null,
       });
     },
     env: { APIGATE_URL: TEST_ORIGIN, ...env },
@@ -44,7 +49,7 @@ function cli(
     readConfig: async () => store,
     writeConfig: async (s) => void (store = s),
     readFolderFile: async () => folder,
-    readFile: async (p) => files[p],
+    readFile: async (file) => pickEntry(files, file),
     writeFile: async (p, d) => void (written[p] = d),
     readStdin: async () => stdin,
   };
@@ -58,16 +63,12 @@ function cli(
     /** The saved sign-in of the default workspace. */
     config: (): Config => store.workspaces[store.defaultWorkspace ?? "default"] ?? {},
     store: () => store,
+    saved: (name: string): Config => pickEntry(store.workspaces, name),
     setStore: (s: Store) => void (store = s),
     setFolder: (text: string | undefined) => void (folder = text),
     requests: () => requests,
     written,
   };
-}
-
-async function newToken(as: string, name = "cli") {
-  return (await json(await request("/api/me/tokens", { method: "POST", as, json: { name } })))
-    .token as string;
 }
 
 describe("API parity: every operation has a command and a CLI sample", () => {
@@ -131,7 +132,7 @@ describe("the CLI against the real app", () => {
       "HTTPS origin",
     );
     expect((await c.run("me", "show", "--url", `${TEST_ORIGIN}/`)).code).toBe(0);
-    const viaApi = await json(await request("/api/teams", { as: ana.as }));
+    const viaApi = await readTeams(ana.as);
     expect((await c.run("teams", "list")).json()).toEqual(viaApi);
     const other = cli({ APIGATE_TOKEN: token });
     expect((await other.run("use", viaApi[0].id)).code).toBe(0);
@@ -150,9 +151,8 @@ describe("the CLI against the real app", () => {
 
   it("creates and revokes tokens and keys; revoked tokens stop working at once", async () => {
     const ana = await signIn("cli-bo@example.com", "Bo", "Kim");
-    const { createdTeam } = await json(
-      await request("/api/onboarding", { method: "POST", as: ana.as }),
-    );
+    const onboarding = await request("/api/onboarding", { method: "POST", as: ana.as });
+    const { createdTeam } = await readReply(onboarding, replyShapes.onboarding);
     const token = await newToken(ana.as);
     const c = cli({ APIGATE_TOKEN: token });
 
@@ -182,7 +182,7 @@ describe("the CLI against the real app", () => {
       json: { name: "x" },
     });
     expect(viaApi.status).toBe(403);
-    const apiMessage = (await json(viaApi)).error;
+    const apiMessage = (await readReply(viaApi, replyShapes.failure)).error;
     const c = cli({ APIGATE_TOKEN: memberToken });
     const res = await c.run("keys", "create", "--name", "x", "--team", t.teamId);
     expect(res.code).toBe(3);
@@ -237,12 +237,14 @@ describe("the CLI against the real app", () => {
     const image = new TextEncoder().encode(
       '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>',
     );
-    const clients = await Promise.all(
-      [t.owner, t.admin, t.member, t.outsider].map(async ({ as }) =>
-        cli({ APIGATE_TEAM: t.teamId, APIGATE_TOKEN: await newToken(as) }, { "mark.svg": image }),
-      ),
-    );
-    const [owner, admin, member, outsider] = clients;
+    const clientOf = async (as: string): Promise<ReturnType<typeof cli>> =>
+      cli({ APIGATE_TEAM: t.teamId, APIGATE_TOKEN: await newToken(as) }, { "mark.svg": image });
+    const [owner, admin, member, outsider] = await Promise.all([
+      clientOf(t.owner.as),
+      clientOf(t.admin.as),
+      clientOf(t.member.as),
+      clientOf(t.outsider.as),
+    ]);
     const id = `gw_${t.teamId.slice(3)}`;
     const save = [
       "branding",
@@ -377,7 +379,7 @@ describe("workspaces: several saved sign-ins side by side", () => {
     await request("/api/onboarding", { method: "POST", as: bo.as });
     const anaToken = await newToken(ana.as);
     const boToken = await newToken(bo.as);
-    const anaTeams = await json(await request("/api/teams", { as: ana.as }));
+    const anaTeams = await readTeams(ana.as);
     const boTeams = await json(await request("/api/teams", { as: bo.as }));
     const c = cli();
 
@@ -413,8 +415,8 @@ describe("workspaces: several saved sign-ins side by side", () => {
     // Each workspace keeps its own default team.
     c.setFolder(undefined);
     expect((await c.run("use", anaTeams[0].name, "--workspace", "acme")).code).toBe(0);
-    expect(c.store().workspaces.acme.team).toBe(anaTeams[0].id);
-    expect(c.store().workspaces.beta.team).toBeUndefined();
+    expect(c.saved("acme").team).toBe(anaTeams[0].id);
+    expect(c.saved("beta").team).toBeUndefined();
     expect((await c.run("teams", "show", "--workspace", "acme")).json().id).toBe(anaTeams[0].id);
 
     const current = (await c.run("workspaces", "current", "--workspace", "beta")).json();
@@ -437,8 +439,8 @@ describe("workspaces: several saved sign-ins side by side", () => {
     expect((await c.run("workspaces", "use", "beta")).out).toBe("Default workspace: beta\n");
     expect((await c.run("me", "show")).json().user.email).toBe("ws-bo@example.com");
     expect((await c.run("logout", "--workspace", "acme")).code).toBe(0);
-    expect(c.store().workspaces.acme.token).toBeUndefined();
-    expect(c.store().workspaces.beta.token).toBe(boToken);
+    expect(c.saved("acme").token).toBeUndefined();
+    expect(c.saved("beta").token).toBe(boToken);
     expect((await c.run("me", "show", "--workspace", "acme")).code).toBe(2);
     expect((await c.run("workspaces", "remove", "beta")).code).toBe(0);
     expect(c.store().defaultWorkspace).toBeUndefined();
@@ -449,7 +451,7 @@ describe("workspaces: several saved sign-ins side by side", () => {
     const ana = await signIn("ws-cy@example.com", "Cy", "Ws");
     await request("/api/onboarding", { method: "POST", as: ana.as });
     const token = await newToken(ana.as);
-    const teams = await json(await request("/api/teams", { as: ana.as }));
+    const teams = await readTeams(ana.as);
     const c = cli();
     await c.run("login", "--workspace", "acme", "--token", token);
     await c.run("use", teams[0].id, "--workspace", "acme");
@@ -518,7 +520,7 @@ describe("workspaces: several saved sign-ins side by side", () => {
       (await c.run("login", "--workspace", "gw", "--token", ownerToken, "--gateway-key", key)).code,
     ).toBe(0);
     expect((await c.run("login", "--workspace", "plain", "--token", ownerToken)).code).toBe(0);
-    expect(c.store().workspaces.gw.gatewayKey).toBe(key);
+    expect(c.saved("gw").gatewayKey).toBe(key);
     const withKey = await c.run(
       "call",
       "in_aaaaaaaaaaaaaaaa",
@@ -585,7 +587,7 @@ it("discovery CLI reads the same metrics, assigns only ungrouped routes and resp
     json: { connectionId: null, upstreamUrl: "https://api.acme.test/test" },
   });
   expect(created.status).toBe(201);
-  const id = (await json(created)).id;
+  const id = (await readReply(created, replyShapes.created)).id;
   const owner = cli({ APIGATE_TOKEN: await newToken(t.owner.as), APIGATE_TEAM: t.teamId });
   const member = cli({ APIGATE_TOKEN: await newToken(t.member.as), APIGATE_TEAM: t.teamId });
   fixture.endpoint = id;
@@ -657,15 +659,12 @@ it("discovery CLI reads the same metrics, assigns only ungrouped routes and resp
 it("manages endpoint identity and user profiles through the same permissions and HTTP contract", async () => {
   const t = await teamWithRoles("cli-identity");
   const base = `/api/teams/${t.teamId}`;
-  const id = (
-    await json(
-      await request(`${base}/integrations`, {
-        as: t.owner.as,
-        method: "POST",
-        json: { connectionId: null, upstreamUrl: "https://api.acme.test/test" },
-      }),
-    )
-  ).id;
+  const created = await request(`${base}/integrations`, {
+    as: t.owner.as,
+    method: "POST",
+    json: { connectionId: null, upstreamUrl: "https://api.acme.test/test" },
+  });
+  const { id } = await readReply(created, replyShapes.created);
   const owner = cli({ APIGATE_TOKEN: await newToken(t.owner.as), APIGATE_TEAM: t.teamId });
   const member = cli({ APIGATE_TOKEN: await newToken(t.member.as), APIGATE_TEAM: t.teamId });
   const { key, record } = (await owner.run("keys", "create", "--name", "Test server")).json();
