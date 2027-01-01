@@ -240,7 +240,11 @@ export type RuleContext = {
   now?: () => Date;
 };
 
-export type RuleResult = { index: number; status: "applied" | "skipped"; reason?: string };
+export type RuleResult = {
+  index: number;
+  status: "applied" | "skipped";
+  reason?: string | undefined;
+};
 
 function headerValueOf(rule: { source: RuleSource; value: string }, ctx: RuleContext): string {
   if (rule.source === "id") return ctx.requestId;

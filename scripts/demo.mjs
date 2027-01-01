@@ -29,11 +29,9 @@ if (events.length !== 3) throw new Error("Expected two requests and one key revo
 for (const event of events) {
   console.log(
     process.stdout.isTTY
-      ? "\x1b[" +
-          (event.includes("200 OK") ? "92" : event.includes("401") ? "93" : "96") +
-          "m" +
-          event +
-          "\x1b[0m"
+      ? `\u001B[${event.includes("200 OK") ? "92" : event.includes("401") ? "93" : "96"}m${
+          event
+        }\u001B[0m`
       : event,
   );
 }

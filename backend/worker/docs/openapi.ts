@@ -37,7 +37,7 @@ const camel = (command: string) =>
     .split(" ")
     .map((w, i) => {
       const c = w.replaceAll(/-(\w)/g, (_m, ch: string) => ch.toUpperCase());
-      return i ? c[0].toUpperCase() + c.slice(1) : c;
+      return i ? c.charAt(0).toUpperCase() + c.slice(1) : c;
     })
     .join("");
 

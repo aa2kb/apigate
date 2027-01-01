@@ -94,8 +94,8 @@ it("joins only verified users across endpoints and gateways, keeps field sources
     lastName: "",
     displayName: "",
   });
-  expect(p.sources).toHaveLength(4);
-  const url = `${base}/users/${p.profileId}`;
+  expect(p!.sources).toHaveLength(4);
+  const url = `${base}/users/${p!.profileId}`;
   const detail = await (await request(`${url}?errorsOnly=true`, { as })).json<any>();
   expect(detail).toMatchObject({
     requests: 2,
@@ -126,8 +126,8 @@ it("joins only verified users across endpoints and gateways, keeps field sources
   expect((await listUsers(db, cipher, teamId, { gatewayId, q: "Synthetic" })).users).toHaveLength(
     1,
   );
-  expect((await userDetail(db, cipher, teamId, p.profileId, {})).requests).toBe(3);
-  expect((await userDetail(db, cipher, teamId, p.profileId, { range: "24h" })).requests).toBe(2);
+  expect((await userDetail(db, cipher, teamId, p!.profileId, {})).requests).toBe(3);
+  expect((await userDetail(db, cipher, teamId, p!.profileId, { range: "24h" })).requests).toBe(2);
   expect((await edit(second, { ...rule, kind: "service" }, 1)).status).toBe(200);
   await call(second, headers);
   expect(
@@ -139,7 +139,7 @@ it("joins only verified users across endpoints and gateways, keeps field sources
   expect((await request(`${base}/users`, { as, method: "PATCH", json: { days: 1 } })).status).toBe(
     200,
   );
-  expect((await userDetail(db, cipher, teamId, p.profileId, {})).requests).toBe(2);
+  expect((await userDetail(db, cipher, teamId, p!.profileId, {})).requests).toBe(2);
   expect((await request(url, { as, method: "DELETE" })).status).toBe(200);
   expect((await request(url, { as })).status).toBe(404);
   expect((await list()).users).toHaveLength(2);
@@ -226,7 +226,7 @@ it("sanitizes daily independent reviews, won't infer trust or overwrite a concur
   await reviewIdentity(db, teamId, time, "fixture", ai);
   await reviewIdentity(db, teamId, time, "fixture", ai);
   expect(ai).toHaveBeenCalledTimes(1);
-  const input = String(ai.mock.calls[0][1]?.body);
+  const input = String(ai.mock.calls[0]![1]?.body);
   expect(input).toContain("x-user-id");
   for (const forbidden of ["privateValue", "password", teamId, endpointId, "Authorization"]) {
     expect(input).not.toContain(forbidden);
@@ -236,7 +236,7 @@ it("sanitizes daily independent reviews, won't infer trust or overwrite a concur
   await call(endpointId, raw);
   await call(second, raw);
   expect((await list()).users).toMatchObject([{ id: "privateValue", scopes: [{ endpointId }] }]);
-  expect(defaultGatewayId(teamId)).toBe((await list()).users[0].scopes[0].gatewayId);
+  expect(defaultGatewayId(teamId)).toBe((await list()).users[0]!.scopes[0]!.gatewayId);
 });
 
 it("isolates identical IDs in two teams and attributes calls on two real gateway hosts", async () => {
@@ -273,12 +273,12 @@ it("isolates identical IDs in two teams and attributes calls on two real gateway
   ).toBe(200);
   const alice = (await a.list()).users[0];
   const bob = (await b.list()).users[0];
-  expect(alice.scopes).toHaveLength(2);
-  expect(bob.scopes).toHaveLength(1);
-  expect(alice.profileId).not.toEqual(bob.profileId);
-  expect((await request(`${a.base}/users/${bob.profileId}`, { as, method: "DELETE" })).status).toBe(
-    404,
-  );
+  expect(alice!.scopes).toHaveLength(2);
+  expect(bob!.scopes).toHaveLength(1);
+  expect(alice!.profileId).not.toEqual(bob!.profileId);
+  expect(
+    (await request(`${a.base}/users/${bob!.profileId}`, { as, method: "DELETE" })).status,
+  ).toBe(404);
   expect((await b.list()).users).toHaveLength(1);
   expect(
     (
@@ -312,7 +312,7 @@ it("caps the daily batch at eight endpoints and keeps competing stable IDs unide
     }),
   );
   await reviewIdentity(db, teamId, Date.now(), "fixture", ai);
-  const batch = JSON.parse(JSON.parse(String(ai.mock.calls[0][1]?.body)).messages[1].content);
+  const batch = JSON.parse(JSON.parse(String(ai.mock.calls[0]![1]?.body)).messages[1]!.content);
   expect(batch).toHaveLength(8);
   for (const id of ids) await call(id, { "x-user-id": "trusted-user" });
   expect((await list()).users).toHaveLength(0);

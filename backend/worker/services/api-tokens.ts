@@ -6,6 +6,7 @@ import type { ApiToken, User } from "../../db/schema";
 import { badRequest, HttpError, notFound } from "../lib/errors";
 import { sha256Hex } from "../lib/hash";
 import { newId, randomSecret } from "../lib/ids";
+import { requirePresent } from "../lib/require-present";
 import { MINUTE, now } from "../lib/time";
 
 export const TOKEN_PREFIX = "apt_";
@@ -43,7 +44,7 @@ export async function createApiToken(
         expiresAt: input.expiresAt,
       })
       .returning();
-    return { token, record };
+    return { token, record: requirePresent(record, "new token") };
   });
 }
 

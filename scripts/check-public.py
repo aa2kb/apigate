@@ -1,6 +1,6 @@
 """Check the Git index before publication. Do not rely on local ignore rules."""
 from pathlib import Path
-import hashlib, json, re, subprocess, sys
+import hashlib, re, subprocess, sys
 
 def digest(b):
     return hashlib.sha256(b).hexdigest()
@@ -23,8 +23,14 @@ def denied(b, path, forbidden):
         return True
     return (b"\x00" in b and path not in (b".github/assets/inventory.gif", b".github/assets/inventory.png"))
 
+
+def review_list(files: dict[str, str]) -> str:
+    """Write the whole review list in the format of `shasum -a 256`, sorted by path."""
+    return "".join(f"{files[path]}  {path}\n" for path in sorted(files))
+
+
 def main():
-    policy = Path(".github/reviewed.json")
+    policy = Path(".github/reviewed.sha256")
     forbidden = set(Path(".github/blocked.sha256").read_text().splitlines())
     if len(forbidden) < 200 or not all(re.fullmatch("[0-9a-f]{64}", h) for h in forbidden):
         raise SystemExit("Incomplete registry fingerprints")
@@ -36,6 +42,8 @@ def main():
         mode,oid,stage = header.split()
         if mode not in (b"100644",b"100755") or stage != b"0":
             raise SystemExit("Unexpected link or index conflict")
+        if re.search(rb"[\x00-\x1f\x7f]", path):
+            raise SystemExit("Control character in a file name: "+repr(path))
         data = subprocess.check_output(["git","cat-file","blob",oid])
         if path.startswith(b"frontend/") and path != b"frontend/README.md":
             if forbidden.intersection((digest(data), normalized(data))):
@@ -50,9 +58,9 @@ def main():
         import runpy
         runpy.run_path("scripts/check-console.py")["check"](compiled)
     if sys.argv[1:]==["--record-review"]:
-        policy.write_text(json.dumps(files,indent=2,sort_keys=True)+"\n")
-    elif files != json.loads(policy.read_text()):
-        raise SystemExit("Files differ from the reviewed set. Check provenance and update the review manifest.")
+        policy.write_bytes(review_list(files).encode())
+    elif policy.read_bytes() != review_list(files).encode():
+        raise SystemExit("Files differ from the reviewed set. Check provenance and update the review list.")
     print("Paid UI check passed for",len(files),"reviewed files and",len(forbidden),"blocked fingerprints")
 
 if __name__=="__main__":

@@ -427,7 +427,7 @@ describe("endpoint customization: saved credentials", () => {
     await request(`${b.router}/x`, { as: b.as });
     expect(received[0]!.headers.authorization).toBe("Bearer tok_abc");
     const decoded = new TextDecoder().decode(
-      Uint8Array.from(atob(received[1]!.headers.authorization.replace("Basic ", "")), (c) =>
+      Uint8Array.from(atob(received[1]!.headers.authorization!.replace("Basic ", "")), (c) =>
         c.charCodeAt(0),
       ),
     );

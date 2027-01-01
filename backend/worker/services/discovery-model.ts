@@ -66,13 +66,12 @@ const resources = new Set(
   ),
 );
 function pattern(path: string): Family | undefined {
-  const match = /^(\/(?:api\/)?(?:v\d+\/)?([a-z]+))(?:\/|$)/.exec(path);
-  if (!match || !resources.has(match[2])) return;
-  const word = match[2];
+  const [, prefix, word] = /^(\/(?:api\/)?(?:v\d+\/)?([a-z]+))(?:\/|$)/.exec(path) ?? [];
+  if (!prefix || !word || !resources.has(word)) return undefined;
   return {
-    id: match[1],
-    prefix: match[1],
-    name: word === "messages" ? "Messaging" : word[0].toUpperCase() + word.slice(1),
+    id: prefix,
+    prefix,
+    name: word === "messages" ? "Messaging" : word.charAt(0).toUpperCase() + word.slice(1),
   };
 }
 

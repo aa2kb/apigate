@@ -159,7 +159,7 @@ export function compileRule(def: Pick<RuleDef, "kind" | "pattern">): Compiled {
 
 function matchSegments(path: string, tests: ((value: string) => boolean)[]) {
   const values = segmentsOf(path);
-  return values.length === tests.length && tests.every((test, i) => test(values[i]));
+  return values.length === tests.length && values.every((value, i) => tests[i]?.(value));
 }
 
 function compileRegex(pattern: string): Compiled {
@@ -301,16 +301,17 @@ function numericHint(pattern: string, matchedPaths: string[]): Preview["numericH
   const out: string[] = [];
   let hinted = false;
   for (let i = 0; i < parts.length; i++) {
-    const part = parts[i];
+    const part = parts[i] ?? "";
     if (part !== "*" && !NAME_PART.test(part)) {
       out.push(part);
       continue;
     }
-    const values = new Set(matchedPaths.map((p) => segmentsOf(p)[i]));
+    const values = new Set(matchedPaths.map((p) => segmentsOf(p)[i] ?? ""));
     const words = [...values].filter(isRouteWord);
     const rest = [...values].filter((v) => !isRouteWord(v));
-    if (words.length === 0 || rest.length === 0 || !rest.every((v) => /^\d{1,99}$/.test(v)))
+    if (words.length === 0 || rest.length === 0 || !rest.every((v) => /^\d{1,99}$/.test(v))) {
       return null;
+    }
     const longest = Math.max(...rest.map((v) => v.length));
     out.push(`[0-9]{1,${Math.min(99, Math.max(longest, 1))}}`);
     hinted = true;
@@ -336,11 +337,11 @@ export function inferFromSamples(
     paths.length < 3 ||
     paths.length > 5 ||
     !paths.every(validPath) ||
-    tokens.some((t) => t.length !== tokens[0].length)
+    tokens.some((t) => t.length !== tokens[0]?.length)
   ) {
     return { ok: false, error: "Use 3 to 5 different paths with the same number of segments." };
   }
-  const segments = tokens[0].map((text, i) => ({
+  const segments = (tokens[0] ?? []).map((text, i) => ({
     text,
     variable: tokens.some((t) => t[i] !== text),
   }));

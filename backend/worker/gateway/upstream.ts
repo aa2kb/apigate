@@ -91,7 +91,7 @@ export async function callUpstream(call: UpstreamCall): Promise<Response> {
       headers,
       body: call.body,
       redirect: "manual",
-      signal: controller?.signal,
+      signal: controller?.signal ?? null,
     });
   } catch (error) {
     if (controller?.signal.aborted) throw new UpstreamTimeout("The upstream didn't answer in time");

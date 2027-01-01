@@ -61,7 +61,7 @@ export default async function setup() {
     !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
     url.search
   ) {
-    throw Error("Expected a disposable local database");
+    throw new Error("Expected a disposable local database");
   }
   const stop = process.env.TEST_POSTGRES_URL ? undefined : startCluster(url);
   url.pathname = "/postgres";

@@ -83,7 +83,7 @@ describe("parity: gateway", () => {
       headers: { ...dropped, "x-custom": "kept" },
     });
     expect(res.status).toBe(200);
-    const sent = apiCalls()[0].headers;
+    const sent = apiCalls()[0]!.headers;
     for (const name of [...Object.keys(dropped), "origin"]) {
       expect(sent[name], name).toBeUndefined();
     }

@@ -1,13 +1,8 @@
 {
-  "extends": "../tsconfig.base.json",
+  "extends": ["../tsconfig.base.json", "../scripts/lint/tsconfig.strict.json"],
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.tsbuildinfo",
-    "types": [
-      "node"
-    ]
+    "types": ["node"]
   },
-  "include": [
-    "src",
-    "scripts"
-  ]
+  "include": ["src", "scripts"]
 }

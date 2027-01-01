@@ -106,7 +106,12 @@ export async function listUsers(
   db: Db,
   cipher: Cipher,
   teamId: string,
-  query: { gatewayId?: string; integrationId?: string; q?: string; offset?: number },
+  query: {
+    gatewayId?: string | undefined;
+    integrationId?: string | undefined;
+    q?: string | undefined;
+    offset?: number | undefined;
+  },
   time = Date.now(),
 ): Promise<Directory> {
   const days = await retention(db, teamId);
@@ -147,10 +152,10 @@ export async function listUsers(
   };
 }
 type Filters = {
-  range?: string;
-  errorsOnly?: string;
-  offset?: number;
-  section?: "profile" | "totals" | "trend" | "activity";
+  range?: string | undefined;
+  errorsOnly?: string | undefined;
+  offset?: number | undefined;
+  section?: "profile" | "totals" | "trend" | "activity" | undefined;
 };
 type Projection = Partial<Detail> & { days: number; next?: number | null };
 export function userDetail(
@@ -282,6 +287,7 @@ function makeTrend(
   }));
   for (const p of points) {
     const b = trend[Math.min(size - 1, p.bucket)];
+    if (!b) continue;
     b.count += p.count;
     b.errors += p.errors;
   }

@@ -53,7 +53,7 @@ describe("Backend read-only window", () => {
       ["GET", "/tm_example/co_example/api/callback?code=x"],
       ["HEAD", "/a/b/api/callback"],
       ["GET", "/a/b/api/router/path"],
-    ]) {
+    ] as [string, string][]) {
       unavailable(await paused(path, method));
     }
     expect((await paused("/api/health")).status).toBe(200);
@@ -256,7 +256,7 @@ it("serves every GET, returning onboarding and previews without changing any tab
   const aliases: Record<string, string> = {
     "/api/avatars/:userId/:file": avatar.imageUrl,
     "/api/logos/:file": logo.logoUrl,
-    "/api/branding/:brandId": `/api/branding/${brand.publicId}`,
+    "/api/branding/:brandId": `/api/branding/${brand!.publicId}`,
   };
   const values: Record<string, string> = {
     teamId: team.id,
@@ -273,7 +273,7 @@ it("serves every GET, returning onboarding and previews without changing any tab
           authorization: path.includes("/api/router") ? `Bearer ${key}` : as,
           "content-type": "application/json",
         },
-        body: post ? JSON.stringify(post) : undefined,
+        body: post ? JSON.stringify(post) : null,
       }),
       bindings,
       ctx,
@@ -327,6 +327,6 @@ it("refuses mutating SQL even when issued through a read handler", async () => {
 
   await expect(guarded.transaction(async (tx) => tx.delete(users))).rejects.toThrow();
   const check = await guarded.execute(sql`select current_setting('transaction_read_only') as mode`);
-  expect(check.rows[0].mode).toBe("on");
+  expect(check.rows[0]!.mode).toBe("on");
   expect(await snapshot()).toEqual(before);
 });

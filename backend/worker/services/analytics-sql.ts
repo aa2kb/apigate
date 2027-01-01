@@ -19,8 +19,16 @@ export const STATUS_CLASSES = ["2xx", "3xx", "4xx", "5xx"] as const;
 export type StatusClass = (typeof STATUS_CLASSES)[number];
 
 /** Which calls: a team, optionally one integration. */
-export type Scope = { teamId: string; gatewayId?: string; integrationId?: string | null };
-export type LogFilter = { status?: StatusClass; method?: HttpMethod; q?: string };
+export type Scope = {
+  teamId: string;
+  gatewayId?: string | undefined;
+  integrationId?: string | null | undefined;
+};
+export type LogFilter = {
+  status?: StatusClass | undefined;
+  method?: HttpMethod | undefined;
+  q?: string | undefined;
+};
 
 /** Characters allowed in a path search; everything inlined into SQL is validated. */
 export const PATH_SEARCH = /^[A-Za-z0-9/_\-.~:@{}]{0,200}$/;

@@ -7,7 +7,7 @@ import { MINUTE, now } from "../lib/time";
 
 /** "First Last", falling back to the email's local part. */
 export function displayName(user: Pick<User, "firstName" | "lastName" | "email">): string {
-  return `${user.firstName} ${user.lastName}`.trim() || user.email.split("@")[0];
+  return `${user.firstName} ${user.lastName}`.trim() || user.email.replace(/@.*$/s, "");
 }
 
 export function findUserById(db: Db, id: string): Promise<User | undefined> {

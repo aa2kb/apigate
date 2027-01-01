@@ -38,7 +38,7 @@ export async function request(
   const ctx = createExecutionContext();
   const origin = init?.host ? `http://${init.host}:5188` : TEST_ORIGIN;
   const res = await forwardToExistingApp(
-    new Request(`${origin}${path}`, { ...init, headers, body }),
+    new Request(`${origin}${path}`, { ...init, headers, body: body ?? null }),
     env,
     ctx,
   );

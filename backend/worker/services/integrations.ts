@@ -1,4 +1,3 @@
-/** Endpoints: a gateway URL (in_…) that forwards to an upstream URL, with or without a connection. The table is still called integrations. */
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 
 import type { Db } from "../../db/client";
@@ -6,6 +5,8 @@ import { gatewayEndpoints, connections, integrations } from "../../db/schema";
 import type { Connection, Integration } from "../../db/schema";
 import { badRequest, conflict, notFound } from "../lib/errors";
 import { defaultGatewayId, newId } from "../lib/ids";
+/** Endpoints: a gateway URL (in_…) that forwards to an upstream URL, with or without a connection. The table is still called integrations. */
+import { requirePresent } from "../lib/require-present";
 import { now } from "../lib/time";
 import { normalizeTransform, parseStoredTransform, validateTransform } from "../lib/transform";
 import type { Transform } from "../lib/transform";
@@ -22,26 +23,26 @@ export const RATE_LIMIT_MAX = 100_000;
 export const ORIGINS_MAX = 20;
 
 export type EndpointSettings = {
-  routeMethod?: RouteMethod;
+  routeMethod?: RouteMethod | undefined;
   /** Path on the team's domain, e.g. "/invoices"; null or "/" = none. */
-  routePath?: string | null;
-  timeoutSeconds?: number;
-  rateLimitPerMinute?: number;
-  allowedOrigins?: string[];
-  logRequests?: boolean;
+  routePath?: string | null | undefined;
+  timeoutSeconds?: number | undefined;
+  rateLimitPerMinute?: number | undefined;
+  allowedOrigins?: string[] | undefined;
+  logRequests?: boolean | undefined;
   /** Header and JSON rules for both directions; replaces all rules when given. */
-  transform?: Transform;
+  transform?: Transform | undefined;
 };
 
 export type EndpointInput = EndpointSettings & {
-  name?: string;
+  name?: string | undefined;
   upstreamUrl: string;
-  connectionId?: string | null;
+  connectionId?: string | null | undefined;
 };
 export type EndpointPatch = EndpointSettings & {
-  name?: string;
-  upstreamUrl?: string;
-  connectionId?: string | null;
+  name?: string | undefined;
+  upstreamUrl?: string | undefined;
+  connectionId?: string | null | undefined;
 };
 
 /** Public shape of an endpoint (never includes secrets or tokens). */
@@ -332,7 +333,7 @@ export async function createIntegration(
         ...(transform && { transform }),
       })
       .returning();
-    return row;
+    return requirePresent(row, "new endpoint");
   } catch (error) {
     if (/Gateway route conflict|duplicate key/i.test(String((error as Error)?.cause ?? error))) {
       throw conflict("This method and gateway path are already in use.");
@@ -430,6 +431,7 @@ export async function updateIntegration(
       })
       .where(eq(integrations.id, current.id))
       .returning();
+    if (!row) throw notFound("Endpoint");
     return row;
   } catch (error) {
     if (/Gateway route conflict|duplicate key/i.test(String((error as Error)?.cause ?? error))) {

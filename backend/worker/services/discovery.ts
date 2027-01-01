@@ -3,6 +3,7 @@ import { and, eq, gt, sql } from "drizzle-orm";
 import type { Db } from "../../db/client";
 import { discovery, integrations } from "../../db/schema";
 import { badRequest, conflict, notFound, HttpError } from "../lib/errors";
+import { requirePresent } from "../lib/require-present";
 import type { Bindings } from "../types";
 import { runSql } from "./analytics";
 import { discoverySql, hierarchy, initial, matches, remember, ROW_LIMIT } from "./discovery-model";
@@ -53,8 +54,8 @@ export async function save(db: Db, snapshot: Snapshot) {
   snapshot.revision++;
 }
 
-type Scope = { integrationId?: string; gatewayId?: string };
-type Page = { limit: number; cursor?: string };
+type Scope = { integrationId?: string | undefined; gatewayId?: string | undefined };
+type Page = { limit: number; cursor?: string | undefined };
 
 async function readEndpoints(db: Db, teamId: string, scope: Scope & Partial<Page>) {
   const query = db
@@ -99,7 +100,8 @@ export async function groupPage(db: Db, env: Bindings, teamId: string, query: Sc
   if (query.integrationId && query.cursor && query.integrationId <= query.cursor) {
     endpoints.length = 0;
   }
-  const nextCursor = endpoints.length > query.limit ? endpoints[query.limit - 1].id : null;
+  const nextCursor =
+    endpoints.length > query.limit ? (endpoints[query.limit - 1]?.id ?? null) : null;
   const groups = await groupMetrics(
     env,
     snapshot,
@@ -135,7 +137,7 @@ async function groupMetrics(
 
 export type Edit =
   | { enabled: boolean }
-  | { integrationId: string; name: string; prefix: string; includeExisting?: boolean }
+  | { integrationId: string; name: string; prefix: string; includeExisting?: boolean | undefined }
   | { integrationId: string; groupId: string; routeIds: string[] };
 export function change(state: Decisions, tree: Tree, edit: Edit) {
   if (state.review.status === "Running") state.review.status = "Interrupted";
@@ -146,7 +148,7 @@ export function change(state: Decisions, tree: Tree, edit: Edit) {
   }
   const endpoint = tree.find((e) => e.id === edit.integrationId);
   if (!endpoint) throw notFound("Endpoint");
-  const d = state.endpoints[endpoint.id];
+  const d = requirePresent(state.endpoints[endpoint.id], "endpoint decisions");
   if ("prefix" in edit) {
     const prefix = edit.prefix.replace(/\/+$/, "");
     if (

@@ -38,6 +38,7 @@ export function mountDocs(app: OpenAPIHono<AppEnv>) {
       return c.redirect(`${publicOrigin(c.env.PUBLIC_URL)}${pathname}${search}`, 301);
     }
     await next();
+    return undefined;
   };
   app.get(DOCS_PATH, toApex);
   app.get(`${DOCS_PATH}/*`, toApex);

@@ -124,7 +124,8 @@ export async function removeMember(
         ),
       )
       .returning({ role: teamMembers.role });
-    if (removed.length === 0) throw await refused(tx, teamId, userId, byAdmin);
-    return removed[0].role;
+    const [member] = removed;
+    if (!member) throw await refused(tx, teamId, userId, byAdmin);
+    return member.role;
   });
 }

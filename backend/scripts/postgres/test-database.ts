@@ -10,7 +10,7 @@ export function testDatabase() {
     input.search ||
     input.hash
   ) {
-    throw Error("Use a loopback postgres:// URL without query options for tests.");
+    throw new Error("Use a loopback postgres:// URL without query options for tests.");
   }
   if (!local) {
     input.hostname = "127.0.0.1";

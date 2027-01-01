@@ -1,14 +1,9 @@
 {
+  "extends": ["../scripts/lint/tsconfig.strict.json"],
   "files": [],
   "references": [
-    {
-      "path": "./tsconfig.node.json"
-    },
-    {
-      "path": "./tsconfig.worker.json"
-    },
-    {
-      "path": "./tsconfig.void.json"
-    }
+    { "path": "./tsconfig.node.json" },
+    { "path": "./tsconfig.worker.json" },
+    { "path": "./tsconfig.void.json" }
   ]
 }

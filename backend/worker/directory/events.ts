@@ -79,14 +79,14 @@ export async function applyEvent(env: Bindings, event: GatewayEvent) {
     typeof event.data !== "string" ||
     event.data.length > 32_000
   ) {
-    throw Error("Unexpected event");
+    throw new Error("Unexpected event");
   }
   const [purpose, id, input] = JSON.parse(await (await getCipher(env)).decrypt(event.data));
   if (purpose !== "activity-v1" || id !== event.id) throw new Error("Mismatched gateway event");
   const { teamId, endpointId, gatewayId, keyId, connectionId, at, identity, ms, status } =
     activity.parse(input);
   if (at < Date.now() - 30 * 86_400_000 || at > Date.now() + 60_000) {
-    throw Error("Invalid event time");
+    throw new Error("Invalid event time");
   }
 
   // The unique receipt serializes duplicate deliveries. A rollback also releases the receipt.

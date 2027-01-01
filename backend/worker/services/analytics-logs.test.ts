@@ -81,6 +81,6 @@ describe("request logs", () => {
     expect(logs.entries).toHaveLength(6);
     expect(logs.volume.reduce((n, b) => n + b.requests, 0)).toBe(8);
     expect(logs.entries.reduce((n, e) => n + e.calls, 0)).toBe(8);
-    expect(toLogEntry({ ...rows[0], calls: undefined }).calls).toBe(1);
+    expect(toLogEntry({ ...rows[0]!, calls: undefined }).calls).toBe(1);
   });
 });

@@ -5,7 +5,12 @@
  */
 
 /** One saved sign-in. */
-export type Config = { url?: string; token?: string; team?: string; gatewayKey?: string };
+export type Config = {
+  url?: string;
+  token?: string | undefined;
+  team?: string;
+  gatewayKey?: string;
+};
 
 /** Everything in `config.yaml`. */
 export type Store = { defaultWorkspace?: string; workspaces: Record<string, Config> };
@@ -72,9 +77,8 @@ function key(text: string, line: number): string {
 /** Parses block mappings whose leaves are strings. Anything else (lists, tabs, odd indentation) is an error. */
 function parseTree(text: string): Tree {
   const root: Tree = {};
-  const stack: { indent: number; childIndent?: number; node: Tree }[] = [
-    { indent: -1, node: root },
-  ];
+  const top: { indent: number; childIndent?: number; node: Tree } = { indent: -1, node: root };
+  const stack = [top];
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
   lines.forEach((raw, i) => {
     const n = i + 1;
@@ -84,13 +88,13 @@ function parseTree(text: string): Tree {
     const body = raw.trimStart();
     const m = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s:#"'-][^:#]*?)\s*:(?:\s+(.*))?$/.exec(body);
     if (!m) throw new StoreError(`line ${n}: expected "name: value"`);
-    while (stack.length > 1 && stack[stack.length - 1].indent >= indent) stack.pop();
-    const parent = stack[stack.length - 1];
+    while (stack.length > 1 && (stack.at(-1)?.indent ?? -1) >= indent) stack.pop();
+    const parent = stack.at(-1) ?? top;
     if (parent.childIndent === undefined) parent.childIndent = indent;
     else if (parent.childIndent !== indent) {
       throw new StoreError(`line ${n}: unexpected indentation`);
     }
-    const name = key(m[1], n);
+    const name = key(m[1] ?? "", n);
     if (Object.hasOwn(parent.node, name)) {
       throw new StoreError(`line ${n}: "${name}" appears twice`);
     }
@@ -150,7 +154,7 @@ export function formatStore(store: Store): string {
   else lines.push("workspaces:");
   for (const name of names) {
     if (!validName(name)) throw new StoreError(`"${name}" is not a valid workspace name`);
-    const config = store.workspaces[name];
+    const config = store.workspaces[name] ?? {};
     const fields = FIELD_ORDER.filter((f) => typeof config[f] === "string" && config[f] !== "");
     if (fields.length === 0) {
       lines.push(`  ${name}: {}`);

@@ -13,6 +13,7 @@ import {
   validateName,
 } from "../lib/path-groups";
 import type { GroupRule, Preview, RuleDef, RuleKind, RuleMethod } from "../lib/path-groups";
+import { requirePresent } from "../lib/require-present";
 import { DAY, now } from "../lib/time";
 import { runSql } from "./analytics";
 import type { AnalyticsEnv } from "./analytics";
@@ -49,8 +50,8 @@ export async function listPathGroups(db: Db, teamId: string): Promise<PathGroupR
 /** Reads the one rule a request body describes (pattern or regex) and checks that it is supported. */
 export function ruleFromBody(body: {
   method: RuleMethod;
-  pattern?: string;
-  regex?: string;
+  pattern?: string | undefined;
+  regex?: string | undefined;
 }): RuleDef {
   const kind: RuleKind = body.regex === undefined ? "pattern" : "regex";
   const pattern = (body.regex ?? body.pattern ?? "").trim();
@@ -61,7 +62,13 @@ export function ruleFromBody(body: {
 
 export async function createPathGroup(
   db: Db,
-  input: { teamId: string; createdBy: string; name: string; rule: RuleDef; regroupDays?: number },
+  input: {
+    teamId: string;
+    createdBy: string;
+    name: string;
+    rule: RuleDef;
+    regroupDays?: number | undefined;
+  },
 ): Promise<PathGroupRow> {
   const nameError = validateName(input.name);
   if (nameError) throw badRequest(nameError);
@@ -94,7 +101,7 @@ export async function createPathGroup(
       createdAt,
     })
     .returning();
-  return row;
+  return requirePresent(row, "new group");
 }
 
 export async function deletePathGroup(

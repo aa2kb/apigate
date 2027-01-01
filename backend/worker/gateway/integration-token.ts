@@ -79,7 +79,7 @@ export class IntegrationToken extends DurableObject<Bindings> {
     });
   }
 
-  async alarm() {
+  override async alarm() {
     await this.publishDirectory(false);
   }
 

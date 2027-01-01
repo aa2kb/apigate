@@ -112,7 +112,11 @@ export async function network(db: Db, teamId: string, base: string, id?: string)
   };
 }
 
-type Change = { name?: string; endpointIds?: string[]; keyIds?: string[] };
+type Change = {
+  name?: string | undefined;
+  endpointIds?: string[] | undefined;
+  keyIds?: string[] | undefined;
+};
 type Item = PromiseLike<unknown>;
 type Batch = [Item, ...Item[]];
 

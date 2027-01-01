@@ -7,7 +7,7 @@ const bytes = (...sizes: number[]) => {
   return new ReadableStream<Uint8Array>({
     pull(controller) {
       if (i >= sizes.length) return void controller.close();
-      controller.enqueue(new Uint8Array(sizes[i++]));
+      controller.enqueue(new Uint8Array(sizes[i++]!));
     },
   });
 };

@@ -147,7 +147,7 @@ export function toApiStats(
       g.errors += Number(r.errors);
       g.duration += Number(r.duration_sum);
       const i = indexOf.get(t);
-      if (i !== undefined) g.series[i] += requests;
+      if (i !== undefined) g.series[i] = (g.series[i] ?? 0) + requests;
       addP95(g, path, p95, requests);
       if (t > newestAt) {
         newestAt = t;

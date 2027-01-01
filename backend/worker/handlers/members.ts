@@ -4,6 +4,7 @@ import { sendEmailLater } from "../email/send";
 import { invitationEmail } from "../email/templates";
 import { isEmailAllowed, toEmailPolicy } from "../lib/email-policy";
 import { badRequest, forbidden } from "../lib/errors";
+import { requirePresent } from "../lib/require-present";
 import { appOrigin } from "../lib/urls";
 import type * as routes from "../routes";
 import { recordAudit } from "../services/audit";
@@ -99,7 +100,7 @@ export const inviteMember: RouteHandler<typeof routes.inviteMember, AppEnv> = as
   const [view] = (await invitations.listTeamInvitations(db, team.id)).filter(
     (i) => i.id === invitation.id,
   );
-  return c.json(invitationDto(view), 201);
+  return c.json(invitationDto(requirePresent(view, "invitation")), 201);
 };
 
 export const revokeInvitation: RouteHandler<typeof routes.revokeInvitation, AppEnv> = async (c) => {

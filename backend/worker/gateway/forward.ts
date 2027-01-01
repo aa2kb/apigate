@@ -375,7 +375,7 @@ async function forward(
       headers: sent,
       body,
       timeoutMs,
-      auth: provider && ctx && accessToken ? { provider, ctx, accessToken } : undefined,
+      ...(provider && ctx && accessToken && { auth: { provider, ctx, accessToken } }),
     });
   };
 

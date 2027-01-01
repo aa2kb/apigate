@@ -45,9 +45,9 @@ export type Field = {
   kind: FieldKind;
   required: boolean;
   nullable: boolean;
-  description?: string;
+  description?: string | undefined;
   example?: unknown;
-  choices?: string[];
+  choices?: string[] | undefined;
 };
 export type Operation = {
   command: string[];
@@ -149,7 +149,7 @@ export function operations(doc: OpenApiLike): Operation[] {
       const command = op?.["x-cli"]?.command;
       if (!op || !command) continue;
       const params = op.parameters ?? [];
-      const pathParams = [...path.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+      const pathParams = [...path.matchAll(/\{(\w+)\}/g)].map(([, name = ""]) => name);
       const byName = (n: string) => params.find((p) => p.in === "path" && p.name === n);
       const teamParam = byName("teamId");
       const content = op.requestBody?.content ?? {};

@@ -1,4 +1,3 @@
-/** Custom domains of a team: add, check, make primary, remove (docs/team-domains.md). */
 import { and, asc, count, eq, lt, ne } from "drizzle-orm";
 
 import { transaction } from "../../db/client";
@@ -8,6 +7,8 @@ import type { Team, TeamDomain } from "../../db/schema";
 import { badRequest, conflict, notFound } from "../lib/errors";
 import { customHostnameProblem, normalizeHostname } from "../lib/hostnames";
 import { defaultGatewayId, newId } from "../lib/ids";
+/** Custom domains of a team: add, check, make primary, remove (docs/team-domains.md). */
+import { requirePresent } from "../lib/require-present";
 import { DAY, now } from "../lib/time";
 import type { SaasClient, SaasHostname } from "./cloudflare-saas";
 
@@ -62,11 +63,11 @@ async function assertCanAdd(
   });
   if (existing?.status === "failed") await removeDomain(db, saas, existing);
   else if (existing) throw conflict("This domain is already added");
-  const [{ n }] = await db
+  const [total] = await db
     .select({ n: count() })
     .from(teamDomains)
     .where(eq(teamDomains.teamId, teamId));
-  if (n >= MAX_CUSTOM_DOMAINS) {
+  if (requirePresent(total, "domain count").n >= MAX_CUSTOM_DOMAINS) {
     throw conflict(`A team can have up to ${MAX_CUSTOM_DOMAINS} custom domains`);
   }
 }
@@ -97,7 +98,7 @@ export async function addDomain(
         createdAt: t,
       })
       .returning();
-    return row;
+    return requirePresent(row, "new domain");
   } catch (error) {
     await saas.remove(cf.id).catch(() => undefined);
     throw error;
@@ -136,6 +137,7 @@ export async function refreshDomain(
     .set({ ...fields, isPrimary })
     .where(eq(teamDomains.id, domain.id))
     .returning();
+  if (!row) throw notFound("Domain");
   return row;
 }
 

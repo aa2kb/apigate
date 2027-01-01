@@ -345,7 +345,7 @@ describe("router", () => {
       cookie: null,
     });
     const call = upstream.state.calls.at(-1)!;
-    expect(upstream.state.validAccess.has(call.headers.authorization.replace("Bearer ", ""))).toBe(
+    expect(upstream.state.validAccess.has(call.headers.authorization!.replace("Bearer ", ""))).toBe(
       true,
     );
     expect(call.headers[ACME.apiKeyHeader]).toBe("key123");

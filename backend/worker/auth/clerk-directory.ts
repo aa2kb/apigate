@@ -47,7 +47,7 @@ async function read(secret: string, path: string, single = false): Promise<unkno
   const response = await fetch(request);
   if (single && response.status === 404) {
     const body = (await response.json()) as { errors?: { code: string }[] };
-    if (body.errors?.length === 1 && body.errors[0].code === "resource_not_found") return null;
+    if (body.errors?.length === 1 && body.errors[0]?.code === "resource_not_found") return null;
   }
   if (response.status !== 200) throw new Error("Directory unavailable");
   return response.json();
@@ -74,7 +74,7 @@ export async function readDirectory(secret: string, instance: string) {
   for (let offset = 0; offset < count; offset += 100) {
     const page = await read(secret, `users?order_by=%2Bcreated_at&limit=100&offset=${offset}`);
     if (!Array.isArray(page) || page.length !== Math.min(100, count - offset)) {
-      throw Error("Incomplete directory");
+      throw new Error("Incomplete directory");
     }
     for (const raw of page) {
       const user = clerkProfile(raw);
@@ -82,7 +82,7 @@ export async function readDirectory(secret: string, instance: string) {
     }
   }
   if (profiles.size !== count || (await size()) !== count) {
-    throw Error("Directory changed during scan");
+    throw new Error("Directory changed during scan");
   }
   return profiles;
 }

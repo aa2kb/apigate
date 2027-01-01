@@ -80,8 +80,8 @@ export async function reviewIdentity(
       try {
         const res = await fetcher("https://api.openai.com/v1/chat/completions", {
           method: "POST",
-          signal: AbortSignal.timeout(15000),
-          headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(15_000),
+          headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
           body: JSON.stringify({
             model: AI_MODEL,
             max_completion_tokens: 600,
@@ -97,15 +97,16 @@ export async function reviewIdentity(
             ],
           }),
         });
-        if (!res.ok) throw Error();
+        if (!res.ok) throw new Error();
         const answer = await res.json<{ choices: { message: { content: string } }[] }>();
-        const parsed = JSON.parse(answer.choices[0].message.content).approved;
+        const parsed = JSON.parse(answer.choices[0]?.message.content ?? "").approved;
         if (
           !Array.isArray(parsed) ||
           parsed.length !== batch.length ||
           !parsed.every((a) => Array.isArray(a) && a.every(Number.isInteger))
-        )
-          throw Error();
+        ) {
+          throw new Error();
+        }
         votes = parsed;
         status = "AI reviewed";
       } catch {
@@ -123,8 +124,8 @@ export async function reviewIdentity(
         changes.push(`Ambiguous · ${field}`);
         continue;
       }
-      if (matches.length !== 1 || fields[field]) continue;
-      const choice = matches[0];
+      const [choice] = matches;
+      if (!choice || matches.length !== 1 || fields[field]) continue;
       const verified = choice.mapping.from === "jwt" || choice.count >= 5;
       const approved =
         field !== "id" &&

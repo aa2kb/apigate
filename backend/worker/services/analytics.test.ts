@@ -54,7 +54,7 @@ describe("analytics", () => {
       ["in_b", 5],
       ["in_a", 3],
     ]);
-    expect(a.integrations[1].requests.slice(-2)).toEqual([2, 1]);
+    expect(a.integrations[1]!.requests.slice(-2)).toEqual([2, 1]);
   });
 
   it("returns empty data without credentials and queries the SQL API with them", async () => {
@@ -70,7 +70,7 @@ describe("analytics", () => {
       fetcher,
     );
     expect(a.available).toBe(true);
-    const [url, init] = fetcher.mock.calls[0];
+    const [url, init] = fetcher.mock.calls[0]!;
     expect(url).toBe("https://api.cloudflare.com/client/v4/accounts/acc/analytics_engine/sql");
     expect(init.headers.Authorization).toBe("Bearer tok");
     expect(init.body).toContain(`blob1 = '${TEAM}'`);
@@ -104,10 +104,10 @@ it("attributes history to the default only and counts a shared endpoint once per
     [partner, 3],
   ]);
   expect(totals.totals.requests).toBe(6);
-  expect(totals.integrations[0].total).toBe(6);
+  expect(totals.integrations[0]!.total).toBe(6);
   await read(original);
   await read(partner);
-  expect(fetcher.mock.calls[1][1].body).toContain(`(blob10 = '${original}' OR blob10 = '')`);
-  expect(fetcher.mock.calls[2][1].body).toContain(`blob10 = '${partner}'`);
-  expect(fetcher.mock.calls[2][1].body).not.toContain("OR blob10");
+  expect(fetcher.mock.calls[1]![1]!.body).toContain(`(blob10 = '${original}' OR blob10 = '')`);
+  expect(fetcher.mock.calls[2]![1]!.body).toContain(`blob10 = '${partner}'`);
+  expect(fetcher.mock.calls[2]![1]!.body).not.toContain("OR blob10");
 });

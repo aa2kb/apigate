@@ -6,6 +6,7 @@ import { teamInvitations, teamMembers, teams, users } from "../../db/schema";
 import type { TeamInvitation, User } from "../../db/schema";
 import { conflict, HttpError, notFound } from "../lib/errors";
 import { newId } from "../lib/ids";
+import { requirePresent } from "../lib/require-present";
 import { DAY, now } from "../lib/time";
 
 export const INVITATION_TTL = 7 * DAY;
@@ -104,7 +105,7 @@ export async function createInvitation(
       expiresAt: t + INVITATION_TTL,
     })
     .returning();
-  return row;
+  return requirePresent(row, "new invitation");
 }
 
 /** Loads a pending invitation addressed to this user. */

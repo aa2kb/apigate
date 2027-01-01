@@ -1,0 +1,18 @@
+[
+  {
+    "file": "backend/worker/lib/path-groups.ts",
+    "rule": "no-control-regex",
+    "reason": "this check exists to find control characters in a name"
+  },
+  { "file": "frontend/**", "rule": "ignored-files", "reason": "Build output or generated types" },
+  {
+    "file": "backend/public/**",
+    "rule": "ignored-files",
+    "reason": "Build output or generated types"
+  },
+  {
+    "file": "**/worker-configuration.d.ts",
+    "rule": "ignored-files",
+    "reason": "Build output or generated types"
+  }
+]

@@ -1,18 +1,12 @@
 {
+  "extends": ["./scripts/lint/tsconfig.strict.json"],
   "compilerOptions": {
     "target": "es2023",
-    "lib": [
-      "ES2023"
-    ],
+    "lib": ["ES2023"],
     "skipLibCheck": true,
     "module": "nodenext",
     "allowImportingTsExtensions": true,
-    "verbatimModuleSyntax": true,
     "moduleDetection": "force",
-    "noEmit": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "erasableSyntaxOnly": true,
-    "noFallthroughCasesInSwitch": true
+    "noEmit": true
   }
 }

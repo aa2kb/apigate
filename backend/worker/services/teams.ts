@@ -4,6 +4,7 @@ import { transaction } from "../../db/client";
 import type { Db } from "../../db/client";
 import { teamMembers, teams } from "../../db/schema";
 import type { Team, TeamRole, User } from "../../db/schema";
+import { notFound } from "../lib/errors";
 import { newId } from "../lib/ids";
 import { now } from "../lib/time";
 import { uniqueRandomSlug } from "./team-slugs";
@@ -66,6 +67,7 @@ export async function renameTeam(db: Db, teamId: string, name: string): Promise<
     .set({ name: name.trim(), updatedAt: now() })
     .where(eq(teams.id, teamId))
     .returning();
+  if (!row) throw notFound("Team");
   return row;
 }
 

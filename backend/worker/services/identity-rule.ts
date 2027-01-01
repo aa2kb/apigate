@@ -43,9 +43,9 @@ export async function settings(db: Db, teamId: string, endpointId: string): Prom
     status: integration.logRequests
       ? !rule.jwt && !rule.server
         ? "Awaiting trust"
-        : !rule.automatic
-          ? "Paused · Manual"
-          : (saved?.status ?? "Pending")
+        : rule.automatic
+          ? (saved?.status ?? "Pending")
+          : "Paused · Manual"
       : "Logging off",
   };
 }
@@ -53,11 +53,11 @@ async function importKey(pem: string) {
   if (
     !/^-----BEGIN PUBLIC KEY-----\s+[a-zA-Z0-9+/=\s]+-----END PUBLIC KEY-----$/.test(pem.trim())
   ) {
-    throw Error();
+    throw new Error();
   }
   const key = await importSPKI(pem.trim(), "RS256");
   if ((key.algorithm as { name: string; modulusLength: number }).modulusLength < 2048) {
-    throw Error();
+    throw new Error();
   }
   return key;
 }
@@ -146,11 +146,11 @@ export async function saveRule(
   }
   await validate(config, current);
   const details = `${config.automatic ? "Automatic" : "Manual"} · ${config.kind} · ${
-    config.jwt ? "JWT " + config.jwt.issuer + " via " + config.jwt.header + " " : ""
+    config.jwt ? `JWT ${config.jwt.issuer} via ${config.jwt.header} ` : ""
   }${
-    config.server ? "Trusted server " + config.server.namespace + " via " + config.server.keyId : ""
+    config.server ? `Trusted server ${config.server.namespace} via ${config.server.keyId}` : ""
   }${config.jwt || config.server ? "" : "Disabled"} · ${labels
-    .flatMap((f) => (config.fields[f] ? [f + " " + describeField(config.fields[f])] : []))
+    .flatMap((f) => (config.fields[f] ? [`${f} ${describeField(config.fields[f])}`] : []))
     .join(", ")}`;
   const values = {
     teamId,

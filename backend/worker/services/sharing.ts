@@ -15,6 +15,7 @@ import {
 import type { Team } from "../../db/schema";
 import { notFound } from "../lib/errors";
 import { defaultGatewayId } from "../lib/ids";
+import { requirePresent } from "../lib/require-present";
 import type { SharingQuery } from "../schemas-workspace";
 
 const resources = { integrations, connections, keys: gatewayKeys, groups: pathGroups, gateways };
@@ -67,9 +68,10 @@ export async function sharing(db: Db, team: Team, query: z.infer<typeof SharingQ
   const owners = new Map(
     rows.map(({ id, userId, name, imageUrl }) => [id, userId ? { userId, name, imageUrl } : null]),
   );
+  const { n } = requirePresent(total, "member count");
   return {
-    scope: total.n > 1 ? ("shared" as const) : ("personal" as const),
-    memberCount: total.n,
+    scope: n > 1 ? ("shared" as const) : ("personal" as const),
+    memberCount: n,
     members,
     items: ids.map((id) => ({ id, owner: owners.get(id) ?? null })),
   };

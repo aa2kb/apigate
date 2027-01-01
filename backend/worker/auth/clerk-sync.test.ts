@@ -115,7 +115,7 @@ describe("signed Clerk updates", () => {
     const data = profile("user_redirect");
     expect(await send(data, "user.created")).toBe(503);
     expect(lookup).toHaveBeenCalledTimes(1);
-    const req = lookup.mock.calls[0][0] as Request;
+    const req = lookup.mock.calls[0]![0] as Request;
     expect(req.url).toBe(`https://api.clerk.com/v1/users/${data.id}`);
     expect(req.redirect).toBe("manual");
     expect(await findUserByClerkId(db, data.id)).toBeUndefined();
@@ -144,7 +144,7 @@ describe("signed Clerk updates", () => {
     const owner = await signIn(address, "Test", "Old", id);
     const status = async (as: string) => (await request("/api/me", { as })).status;
     const setup = await request("/api/onboarding", { as: owner.as, method: "POST" });
-    const team = ((await setup.json()) as { teams: { id: string }[] }).teams[0].id;
+    const team = ((await setup.json()) as { teams: { id: string }[] }).teams[0]!.id;
     const user = (await findUserByClerkId(db, id))!;
     const issue = () => createApiToken(db, { userId: user.id, name: "local", expiresAt: null });
     const keys = [await issue(), await issue()];
@@ -161,7 +161,7 @@ describe("signed Clerk updates", () => {
     for (const key of keys) expect(await status(`Bearer ${key.token}`)).toBe(401);
     expect(await send({ ...rename, updated_at: t + 20 })).toBe(200);
     expect(await status(owner.as)).toBe(401);
-    expect(await status(`Bearer ${keys[0].token}`)).toBe(401);
+    expect(await status(`Bearer ${keys[0]!.token}`)).toBe(401);
     const fresh = await issue();
     expect(await status(`Bearer ${fresh.token}`)).toBe(200);
     expect(await send({ id }, "user.deleted", { timestamp: t + 30 })).toBe(200);
@@ -204,7 +204,7 @@ describe("signed Clerk updates", () => {
       await query("ALTER TABLE api_tokens DROP CONSTRAINT simulate_failure");
     }
     expect(await send({ id: "user_retry" }, "user.deleted")).toBe(200);
-    expect((await listApiTokens(db, user.id))[0].expiresAt).toBeGreaterThan(0);
+    expect((await listApiTokens(db, user.id))[0]!.expiresAt).toBeGreaterThan(0);
   });
 });
 

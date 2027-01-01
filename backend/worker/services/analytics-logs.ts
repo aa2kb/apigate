@@ -34,7 +34,7 @@ type LogRow = {
   key_id: string;
   request_id: string;
   code: string;
-  calls?: number | string;
+  calls?: number | string | undefined;
 };
 
 export function toLogEntry(r: LogRow): LogEntry {

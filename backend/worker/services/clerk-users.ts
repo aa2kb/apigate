@@ -8,6 +8,7 @@ import type { ClerkProfile } from "../auth/clerk-directory";
 import type { SessionClaims } from "../auth/session-claims";
 import { conflict, HttpError } from "../lib/errors";
 import { newId } from "../lib/ids";
+import { requirePresent } from "../lib/require-present";
 import { now } from "../lib/time";
 import { recordSignInRefused } from "./sign-in-refusals";
 import { findUserByEmail } from "./users";
@@ -103,8 +104,9 @@ async function save(db: Db, data: Update, signIn = false): Promise<Result> {
     })
     .where(eq(users.id, user.id))
     .returning();
-  if (remote?.banned) await revoke(db, saved.id);
-  return { status: occupied && !signIn ? "conflict" : "updated", user: saved };
+  const updated = requirePresent(saved, "locked user");
+  if (remote?.banned) await revoke(db, updated.id);
+  return { status: occupied && !signIn ? "conflict" : "updated", user: updated };
 }
 
 async function remove(db: Db, id: string, timestamp: number): Promise<Result> {
@@ -135,8 +137,9 @@ export async function syncEvent(
   if (!profile) return "unknown";
   if (profile.clerkUserId !== id) throw new Error("Unexpected Clerk id");
   const result = await db.transaction((tx) => save(tx, profile));
-  if (result.status === "conflict" && result.user?.clerkUserId)
+  if (result.status === "conflict" && result.user?.clerkUserId) {
     throw new Error("Email unavailable");
+  }
   return result.status;
 }
 

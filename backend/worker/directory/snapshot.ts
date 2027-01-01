@@ -57,7 +57,7 @@ export async function unpack(env: Bindings, key: string, encrypted: string): Pro
     !Array.isArray(data.snapshot.grants) ||
     !Array.isArray(data.snapshot.endpoints)
   ) {
-    throw Error("Invalid gateway projection");
+    throw new Error("Invalid gateway projection");
   }
   return data.snapshot;
 }

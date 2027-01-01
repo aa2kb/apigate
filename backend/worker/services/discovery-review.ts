@@ -2,6 +2,7 @@ import { createDb } from "../../db/client";
 import type { Db } from "../../db/client";
 import { integrations } from "../../db/schema";
 import { isRouteWord, METHOD_CHOICES } from "../lib/path-groups";
+import { requirePresent } from "../lib/require-present";
 import type { Bindings } from "../types";
 import { load, observe, save } from "./discovery";
 import { remember } from "./discovery-model";
@@ -18,7 +19,10 @@ const words = new Set(
 
 // Positive vocabulary only. Neither database IDs nor customer labels leave the Worker.
 export function sanitize(path: string) {
-  const parts = path.split(/[?#]/, 1)[0].split("/").slice(1);
+  const parts = path
+    .replace(/[?#].*$/s, "")
+    .split("/")
+    .slice(1);
   if (parts.length > 8) return null;
   const safe = parts.map((p) => (words.has(p) || isRouteWord(p) ? p.toLowerCase() : "{value}"));
   return safe.some((p) => p !== "{value}") ? `/${safe.join("/")}` : null;
@@ -111,17 +115,18 @@ export async function reviewTeam(
     });
     if (!res.ok) throw new Error();
     const reply = (await res.json()) as { choices: { message: { content: string } }[] };
-    const matches: unknown = JSON.parse(reply.choices[0].message.content).matches;
+    const matches: unknown = JSON.parse(reply.choices[0]?.message.content ?? "").matches;
     if (
       !Array.isArray(matches) ||
       matches.length !== batch.length ||
-      matches.some((m, i) => m !== null && !batch[i].input.prefixes.includes(m))
+      matches.some((m, i) => m !== null && !batch[i]?.input.prefixes.includes(m))
     ) {
       throw new Error();
     }
     for (const [i, route] of batch.entries()) {
       const family = route.targets.find((g) => g.prefix === matches[i]);
-      state.endpoints[route.endpoint].choices[route.id] = family
+      const decisions = requirePresent(state.endpoints[route.endpoint], "endpoint decisions");
+      decisions.choices[route.id] = family
         ? { groupId: family.id, source: "AI" }
         : { groupId: null, source: "Ungrouped" };
       if (family) review.assigned++;

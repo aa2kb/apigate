@@ -81,10 +81,12 @@ describe("parity: hosts and API edges", () => {
   it("answers each host as before", async () => {
     const lines: string[] = [];
     for (const line of REQUESTS()) {
-      const [method, path] = line.split(" ");
+      const [method, path] = line.split(" ") as [string, string];
       const cells: string[] = [];
       for (const [name, host] of Object.entries(hosts)) {
-        cells.push(`${name}: ${await answer(await request(path, { method, host }))}`);
+        cells.push(
+          `${name}: ${await answer(await request(path, { method, ...(host && { host }) }))}`,
+        );
       }
       lines.push(`${line.replace(team.teamId, "{teamId}")} | ${cells.join(" | ")}`);
     }

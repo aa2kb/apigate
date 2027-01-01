@@ -47,7 +47,7 @@ for (const theme of ["light", "dark"]) {
       `<g id="gateway"><path d="M751 119H819L831 131V211H751L739 199V119Z" fill="${ink}"/><path d="M760 148H809M760 165H809M760 182H809" stroke="${paper}" stroke-width="5" stroke-linecap="round"/><circle cx="774" cy="148" r="7" fill="${paper}"/><circle cx="795" cy="165" r="7" fill="${paper}"/><circle cx="780" cy="182" r="7" fill="${paper}"/></g>`,
     );
   if (!banner.includes(gate) || !banner.includes(wordmark)) {
-    throw Error("Missing artwork in " + name);
+    throw new Error(`Missing artwork in ${name}`);
   }
   output(name, banner);
 }

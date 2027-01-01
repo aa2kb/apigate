@@ -43,7 +43,8 @@ export async function consumeState(
       ),
     )
     .returning();
-  return rows.length === 1 && rows[0].expiresAt > now() ? { userId: rows[0].userId } : null;
+  const [used] = rows;
+  return used && used.expiresAt > now() ? { userId: used.userId } : null;
 }
 
 /** Records how a consumed sign-in ended, for the page that is waiting for it. The first outcome stays. */

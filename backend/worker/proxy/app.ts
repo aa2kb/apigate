@@ -29,7 +29,7 @@ async function read(c: Context<AppEnv>, address: string) {
   if (sealed === null) return null;
   const snapshot = await unpack(c.env, key, sealed);
   if (!isId("tm", snapshot.teamId) || !isId("gw", snapshot.gatewayId)) {
-    throw Error("Invalid address");
+    throw new Error("Invalid address");
   }
   return snapshot;
 }
@@ -37,7 +37,7 @@ async function read(c: Context<AppEnv>, address: string) {
 function serve(c: Context<AppEnv>, snapshot: Snapshot) {
   return route(c, async (teamId, gatewayId, endpointId): Promise<Source> => {
     if (snapshot.teamId !== teamId || snapshot.gatewayId !== gatewayId) {
-      throw Error("Invalid gateway");
+      throw new Error("Invalid gateway");
     }
     const endpoint = snapshot.endpoints.find(
       ({ target }) => target.id === endpointId && target.teamId === teamId,

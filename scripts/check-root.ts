@@ -33,7 +33,7 @@ const ALLOWED = new Set([
 const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
   .split("\0")
   .filter(Boolean);
-const roots = [...new Set(tracked.map((file) => file.split("/")[0]))];
+const roots = [...new Set(tracked.map((file) => file.replace(/\/.*$/s, "")))];
 const extra = roots.filter((name) => !ALLOWED.has(name));
 if (extra.length > 0) {
   console.error(`Not in the standard root layout: ${extra.join(", ")}`);

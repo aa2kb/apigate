@@ -58,9 +58,9 @@ describe("API stats", () => {
       p95Ms: 240,
       lastSeenAt: Date.parse("2026-12-05T10:20:00Z"),
     });
-    expect(a.apis[0].series.slice(-2)).toEqual([4, 6]);
+    expect(a.apis[0]!.series.slice(-2)).toEqual([4, 6]);
     expect(a.apis[1]).toMatchObject({ path: "/", requests: 1, errorRate: 0 });
-    expect(a.apis[1].series.every((n) => n === 0)).toBe(true);
+    expect(a.apis[1]!.series.every((n) => n === 0)).toBe(true);
   });
 
   it("folds IDs into one route and merges their totals, series and last seen", () => {
@@ -134,7 +134,7 @@ describe("API stats", () => {
       p95Ms: 200,
       lastSeenAt: Date.parse("2026-12-05T10:25:00Z"),
     });
-    expect(a.apis[0].series.slice(-2)).toEqual([6, 4]);
+    expect(a.apis[0]!.series.slice(-2)).toEqual([6, 4]);
     expect(a.apis[1]).toMatchObject({ source: "Direct", p95Ms: 10 });
   });
 

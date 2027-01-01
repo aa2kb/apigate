@@ -55,8 +55,8 @@ it("publishes scoped encrypted snapshots, compares, retries partial writes and r
   expect(sealed).not.toContain(teamId);
   expect(JSON.stringify(row)).not.toContain(key);
   expect(JSON.stringify(row)).not.toContain(foreign.teamId);
-  expect(row.endpoints[0].target.id).toBe(endpointId);
-  expect(row.grants[0].id).toBe(keyId);
+  expect(row.endpoints[0]!.target.id).toBe(endpointId);
+  expect(row.grants[0]!.id).toBe(keyId);
   expect(row.grants[0]).not.toHaveProperty("keyEnc");
   await expect(
     unpack(local, await directoryKey(`legacy:${foreign.teamId}`), sealed),
@@ -97,7 +97,7 @@ it("replayed and out-of-order activity is atomic, scoped and cannot double count
     ).status,
   ).toBe(200);
   const row = (await projections(local)).records.get(await directoryKey(`legacy:${teamId}`));
-  expect(row?.endpoints[0].identity?.revision).toBe(revision);
+  expect(row?.endpoints[0]!.identity?.revision).toBe(revision);
   const at = Date.now();
   const id = randomId(12);
   const profileId = `usr_${"0".repeat(64)}`;

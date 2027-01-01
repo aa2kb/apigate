@@ -7,6 +7,7 @@ import { encryptedLength } from "../lib/crypto";
 import type { Cipher } from "../lib/crypto";
 import { badRequest, conflict, notFound } from "../lib/errors";
 import { newId } from "../lib/ids";
+import { requirePresent } from "../lib/require-present";
 import { now } from "../lib/time";
 import { callbackUrl } from "../lib/urls";
 import { getProvider } from "../providers/registry";
@@ -15,10 +16,10 @@ import type { OAuthProvider, ProviderContext } from "../providers/types";
 import { adoptLegacyTokens } from "./tokens";
 
 export type ConnectionPatch = {
-  name?: string;
-  clientId?: string;
-  clientSecret?: string;
-  providerConfig?: Record<string, string> | null;
+  name?: string | undefined;
+  clientId?: string | undefined;
+  clientSecret?: string | undefined;
+  providerConfig?: Record<string, string> | null | undefined;
 };
 
 export type ConnectionEndpoint = { id: string; name: string };
@@ -171,11 +172,11 @@ export async function createConnection(
   input: {
     teamId: string;
     name: string;
-    provider?: string;
+    provider?: string | undefined;
     createdBy: string;
-    clientId?: string;
-    clientSecret?: string;
-    providerConfig?: Record<string, string> | null;
+    clientId?: string | undefined;
+    clientSecret?: string | undefined;
+    providerConfig?: Record<string, string> | null | undefined;
   },
   cipher: Cipher,
 ): Promise<Connection> {
@@ -208,7 +209,7 @@ export async function createConnection(
     row.status = "connected";
   } else if (isComplete(row)) row.status = "ready";
   const [created] = await db.insert(connections).values(row).returning();
-  return created;
+  return requirePresent(created, "new connection");
 }
 
 /** The endpoints of a team that use each connection. */
@@ -224,8 +225,9 @@ async function usedBy(db: Db, teamId: string): Promise<Map<string, ConnectionEnd
     .orderBy(asc(integrations.name));
   const map = new Map<string, ConnectionEndpoint[]>();
   for (const r of rows) {
-    if (r.connectionId)
+    if (r.connectionId) {
       map.set(r.connectionId, [...(map.get(r.connectionId) ?? []), { id: r.id, name: r.name }]);
+    }
   }
   return map;
 }
@@ -296,7 +298,7 @@ export async function updateConnection(
     const stranded = users.filter((u) => u.upstreamUrl && hostOfUrl(u.upstreamUrl) !== newHost);
     if (stranded.length > 0) {
       throw conflict(
-        `${stranded.length === 1 ? `Endpoint "${stranded[0].name}" uses` : `${stranded.length} endpoints use`} this connection on its current host. Move ${stranded.length === 1 ? "it" : "them"} to another connection first.`,
+        `${stranded.length === 1 ? `Endpoint "${stranded[0]?.name}" uses` : `${stranded.length} endpoints use`} this connection on its current host. Move ${stranded.length === 1 ? "it" : "them"} to another connection first.`,
       );
     }
   }
@@ -326,6 +328,7 @@ export async function updateConnection(
       .set(next)
       .where(eq(connections.id, current.id))
       .returning();
+    if (!saved) throw notFound("Connection");
     return { connection: saved, disconnected: false };
   }
   const credentialsChanged = CREDENTIAL_KEYS.some((k) => patch[k] !== undefined);
@@ -341,6 +344,7 @@ export async function updateConnection(
     .set(next)
     .where(eq(connections.id, current.id))
     .returning();
+  if (!row) throw notFound("Connection");
   return { connection: row, disconnected };
 }
 
@@ -352,7 +356,7 @@ export async function deleteConnection(db: Db, connectionId: string): Promise<vo
     .where(eq(integrations.connectionId, connectionId));
   if (used.length > 0) {
     throw conflict(
-      `${used.length === 1 ? `Endpoint "${used[0].name}" uses` : `${used.length} endpoints use`} this connection. Move ${used.length === 1 ? "it" : "them"} to another connection or to no authentication first.`,
+      `${used.length === 1 ? `Endpoint "${used[0]?.name}" uses` : `${used.length} endpoints use`} this connection. Move ${used.length === 1 ? "it" : "them"} to another connection or to no authentication first.`,
     );
   }
   await db.delete(connections).where(eq(connections.id, connectionId));

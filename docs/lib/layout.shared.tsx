@@ -34,7 +34,8 @@ export type Section = "guides" | "cli" | "api";
 
 /** `current` marks the active tab with aria-current in the HTML itself, like the mobile menu does. */
 export function sectionTabs(current: Section): LayoutTab[] {
-  const mark = (s: Section) => (s === current ? { "aria-current": "page" as const } : undefined);
+  const mark = (s: Section) =>
+    s === current ? { props: { "aria-current": "page" as const } } : {};
   const urls = source.getPages().map((p) => p.url);
   const inCli = (u: string) => u === "/cli" || u.startsWith("/cli/");
   return [
@@ -43,21 +44,21 @@ export function sectionTabs(current: Section): LayoutTab[] {
       description: "Get started and learn the product",
       url: "/",
       urls: new Set(urls.filter((u) => !inCli(u))),
-      props: mark("guides"),
+      ...mark("guides"),
     },
     {
       title: "CLI Reference",
       description: "Install the apigate command line and every command",
       url: "/cli",
       urls: new Set(urls.filter(inCli)),
-      props: mark("cli"),
+      ...mark("cli"),
     },
     {
       title: "API Reference",
       description: "Every endpoint, with examples",
       url: API_REFERENCE_PATH,
       urls: new Set([API_REFERENCE_PATH]),
-      props: mark("api"),
+      ...mark("api"),
     },
   ];
 }

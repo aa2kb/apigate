@@ -23,7 +23,7 @@ export function SiteLayout({
       tree={sidebar ? source.getPageTree() : { name: "API Reference", children: [] }}
       tabs={sectionTabs(current)}
       tabMode="navbar"
-      containerProps={sidebar ? undefined : { className: "no-docs-sidebar" }}
+      {...(!sidebar && { containerProps: { className: "no-docs-sidebar" } })}
     >
       {children}
     </DocsLayout>

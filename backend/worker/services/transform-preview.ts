@@ -17,10 +17,10 @@ export const MASK = "********";
 export type PreviewInput = {
   direction: Direction;
   /** Rules to try (a draft); the endpoint's saved rules when left out. */
-  transform?: Transform;
-  headers?: Record<string, string>;
-  body?: string;
-  requestId?: string;
+  transform?: Transform | undefined;
+  headers?: Record<string, string> | undefined;
+  body?: string | undefined;
+  requestId?: string | undefined;
 };
 
 export type PreviewSide = { headers: Record<string, string>; body: string | null };

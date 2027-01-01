@@ -20,7 +20,7 @@ export async function migrateDatabase(connectionString: string, expectedDatabase
     (url.search !== "?sslmode=verify-full" && !(loopback && !url.search)) ||
     (expectedDatabase && (url.pathname !== `/${expectedDatabase}` || loopback))
   ) {
-    throw Object.assign(Error("Expected a direct connection with certificate verification"), {
+    throw Object.assign(new Error("Expected a direct connection with certificate verification"), {
       code: "MIGRATION_URL",
     });
   }
@@ -49,7 +49,9 @@ export async function migrateDatabase(connectionString: string, expectedDatabase
     if (expectedDatabase) {
       const { rows } = await client.query("select current_database() as name");
       if (rows[0]?.name !== expectedDatabase) {
-        throw Object.assign(Error("Unexpected migration target"), { code: "MIGRATION_DATABASE" });
+        throw Object.assign(new Error("Unexpected migration target"), {
+          code: "MIGRATION_DATABASE",
+        });
       }
       console.log("Verified migration peer and database");
     }

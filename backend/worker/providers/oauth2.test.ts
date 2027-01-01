@@ -31,7 +31,7 @@ describe("generic OAuth2 provider", () => {
       Response.json({ access_token: "a", expires_in: 60 }),
     );
     await p.exchangeCode(ctx, "code", fetcher);
-    const init = fetcher.mock.calls[0][1]!;
+    const init = fetcher.mock.calls[0]![1]!;
     expect((init.headers as Record<string, string>).Authorization).toBe(
       `Basic ${btoa("cid:csecret")}`,
     );

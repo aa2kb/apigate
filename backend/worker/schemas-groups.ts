@@ -25,7 +25,7 @@ const Regex = z.string().trim().min(1).max(MAX_PATTERN_LENGTH).optional().openap
     "Advanced: an anchored, bounded regex such as ^/task/[0-9]{1,8}/dessert$ (each segment a literal or a bounded character class)",
   example: "^/task/[0-9]{1,8}/dessert$",
 });
-const oneRule = (v: { pattern?: string; regex?: string }) =>
+const oneRule = (v: { pattern?: string | undefined; regex?: string | undefined }) =>
   (v.pattern === undefined) !== (v.regex === undefined);
 const oneRuleMessage = { message: "Send exactly one of pattern or regex" };
 

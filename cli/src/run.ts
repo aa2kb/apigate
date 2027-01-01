@@ -52,7 +52,7 @@ function parseRest(tokens: string[], booleans: Set<string>): Parsed {
   const positionals: string[] = [];
   const flags = new Map<string, string | true>();
   for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i];
+    const t = tokens[i] ?? "";
     if (!t.startsWith("--") || t === "--") {
       positionals.push(t);
       continue;
@@ -108,7 +108,7 @@ function table(rows: unknown[]): string {
   const width = columns.map((c) => Math.max(c.length, ...objects.map((o) => cell(o[c]).length)));
   const line = (cells: string[]) =>
     cells
-      .map((c, i) => c.padEnd(width[i]))
+      .map((c, i) => c.padEnd(width[i] ?? 0))
       .join("  ")
       .trimEnd();
   return [line(columns), ...objects.map((o) => line(columns.map((c) => cell(o[c]))))].join("\n");
@@ -256,7 +256,8 @@ async function resolveTeam(ctx: Context): Promise<string> {
   });
   if (!res.ok) throw await apiError(res);
   const teams = (await res.json()) as { id: string; name: string }[];
-  if (teams.length === 1) return teams[0].id;
+  const [only] = teams;
+  if (only && teams.length === 1) return only.id;
   throw new CliError(
     `${teams.length > 0 ? `You are in ${teams.length} teams` : "You are in no team"}: pass --team <teamId> or run \`apigate use <team>\`.${teams.map((t) => `\n  ${t.id}  ${t.name}`).join("")}`,
   );
@@ -306,7 +307,7 @@ async function runOperation(ctx: Context, op: Operation, positionals: string[]):
   }
   const token = bearer(ctx, op);
   const values: Record<string, string> = {};
-  op.positional.forEach((f, i) => (values[f.name] = positionals[i]));
+  op.positional.forEach((f, i) => (values[f.name] = positionals[i] ?? ""));
   if (op.teamScoped) values.teamId = await resolveTeam(ctx);
   const path = op.path.replaceAll(/\{(\w+)\}/g, (_m, name: string) => {
     const v = values[name] ?? "";
@@ -349,7 +350,7 @@ async function runOperation(ctx: Context, op: Operation, positionals: string[]):
     res = await io.fetch(`${base}${path}${qs ? `${path.includes("?") ? "&" : "?"}${qs}` : ""}`, {
       method,
       headers,
-      body: body,
+      body: body ?? null,
       redirect: "manual",
     });
   } catch {
@@ -505,7 +506,7 @@ function unknownWorkspace(store: Store, name: string): CliError {
 }
 
 const sameOrigin = (a: string | undefined, b: string) =>
-  Boolean(a) && URL.canParse(a) && new URL(a).origin === b;
+  a !== undefined && URL.canParse(a) && new URL(a).origin === b;
 
 /** `apigate workspaces list|current|use|remove`: local commands on the saved file. Nothing here calls the server. */
 async function workspaces(
@@ -513,7 +514,7 @@ async function workspaces(
   store: Store,
   args: string[],
   flags: Map<string, string | true>,
-  current: { selection?: Selection; base?: string; config: Config },
+  current: { selection?: Selection | undefined; base?: string; config: Config },
 ): Promise<number> {
   const [action, name, ...extra] = args;
   const output = flagText(flags, "output");
@@ -521,7 +522,7 @@ async function workspaces(
     const rows = Object.keys(store.workspaces)
       .sort()
       .map((n) => {
-        const c = store.workspaces[n];
+        const c = store.workspaces[n] ?? {};
         return {
           name: n,
           default: n === store.defaultWorkspace,
@@ -588,8 +589,9 @@ async function workspaces(
 export async function runCli(argv: string[], io: Io): Promise<number> {
   try {
     const lead: string[] = [];
-    while (lead.length < argv.length && !argv[lead.length].startsWith("--")) {
-      lead.push(argv[lead.length]);
+    for (const word of argv) {
+      if (word.startsWith("--")) break;
+      lead.push(word);
     }
     const early = parseRest(argv.slice(lead.length), GLOBAL_BOOLEANS).flags;
     if (lead[0] === "version" || early.get("version")) {
@@ -609,7 +611,7 @@ export async function runCli(argv: string[], io: Io): Promise<number> {
     }
     const name = selection?.name ?? LEGACY_WORKSPACE;
     const saved = store.workspaces[name] ?? {};
-    const explicit = Boolean(selection) && selection.source !== "default";
+    const explicit = selection !== undefined && selection.source !== "default";
     const save = async (config: Config) => {
       const next: Store = { ...store, workspaces: { ...store.workspaces, [name]: config } };
       if (!next.defaultWorkspace) next.defaultWorkspace = name;

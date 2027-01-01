@@ -29,7 +29,7 @@ function jobsOf(text: string): Job[] | string {
   let keyIndent = -1;
   let job: Job | undefined;
   for (let i = start + 1; i < lines.length; i++) {
-    const line = lines[i];
+    const line = lines[i] ?? "";
     if (!meaningful(line)) continue;
     const depth = indent(line);
     if (depth === 0) break; // next top-level key
@@ -37,7 +37,7 @@ function jobsOf(text: string): Job[] | string {
     if (depth === jobIndent) {
       const header = /^\s*([\w-]+|"[^"]+"|'[^']+'):\s*(#.*)?$/.exec(line);
       if (!header) return `cannot read job line ${i + 1}`;
-      job = { name: header[1].replaceAll(/^["']|["']$/g, ""), keys: new Map() };
+      job = { name: (header[1] ?? "").replaceAll(/^["']|["']$/g, ""), keys: new Map() };
       jobs.push(job);
       keyIndent = -1;
       continue;
@@ -46,7 +46,7 @@ function jobsOf(text: string): Job[] | string {
     if (keyIndent < 0) keyIndent = depth;
     if (depth !== keyIndent || !job) continue; // nested content (steps, with:, run: | …)
     const key = /^\s*([\w-]+):\s*(.*)$/.exec(line);
-    if (key) job.keys.set(key[1], key[2].replace(/\s+#.*$/, "").trim());
+    if (key) job.keys.set(key[1] ?? "", (key[2] ?? "").replace(/\s+#.*$/, "").trim());
   }
   return jobs.length > 0 ? jobs : "no jobs found";
 }

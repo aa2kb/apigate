@@ -7,6 +7,7 @@ import type { Cipher } from "../lib/crypto";
 import { badRequest, notFound } from "../lib/errors";
 import { sha256Hex } from "../lib/hash";
 import { defaultGatewayId, newId, randomSecret } from "../lib/ids";
+import { requirePresent } from "../lib/require-present";
 import { MINUTE, now } from "../lib/time";
 
 export const KEY_PREFIX = "sgw_";
@@ -54,7 +55,7 @@ export async function createGatewayKey(
       expiresAt: input.expiresAt,
     })
     .returning();
-  return { key, record };
+  return { key, record: requirePresent(record, "new key") };
 }
 
 export async function listGatewayKeys(db: Db, teamId: string): Promise<GatewayKey[]> {

@@ -130,7 +130,7 @@ describe("proxy Worker app", () => {
     expect(main.status).toBe(200);
     expect(await shape(proxy)).toEqual(await shape(main));
     expect(proxyCalls).toEqual(mainCalls);
-    expect(proxyCalls[0].headers["x-custom"]).toBe("kept");
+    expect(proxyCalls[0]!.headers["x-custom"]).toBe("kept");
   });
 
   it("takes the key from x-gateway-key and forwards a POST body", async () => {
@@ -284,9 +284,9 @@ describe("streaming", () => {
     await settled();
     const points = dataPoints(proxyEnv);
     expect(points).toHaveLength(1);
-    expect(points[0].blobs?.[8]).toBe("completed");
-    expect(points[0].doubles?.slice(1, 3)).toEqual([200, 13]); // status, bytes
-    expect(points[0].doubles?.[3]).toBeGreaterThanOrEqual(points[0].doubles?.[0] ?? 0); // total >= time to headers
+    expect(points[0]!.blobs?.[8]).toBe("completed");
+    expect(points[0]!.doubles?.slice(1, 3)).toEqual([200, 13]); // status, bytes
+    expect(points[0]!.doubles?.[3]).toBeGreaterThanOrEqual(points[0]!.doubles?.[0] ?? 0); // total >= time to headers
   });
 
   it("logs an aborted response when the caller goes away, and tells the provider's stream to stop", async () => {
@@ -315,7 +315,7 @@ describe("streaming", () => {
     expect(cancelled).toBe(true);
     const points = dataPoints(proxyEnv);
     expect(points).toHaveLength(1);
-    expect(points[0].blobs?.[8]).toBe("aborted");
+    expect(points[0]!.blobs?.[8]).toBe("aborted");
   });
 
   it("logs a failed response when the provider's stream errors", async () => {
@@ -342,8 +342,8 @@ describe("streaming", () => {
     await settled();
     const points = dataPoints(proxyEnv);
     expect(points).toHaveLength(1);
-    expect(points[0].blobs?.[8]).toBe("failed");
-    expect(points[0].doubles?.[2]).toBe(10);
+    expect(points[0]!.blobs?.[8]).toBe("failed");
+    expect(points[0]!.doubles?.[2]).toBe(10);
   });
 
   it("logs bodyless and gateway-made answers at once, as completed", async () => {
@@ -399,7 +399,7 @@ describe("streaming", () => {
     } as RequestInit & { host: string });
     await vi.waitFor(() => expect(sentBodies).toHaveLength(1));
     expect(sentBodies[0]).toBeInstanceOf(ReadableStream);
-    const reader = sentRequests[0].body!.getReader(); // what the provider would read
+    const reader = sentRequests[0]!.body!.getReader(); // what the provider would read
     expect(new TextDecoder().decode((await reader.read()).value)).toBe("part-1;"); // the caller has not finished sending
     finish();
     expect(new TextDecoder().decode((await reader.read()).value)).toBe("part-2;");

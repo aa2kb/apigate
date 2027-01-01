@@ -107,7 +107,7 @@ export async function projections(env: Bindings) {
     byId.set(id, snapshot);
     records.set(await directoryKey(`${slug}.${env.GATEWAY_BASE_DOMAIN}`), snapshot);
     if (id === defaultGatewayId(teamId)) {
-      records.set(await directoryKey("legacy:" + teamId), snapshot);
+      records.set(await directoryKey(`legacy:${teamId}`), snapshot);
     }
   }
   for (const { id, teamId, hostname } of custom) {
@@ -126,7 +126,7 @@ export async function projections(env: Bindings) {
     if (snapshot?.teamId !== target.teamId) throw new Error("Mismatched endpoint assignment");
     const connection = target.connectionId ? credentialsById.get(target.connectionId) : null;
     if (target.connectionId && connection?.teamId !== snapshot.teamId) {
-      throw Error("Mismatched credential");
+      throw new Error("Mismatched credential");
     }
     const access = connection ? tokensById.get(connection.id) : null;
     const rule = rulesById.get(target.id);
@@ -178,7 +178,7 @@ export async function publish(env: DirectoryEnv, storage: DurableObjectStorage, 
     const pending = new Set(records.keys());
     let cursor: string | undefined;
     do {
-      const page = await env.GATEWAY_KV.list({ prefix: "v1:", cursor });
+      const page = await env.GATEWAY_KV.list({ prefix: "v1:", ...(cursor && { cursor }) });
       for (const { name } of page.keys) {
         const raw = await env.GATEWAY_KV.get(name, { cacheTtl: 30 });
         if (
@@ -198,7 +198,8 @@ export async function publish(env: DirectoryEnv, storage: DurableObjectStorage, 
 }
 
 export function refreshDirectory(env: Bindings) {
-  if (env.GATEWAY_KV) return tokenStub(env, directoryName).publishDirectory(false);
+  if (!env.GATEWAY_KV) return undefined;
+  return tokenStub(env, directoryName).publishDirectory(false);
 }
 
 // Cover control-plane mutations including cascades, OAuth callbacks and onboarding.

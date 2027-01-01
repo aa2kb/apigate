@@ -40,7 +40,11 @@ export type ActivityView = Omit<AuditEvent, "teamId" | "actorUserId"> & {
   actor: ActivityActor | null;
   integrationName: string | null;
 };
-export type ActivityQuery = { integrationId?: string; before?: number; limit?: number };
+export type ActivityQuery = {
+  integrationId?: string | undefined;
+  before?: number | undefined;
+  limit?: number | undefined;
+};
 
 export const ACTIVITY_PAGE = 50;
 
@@ -71,7 +75,8 @@ export async function listActivity(
       integrationName: integrationName ?? null,
     };
   });
-  return { events, nextBefore: rows.length > limit ? page[page.length - 1].event.createdAt : null };
+  const last = rows.length > limit ? page.at(-1) : undefined;
+  return { events, nextBefore: last?.event.createdAt ?? null };
 }
 
 function toActor(u: typeof users.$inferSelect): ActivityActor {

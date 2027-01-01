@@ -46,13 +46,13 @@ describe("parity: access by role", () => {
     };
     const lines: string[] = [];
     for (const operation of [...operations.filter((o) => o !== LAST), LAST]) {
-      const [method, template] = operation.split(" ");
+      const [method, template] = operation.split(" ") as [string, string];
       const path = template.replaceAll(/\{(\w+)\}/g, (_, name) =>
-        name === "teamId" ? team.teamId : SAMPLE[name],
+        name === "teamId" ? team.teamId : SAMPLE[name]!,
       );
       const cells: string[] = [];
       for (const [caller, as] of Object.entries(callers)) {
-        const { status } = await request(path, { method, as });
+        const { status } = await request(path, { method, ...(as && { as }) });
         cells.push(`${caller} ${status}`);
       }
       lines.push(`${operation} | ${cells.join(" | ")}`);

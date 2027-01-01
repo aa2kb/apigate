@@ -244,14 +244,14 @@ describe("list sharing", () => {
     const visible = await json(
       await request(`${base}/sharing?kind=groups&ids=${group.id}`, { as: member.as }),
     );
-    expect(Sharing.parse(visible).items[0].owner?.name).toBe("viewers admin");
-    const creator = shared.items[1].owner!;
+    expect(Sharing.parse(visible).items[0]!.owner?.name).toBe("viewers admin");
+    const creator = shared.items[1]!.owner!;
     expect(
       (await request(`${base}/members/${creator.userId}`, { as: admin.as, method: "DELETE" }))
         .status,
     ).toBe(200);
     const after = Sharing.parse(await json(await read(second.id)));
-    expect(after.items[0].owner).toBeNull();
+    expect(after.items[0]!.owner).toBeNull();
     expect(after.memberCount).toBe(2);
     expect((await read(id, outsider.as)).status).toBe(404);
     expect((await read(Array(101).fill(id).join(","))).status).toBe(400);

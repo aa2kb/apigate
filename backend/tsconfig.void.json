@@ -1,8 +1,6 @@
 {
-  "extends": "./tsconfig.worker.json",
-  "compilerOptions": {
-    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.void.tsbuildinfo"
-  },
+  "extends": ["./tsconfig.worker.json", "../scripts/lint/tsconfig.strict.json"],
+  "compilerOptions": { "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.void.tsbuildinfo" },
   "include": [
     "middleware",
     "crons",

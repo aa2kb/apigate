@@ -60,7 +60,7 @@ node backend/public/cli/apigate.mjs --version
 
 The build creates the server and proxy Worker bundles in `dist/`, a Node CLI in `backend/public/cli/` and the static guides, CLI reference and API reference under `backend/public/docs/`. CLI help reads the selected server's OpenAPI document. Use `--version` offline.
 
-`pnpm run check:public` keeps commercial interface code, icons, templates and generated builds out of this repository. When you add or change a file, review the staged diff and its licenses, run `python3 scripts/check-public.py --record-review` and stage `.github/reviewed.json` with the change. Changes to the public file inventory need maintainer review. The demo recording is made with VHS: `vhs .github/assets/inventory.tape`.
+`pnpm run check:public` keeps commercial interface code, icons, templates and generated builds out of this repository. When you add or change a file, review the staged diff and its licenses, run `python3 scripts/check-public.py --record-review` and stage `.github/reviewed.sha256` with the change. Changes to the public file inventory need maintainer review. The demo recording is made with VHS: `vhs .github/assets/inventory.tape`.
 
 ## Pull request guidelines
 

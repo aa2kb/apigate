@@ -42,12 +42,16 @@ export function createApp(options: { bridge?: boolean } = {}) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: (result, c) => {
       if (!result.success) {
-        const issue = result.error.issues[0];
+        const [issue] = result.error.issues;
         return c.json(
-          apiError("invalid_request", `${issue.path.join(".") || "request"}: ${issue.message}`),
+          apiError(
+            "invalid_request",
+            `${issue?.path.join(".") || "request"}: ${issue?.message ?? "Invalid"}`,
+          ),
           400,
         );
       }
+      return undefined;
     },
   });
 

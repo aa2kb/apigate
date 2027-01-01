@@ -59,7 +59,7 @@ describe("endpoint discovery", () => {
   it("normalizes separately, preserves redirects in denominators and weights timed samples", async () => {
     const state = initial();
     const [a, b] = await hierarchy(team, endpoints, rows, [], state);
-    expect(a.groups[0]).toMatchObject({
+    expect(a!.groups[0]).toMatchObject({
       name: "Users",
       prefix: "/users",
       requests: 110,
@@ -67,7 +67,7 @@ describe("endpoint discovery", () => {
       errorRate: 1.82,
       avgMs: 26,
     });
-    expect(a.groups[0].apis[0]).toMatchObject({
+    expect(a!.groups[0]!.apis[0]).toMatchObject({
       path: "/users/{id}",
       method: "GET",
       requests: 100,
@@ -75,10 +75,15 @@ describe("endpoint discovery", () => {
       errorRate: 1,
       avgMs: 19,
     });
-    expect(a.ungrouped).toMatchObject({ requests: 20, successRate: 80, errorRate: 10, avgMs: 100 });
-    expect(b.groups[0]).toMatchObject({ name: "Users", requests: 10 });
+    expect(a!.ungrouped).toMatchObject({
+      requests: 20,
+      successRate: 80,
+      errorRate: 10,
+      avgMs: 100,
+    });
+    expect(b!.groups[0]).toMatchObject({ name: "Users", requests: 10 });
     const [filtered] = await hierarchy(team, endpoints, rows, [], state, defaultGatewayId(team));
-    expect(filtered.groups[0].requests).toBe(20);
+    expect(filtered!.groups[0]!.requests).toBe(20);
     expect(discoverySql({ teamId: team }, false)).toContain("double2 >= 200 AND double2 < 300");
   });
   it("does not steal routes, honors prefix boundaries, rejects cross-endpoint IDs and freezes choices", async () => {
@@ -97,21 +102,21 @@ describe("endpoint discovery", () => {
       includeExisting: true,
     });
     const tree = await read();
-    expect(tree[0].groups.find((g) => g.name === "Empty")).toMatchObject({
+    expect(tree[0]!.groups.find((g) => g.name === "Empty")).toMatchObject({
       requests: 0,
       avgMs: null,
       successRate: null,
       errorRate: null,
     });
-    expect(tree[0].groups.find((g) => g.name === "Inbox")?.apis[0].source).toBe("Manual");
-    const routeIds = [tree[0].ungrouped.apis[0].id];
+    expect(tree[0]!.groups.find((g) => g.name === "Inbox")?.apis[0]!.source).toBe("Manual");
+    const routeIds = [tree[0]!.ungrouped.apis[0]!.id];
     expect(() =>
       change(state, tree, { integrationId: "b", groupId: "/users", routeIds }),
     ).toThrow();
     change(state, tree, { integrationId: "a", groupId: "/users", routeIds });
     for (const enabled of [false, true]) {
       change(state, await read(), { enabled });
-      expect((await read())[0].groups.find((g) => g.name === "Users")?.requests).toBe(120);
+      expect((await read())[0]!.groups.find((g) => g.name === "Users")?.requests).toBe(120);
     }
   });
   it("validates ownership, persists team settings, rejects stale revisions and duplicate groups", async () => {
@@ -163,7 +168,7 @@ describe("endpoint discovery", () => {
     });
     expect(await read(`cursor=${ids[1]}`)).toMatchObject({ endpoints: [], nextCursor: null });
     for (const query of ["limit=0", "limit=101", "cursor=invalid"]) {
-      expect((await request(url + "/groups?" + query, { as })).status).toBe(400);
+      expect((await request(`${url}/groups?${query}`, { as })).status).toBe(400);
     }
     expect((await request(`${url}/groups?integrationId=in_0000000000000000`, { as })).status).toBe(
       404,
@@ -211,7 +216,7 @@ describe("endpoint discovery", () => {
       [],
       snap.state,
     );
-    const id = tree[0].ungrouped.apis[0].id;
+    const id = tree[0]!.ungrouped.apis[0]!.id;
     change(snap.state, tree, { integrationId: endpoint, groupId: "/messages", routeIds: [id] });
     await save(db, snap);
     await reviewTeam(
@@ -226,7 +231,7 @@ describe("endpoint discovery", () => {
     expect((await current()).review.assigned).toBe(1);
     await run(4);
     expect((await current()).review.status).toBe("Skipped");
-    expect((await current()).endpoints[endpoint].choices[id].source).toBe("Manual");
+    expect((await current()).endpoints[endpoint]!.choices[id]!.source).toBe("Manual");
     expect(calls).toHaveLength(2);
   });
 });
