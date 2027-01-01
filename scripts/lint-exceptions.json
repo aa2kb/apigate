@@ -4,6 +4,11 @@
     "rule": "no-control-regex",
     "reason": "this check exists to find control characters in a name"
   },
+  {
+    "file": "backend/worker/write-log.ts",
+    "rule": "no-console",
+    "reason": "The one file that writes logs; a Worker can only log through console"
+  },
   { "file": "frontend/**", "rule": "ignored-files", "reason": "Build output or generated types" },
   {
     "file": "backend/public/**",

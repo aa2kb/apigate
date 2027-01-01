@@ -1,41 +1,35 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it as bare, vi } from "vitest";
 
 import { RETRY_BODY_LIMIT } from "./gateway/router";
 import { connectedEndpoint, createKey } from "./test/endpoint";
-import { createFakeOAuthApi } from "./test/fake-oauth-api";
+import { fakeProvider } from "./test/fake-provider";
+import type { TestProvider } from "./test/fake-provider";
 import { query } from "./test/postgres";
 import { request } from "./test/request";
+import { uniqueEmail } from "./test/unique-email";
 
 vi.mock("./email/send", async () => (await import("./test/fake-email")).fakeEmailModule());
 
+const it = bare.extend("upstream", { auto: true }, fakeProvider);
+
+/** Response settings of a stream of events. */
+const EVENT_STREAM = { headers: { "content-type": "text/event-stream" } };
+const SLOW_DOWN = { status: 429, headers: { "retry-after": "30" } };
+
 const json = async (res: Response) => (await res.json()) as any;
-let n = 0;
-let upstream: ReturnType<typeof createFakeOAuthApi>;
-/** Overrides the provider's answer for API calls (not for the token endpoint). */
-let apiAnswer: ((req: Request) => Response) | null;
 
-beforeEach(() => {
-  upstream = createFakeOAuthApi();
-  apiAnswer = null;
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-    const req = new Request(input, init);
-    return apiAnswer && req.url.startsWith("https://api.acme.test")
-      ? apiAnswer(req)
-      : upstream.handle(req);
-  });
-});
-afterEach(() => vi.restoreAllMocks());
-
-async function connected() {
-  const ctx = await connectedEndpoint(`gateway${++n}@example.com`);
+async function connected(upstream: TestProvider) {
+  const ctx = await connectedEndpoint(uniqueEmail("gateway"));
   const { key } = await createKey(ctx, ctx.integration.id);
   const router = `/${ctx.team.id}/${ctx.integration.id}/api/router`;
   upstream.state.calls.length = 0;
   return { ...ctx, key: key as string, router, as: `Bearer ${key}` };
 }
 
-const apiCalls = () =>
+const apiCalls = (upstream: TestProvider) =>
   upstream.state.calls.filter((c) => c.url.startsWith("https://api.acme.test"));
+const bodySizes = (upstream: TestProvider): number[] =>
+  apiCalls(upstream).map((c) => c.body.length);
 
 /** The runtime sets content-length on real requests; a hand-built test request needs it spelled out. */
 const post = (size: number) => ({
@@ -45,17 +39,17 @@ const post = (size: number) => ({
 });
 
 describe("parity: gateway", () => {
-  it("replays a body of exactly the limit after the provider says 401", async () => {
-    const ctx = await connected();
+  it("replays a body of exactly the limit after the provider says 401", async ({ upstream }) => {
+    const ctx = await connected(upstream);
     upstream.state.validAccess.clear();
     const res = await request(`${ctx.router}/upload`, { as: ctx.as, ...post(RETRY_BODY_LIMIT) });
     expect(res.status).toBe(200);
     expect(upstream.state.refreshCalls).toBe(1);
-    expect(apiCalls().map((c) => c.body.length)).toEqual([RETRY_BODY_LIMIT, RETRY_BODY_LIMIT]);
+    expect(bodySizes(upstream)).toEqual([RETRY_BODY_LIMIT, RETRY_BODY_LIMIT]);
   });
 
-  it("streams a larger body once and passes the 401 through", async () => {
-    const ctx = await connected();
+  it("streams a larger body once and passes the 401 through", async ({ upstream }) => {
+    const ctx = await connected(upstream);
     upstream.state.validAccess.clear();
     const res = await request(`${ctx.router}/upload`, {
       as: ctx.as,
@@ -63,11 +57,11 @@ describe("parity: gateway", () => {
     });
     expect(res.status).toBe(401);
     expect(upstream.state.refreshCalls).toBe(0);
-    expect(apiCalls().map((c) => c.body.length)).toEqual([RETRY_BODY_LIMIT + 1]);
+    expect(bodySizes(upstream)).toEqual([RETRY_BODY_LIMIT + 1]);
   });
 
-  it("drops the caller's own credentials and network headers", async () => {
-    const ctx = await connected();
+  it("drops the caller's own credentials and network headers", async ({ upstream }) => {
+    const ctx = await connected(upstream);
     const dropped = {
       cookie: "session=secret",
       "x-gateway-key": ctx.key,
@@ -83,7 +77,7 @@ describe("parity: gateway", () => {
       headers: { ...dropped, "x-custom": "kept" },
     });
     expect(res.status).toBe(200);
-    const sent = apiCalls()[0]!.headers;
+    const sent = apiCalls(upstream)[0]!.headers;
     for (const name of [...Object.keys(dropped), "origin"]) {
       expect(sent[name], name).toBeUndefined();
     }
@@ -94,20 +88,20 @@ describe("parity: gateway", () => {
     expect(res.headers.get("x-gateway-request-id")).toBeTruthy();
   });
 
-  it("takes the key from x-gateway-key and forwards HEAD", async () => {
-    const ctx = await connected();
+  it("takes the key from x-gateway-key and forwards HEAD", async ({ upstream }) => {
+    const ctx = await connected(upstream);
     const res = await request(`${ctx.router}/items`, {
       method: "HEAD",
       headers: { "x-gateway-key": ctx.key },
     });
     expect(res.status).toBe(200);
-    expect(apiCalls().map((c) => c.method)).toEqual(["HEAD"]);
+    expect(apiCalls(upstream).map((c) => c.method)).toEqual(["HEAD"]);
   });
 
-  it("passes provider redirects and errors through without following them", async () => {
-    const ctx = await connected();
+  it("passes provider redirects and errors through unfollowed", async ({ upstream }) => {
+    const ctx = await connected(upstream);
     let calls = 0;
-    apiAnswer = () => (
+    upstream.answer = () => (
       calls++,
       new Response(null, { status: 302, headers: { location: "https://elsewhere.example/next" } })
     );
@@ -117,7 +111,7 @@ describe("parity: gateway", () => {
       "https://elsewhere.example/next",
       1,
     ]);
-    apiAnswer = () => new Response("slow down", { status: 429, headers: { "retry-after": "30" } });
+    upstream.answer = () => new Response("slow down", SLOW_DOWN);
     const limited = await request(`${ctx.router}/items`, { as: ctx.as });
     expect([limited.status, limited.headers.get("retry-after"), await limited.text()]).toEqual([
       429,
@@ -126,10 +120,10 @@ describe("parity: gateway", () => {
     ]);
   });
 
-  it("streams the provider's answer before it has finished", async () => {
-    const ctx = await connected();
+  it("streams the provider's answer before it has finished", async ({ upstream }) => {
+    const ctx = await connected(upstream);
     const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
-    apiAnswer = () => new Response(readable, { headers: { "content-type": "text/event-stream" } });
+    upstream.answer = () => new Response(readable, EVENT_STREAM);
     const res = await request(`${ctx.router}/events`, { as: ctx.as });
     const writer = writable.getWriter();
     const reader = res.body!.getReader();
@@ -141,17 +135,17 @@ describe("parity: gateway", () => {
     await Promise.all([writer.close(), reader.read()]);
   });
 
-  it("answers 502 when the provider can't be reached", async () => {
-    const ctx = await connected();
-    apiAnswer = () => {
+  it("answers 502 when the provider can't be reached", async ({ upstream }) => {
+    const ctx = await connected(upstream);
+    upstream.answer = () => {
       throw new TypeError("network down");
     };
     const res = await request(`${ctx.router}/items`, { as: ctx.as });
     expect([res.status, (await json(res)).error.code]).toEqual([502, "upstream_unreachable"]);
   });
 
-  it("answers 409 when the endpoint isn't connected or needs reconnecting", async () => {
-    const ctx = await connected();
+  it("answers 409 when there is no connection or it has lapsed", async ({ upstream }) => {
+    const ctx = await connected(upstream);
     const state = async (status: string) => {
       await query("update connections set status = $1 where id = $2", [status, ctx.connection.id]);
       const res = await request(`${ctx.router}/items`, { as: ctx.as });
@@ -159,6 +153,6 @@ describe("parity: gateway", () => {
     };
     expect(await state("ready")).toEqual([409, "not_connected"]);
     expect(await state("needs_reconnect")).toEqual([409, "needs_reconnect"]);
-    expect(apiCalls()).toEqual([]);
+    expect(apiCalls(upstream)).toEqual([]);
   });
 });

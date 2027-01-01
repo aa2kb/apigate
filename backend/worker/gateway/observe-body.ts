@@ -1,3 +1,5 @@
+import { logFailure } from "../log-failure";
+import { writeLog } from "../write-log";
 import type { ResponseOutcome } from "./request-log";
 
 /**
@@ -18,8 +20,9 @@ export function observeBody(
     finished = true;
     try {
       done(outcome, bytes);
-    } catch {
+    } catch (error) {
       // A failed log write must never touch the response.
+      writeLog({ level: "error", operation: "gateway.request_log", error });
     }
   };
   return new ReadableStream<Uint8Array>(
@@ -43,7 +46,9 @@ export function observeBody(
       },
       async cancel(reason) {
         finish("aborted");
-        await reader.cancel(reason).catch(() => {});
+        await reader
+          .cancel(reason)
+          .catch(logFailure({ operation: "gateway.body.cancel", fallback: undefined }));
       },
     },
     { highWaterMark: 0 },

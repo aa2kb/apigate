@@ -3,6 +3,8 @@
  * returned to the caller. Pure functions only, so the gateway, the preview API and the tests share one behaviour.
  */
 
+import { parseJson } from "./parse-json";
+
 export type RuleSource = "custom" | "id" | "time";
 export type Direction = "request" | "response";
 
@@ -49,23 +51,20 @@ export function transformRuleCount(t: Transform): number {
 /** Reads a stored transform (any JSON text) back into the shape; unknown or broken values become no rules. */
 export function parseStoredTransform(text: string | null | undefined): Transform {
   if (!text) return emptyTransform();
-  try {
-    const raw = JSON.parse(text) as Partial<Transform> | null;
-    const side = (d: Partial<DirectionRules> | undefined): DirectionRules => ({
-      headers: Array.isArray(d?.headers) ? d.headers : [],
-      body: Array.isArray(d?.body) ? d.body : [],
-    });
-    return { request: side(raw?.request), response: side(raw?.response) };
-  } catch {
-    return emptyTransform();
-  }
+  const raw = parseJson(text) as Partial<Transform> | null | undefined;
+  return { request: storedSide(raw?.request), response: storedSide(raw?.response) };
 }
+
+const storedSide = (d: Partial<DirectionRules> | undefined): DirectionRules => ({
+  headers: Array.isArray(d?.headers) ? d.headers : [],
+  body: Array.isArray(d?.body) ? d.body : [],
+});
 
 const HEADER_NAME = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;
 const PATH_SEGMENT = /^(?:[A-Za-z_][A-Za-z0-9_-]*|0|[1-9][0-9]*)$/;
-const FORBIDDEN_KEYS = new Set(["__proto__", "prototype", "constructor"]);
+const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(["__proto__", "prototype", "constructor"]);
 
-const PROTECTED_BOTH = new Set([
+const PROTECTED_BOTH: ReadonlySet<string> = new Set([
   "authorization",
   "proxy-authorization",
   "x-gateway-key",
@@ -140,11 +139,8 @@ export function parsePath(path: string): string[] | null {
 
 /** Parses a custom JSON value (any JSON type: string, number, boolean, null, array, object). */
 export function parseCustomJson(text: string): { ok: true; value: unknown } | { ok: false } {
-  try {
-    return { ok: true, value: JSON.parse(text) };
-  } catch {
-    return { ok: false };
-  }
+  const value = parseJson(text);
+  return value === undefined ? { ok: false } : { ok: true, value };
 }
 
 /**
@@ -266,7 +262,9 @@ export function applyHeaderRules(
         headers.set(rule.name, headerValueOf(rule, ctx));
       }
       return { index, status: "applied" as const };
-    } catch {
+    } catch (error) {
+      // Headers refuse an invalid name or value with a TypeError.
+      if (!(error instanceof TypeError)) throw error;
       return { index, status: "skipped" as const, reason: "The header could not be set" };
     }
   });
@@ -366,12 +364,8 @@ export function applyBodyRules(
   if (text.length > JSON_BODY_LIMIT) {
     return skipAll("The body is larger than 1 MiB, so it passes through unchanged");
   }
-  let root: unknown;
-  try {
-    root = JSON.parse(text);
-  } catch {
-    return skipAll("The body is not JSON, so it passes through unchanged");
-  }
+  const root = parseJson(text);
+  if (root === undefined) return skipAll("The body is not JSON, so it passes through unchanged");
   if (root === null || typeof root !== "object") {
     return skipAll("The body is not a JSON object or array, so it passes through unchanged");
   }

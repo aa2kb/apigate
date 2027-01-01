@@ -13,8 +13,10 @@ import { sha256Hex } from "../lib/hash";
 import { hostOf } from "../lib/hostnames";
 import { defaultGatewayId, isId } from "../lib/ids";
 import { now } from "../lib/time";
+import { logFailure } from "../log-failure";
 import { collectIdentity } from "../services/identity";
 import type { AppEnv } from "../types";
+import { writeLog } from "../write-log";
 
 const canonical = /^\/in_[0-9a-z]{16}\/api\/router(\/.*)?$/;
 const legacy = /^\/(tm_[a-z0-9]{16})\/in_[a-z0-9]{16}\/api\/router(\/.*)?$/;
@@ -64,11 +66,21 @@ function serve(c: Context<AppEnv>, snapshot: Snapshot) {
         const { requestId, path: _path, ...event } = usage;
         const observed =
           target.logRequests && identity
-            ? await collectIdentity(c.env, identity, usage, req, buffer).catch(() => undefined)
+            ? await collectIdentity(c.env, identity, usage, req, buffer).catch(
+                logFailure({
+                  operation: "proxy.identity",
+                  fallback: undefined,
+                  traceId: requestId,
+                }),
+              )
             : undefined;
         const message = await eventFor(c.env, requestId, { ...event, identity: observed });
         const queue = c.env.GATEWAY_EVENTS!;
-        await queue.send(message).catch(() => queue.send(message));
+        // One more try. When that fails too, the caller logs the lost usage event.
+        await queue.send(message).catch(async (error: unknown) => {
+          writeLog({ level: "warn", operation: "proxy.usage.retry", error, traceId: requestId });
+          return queue.send(message);
+        });
       },
     };
   });

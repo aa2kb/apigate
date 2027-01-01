@@ -1,7 +1,7 @@
 import type { OAuthProvider, ProviderContext } from "../providers/types";
 
 /** Request headers never forwarded to the provider. */
-const DROP_REQUEST = new Set([
+const DROP_REQUEST: ReadonlySet<string> = new Set([
   "authorization",
   "cookie",
   "host",
@@ -21,7 +21,12 @@ const DROP_REQUEST = new Set([
   "referer",
 ]);
 /** Response headers never passed back to the caller. */
-const DROP_RESPONSE = new Set(["set-cookie", "connection", "keep-alive", "transfer-encoding"]);
+const DROP_RESPONSE: ReadonlySet<string> = new Set([
+  "set-cookie",
+  "connection",
+  "keep-alive",
+  "transfer-encoding",
+]);
 
 export function forwardableRequestHeaders(source: Headers): Headers {
   const headers = new Headers();
@@ -56,8 +61,9 @@ export function isSafePath(path: string): boolean {
   let decoded: string;
   try {
     decoded = decodeURIComponent(path);
-  } catch {
-    return false;
+  } catch (error) {
+    if (error instanceof URIError) return false;
+    throw error;
   }
   const segments = decoded.replaceAll(/[\t\r\n]/g, "").split(/[/\\]/);
   return !segments.includes("..") && !/^[a-z]+:/i.test(path.replace(/^\/+/, ""));

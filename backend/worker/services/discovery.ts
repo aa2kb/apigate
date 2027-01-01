@@ -4,6 +4,7 @@ import type { Db } from "../../db/client";
 import { discovery, integrations } from "../../db/schema";
 import { badRequest, conflict, notFound, HttpError } from "../lib/errors";
 import { requirePresent } from "../lib/require-present";
+import { logFailure } from "../log-failure";
 import type { Bindings } from "../types";
 import { runSql } from "./analytics";
 import { discoverySql, hierarchy, initial, matches, remember, ROW_LIMIT } from "./discovery-model";
@@ -186,7 +187,9 @@ export async function update(
     // decisions if we cannot take a complete snapshot before pausing.
     let tree: Tree = [];
     if (!edit.enabled && snapshot.state.enabled) {
-      const report = await observe(db, env, snapshot).catch(() => null);
+      const report = await observe(db, env, snapshot).catch(
+        logFailure({ operation: "discovery.observe", fallback: null, traceId: teamId }),
+      );
       if (report?.available && !report.truncated) tree = report.endpoints;
     }
     change(snapshot.state, tree, edit);

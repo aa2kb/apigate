@@ -6,6 +6,7 @@ import { apiError, HttpError } from "../lib/errors";
 import { defaultGatewayId, isId, randomId } from "../lib/ids";
 import { now } from "../lib/time";
 import { applyHeaderRules } from "../lib/transform";
+import { logFailure } from "../log-failure";
 import { joinUrl } from "../providers/oauth2-token";
 import { getProvider } from "../providers/registry";
 import { isStaticProvider, signStatic } from "../providers/static";
@@ -428,9 +429,7 @@ async function forward(
         read.body instanceof ArrayBuffer ? read.body : null,
         endpoint,
       )
-      .catch(() => {
-        console.error("Gateway usage delivery failed");
-      }),
+      .catch(logFailure({ operation: "gateway.usage", fallback: undefined, traceId: requestId })),
   );
   return { res: answer, keyId: key.id, code: null, endpoint: integration };
 }

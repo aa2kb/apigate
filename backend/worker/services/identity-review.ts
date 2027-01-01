@@ -10,9 +10,11 @@ import {
   profileFields,
   userRequests,
 } from "../../db/schema";
+import { logFailure } from "../log-failure";
 import { labels } from "../schemas-identity";
 import type { Rule } from "../schemas-identity";
 import type { Bindings } from "../types";
+import { writeLog } from "../write-log";
 import { recordAudit } from "./audit";
 import { candidates } from "./identity";
 import { describeField } from "./identity-rule";
@@ -109,8 +111,8 @@ export async function reviewIdentity(
         }
         votes = parsed;
         status = "AI reviewed";
-      } catch {
-        status = "AI unavailable";
+      } catch (error) {
+        writeLog({ level: "error", operation: "identity.review.ai", error, traceId: teamId });
       }
     }
   }
@@ -188,8 +190,8 @@ export async function identityMaintenance(env: Bindings, time = Date.now()) {
   if (new Date(time).getUTCHours() !== 3) return;
   const teams = await db.selectDistinct({ id: rules.teamId }).from(rules);
   for (const t of teams) {
-    await reviewIdentity(db, t.id, time, env.OPENAI_API_KEY).catch(() =>
-      console.warn("Identity review incomplete"),
+    await reviewIdentity(db, t.id, time, env.OPENAI_API_KEY).catch(
+      logFailure({ operation: "identity.review", fallback: undefined, traceId: t.id }),
     );
   }
 }

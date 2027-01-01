@@ -6,6 +6,7 @@ import { directoryName } from "../worker/directory/snapshot";
 import { tokenStub } from "../worker/gateway/token-stub";
 import { readOnly } from "../worker/read-only";
 import type { Bindings } from "../worker/types";
+import { writeLog } from "../worker/write-log";
 
 export const maxBatchSize = 10;
 export const maxBatchTimeout = 2;
@@ -44,8 +45,8 @@ export default defineQueue<GatewayEvent | Command>(async (batch, bindings) => {
           await applyEvent(env, event);
         } else throw new Error("Invalid gateway event");
         msg.ack();
-      } catch {
-        console.error("Gateway event will retry");
+      } catch (error) {
+        writeLog({ level: "error", operation: "gateway.event.retry", error, traceId: msg.id });
         msg.retry();
       }
     }),

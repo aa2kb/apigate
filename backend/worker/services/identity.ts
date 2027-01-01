@@ -5,12 +5,14 @@ import type { Db } from "../../db/client";
 import { identityHints, identityRules, profileFields, userRequests } from "../../db/schema";
 import { getCipher } from "../lib/cipher";
 import { sha256Hex } from "../lib/hash";
+import { parseJson } from "../lib/parse-json";
 import { isRouteWord, METHOD_CHOICES } from "../lib/path-groups";
 import { labels } from "../schemas-identity";
 import type { Field, Mapping } from "../schemas-identity";
 import type { Bindings } from "../types";
-import { claims, describeField, extract } from "./identity-rule";
+import { describeField, extract } from "./identity-rule";
 import type { Value } from "./identity-rule";
+import { verifyClaims } from "./verify-claims";
 
 // A closed vocabulary also bounds the number of counters per rule.
 // Never enumerate, send or persist arbitrary incoming property names.
@@ -21,37 +23,40 @@ const vocabulary: Record<Field, string[]> = {
   displayName: ["displayName", "user.displayName"],
   email: ["email", "user.email"],
 };
-export const candidates: { field: Field; mapping: Mapping }[] = [];
-for (const field of labels) {
-  const add = (from: Mapping["from"], path: string) =>
-    candidates.push({ field, mapping: { from, path } });
-  add(
-    "jwt",
-    {
-      id: "sub",
-      firstName: "given_name",
-      lastName: "family_name",
-      displayName: "name",
-      email: "email",
-    }[field],
-  );
-  add(
-    "header",
-    `x-user-${
-      {
-        id: "id",
-        firstName: "first-name",
-        lastName: "last-name",
-        displayName: "display-name",
-        email: "email",
-      }[field]
-    }`,
-  );
-  for (const path of vocabulary[field]) {
-    add("body", path);
-    if (!path.includes(".")) add("query", path);
-  }
+const claimNames: Record<Field, string> = {
+  id: "sub",
+  firstName: "given_name",
+  lastName: "family_name",
+  displayName: "name",
+  email: "email",
+};
+const headerNames: Record<Field, string> = {
+  id: "x-user-id",
+  firstName: "x-user-first-name",
+  lastName: "x-user-last-name",
+  displayName: "x-user-display-name",
+  email: "x-user-email",
+};
+
+function mappingsOf(field: Field): Mapping[] {
+  return [
+    { from: "jwt", path: claimNames[field] },
+    { from: "header", path: headerNames[field] },
+    ...vocabulary[field].flatMap((path): Mapping[] =>
+      path.includes(".")
+        ? [{ from: "body", path }]
+        : [
+            { from: "body", path },
+            { from: "query", path },
+          ],
+    ),
+  ];
 }
+
+/** Every place where automatic discovery looks for an identity field, in the order it is tried. */
+export const candidates: readonly { field: Field; mapping: Mapping }[] = labels.flatMap((field) =>
+  mappingsOf(field).map((mapping) => ({ field, mapping })),
+);
 type Observation = {
   teamId: string;
   endpointId: string;
@@ -144,7 +149,7 @@ export async function collectIdentity(
   const { teamId, endpointId, at } = o;
   const { config: rule, revision } = row;
   const server = rule.server?.keyId === o.keyId ? rule.server : null;
-  const jwt = await claims(req, rule);
+  const jwt = await verifyClaims(req, rule.jwt);
   if ((rule.jwt && !jwt) || (!server && !jwt)) return;
   const query = new URLSearchParams(
     server && req.url.length <= 8192 ? new URL(req.url).search : "",
@@ -156,11 +161,7 @@ export async function collectIdentity(
     buffer.byteLength <= 65_536 &&
     /^application\/(?:[\w.+-]+\+)?json(?:;|$)/i.test(req.headers.get("content-type") ?? "")
   ) {
-    try {
-      body = JSON.parse(new TextDecoder().decode(buffer));
-    } catch {
-      /* no usable JSON */
-    }
+    body = parseJson(new TextDecoder().decode(buffer));
   }
   function read(m: Mapping, field: Field) {
     if (

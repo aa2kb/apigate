@@ -3,6 +3,7 @@ import { now } from "../lib/time";
 import { saasClient } from "../services/cloudflare-saas";
 import { expireDomain, isStale, listPendingDomains, refreshDomain } from "../services/team-domains";
 import type { Bindings } from "../types";
+import { writeLog } from "../write-log";
 
 export type DomainCronSummary = {
   checked: number;
@@ -27,8 +28,9 @@ export async function checkPendingDomains(env: Bindings): Promise<DomainCronSumm
         await expireDomain(db, saas, fresh);
         summary.expired++;
       }
-    } catch {
+    } catch (error) {
       summary.failed++;
+      writeLog({ level: "error", operation: "domains.check", error, traceId: domain.id });
     }
   }
   console.log(JSON.stringify({ event: "domain_check_cron", ...summary }));

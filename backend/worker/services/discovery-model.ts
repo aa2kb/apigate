@@ -60,7 +60,7 @@ function metrics(t: Totals) {
 
 export const matches = (prefix: string, path: string) =>
   path === prefix || path.startsWith(`${prefix}/`);
-const resources = new Set(
+const resources: ReadonlySet<string> = new Set(
   "users accounts cases messages orders products reports tickets teams tasks projects customers payments invoices items events files contacts comments jobs profiles subscriptions sessions organizations".split(
     " ",
   ),

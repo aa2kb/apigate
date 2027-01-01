@@ -7,11 +7,10 @@ import { auditEvents, users } from "../../db/schema";
 import { userForSession } from "../services/clerk-users";
 import { request } from "../test/request";
 import { signIn } from "../test/sign-in";
+import { uniqueEmail } from "../test/unique-email";
 
 const MESSAGE = "This email is linked to another account";
 const db = createDb(env);
-let n = 0;
-const email = (name: string) => `${name}${++n}@example.com`;
 const row = async (address: string) =>
   (await db.query.users.findFirst({ where: eq(users.email, address) }))!;
 const claims = (address: string, clerkUserId: string) => ({
@@ -33,9 +32,14 @@ const refusals = (userId: string) =>
 
 /** A person with a team, then a second Clerk user holding the same email. */
 async function takeover(name: string) {
-  const owner = await signIn(email(name), "Nadia", "Haddad");
+  const owner = await signIn(uniqueEmail(name), "Nadia", "Haddad");
   expect((await request("/api/onboarding", { method: "POST", as: owner.as })).status).toBe(200);
-  const intruder = await signIn(owner.email, "Someone", "Else", `user_other_${n}`);
+  const intruder = await signIn(
+    owner.email,
+    "Someone",
+    "Else",
+    `user_other_${crypto.randomUUID()}`,
+  );
   return { owner, intruder, user: await row(owner.email) };
 }
 
@@ -88,7 +92,7 @@ describe("an email already linked to another Clerk user", () => {
   });
 
   it("lets only one of two parallel sign-ins link an unlinked row", async () => {
-    const address = email("unlinked");
+    const address = uniqueEmail("unlinked");
     await legacyRow("us_unlinked0000001", address);
     const results = await Promise.allSettled([
       userForSession(db, claims(address, "user_race_a")),
@@ -101,7 +105,7 @@ describe("an email already linked to another Clerk user", () => {
   });
 
   it("lets only one of two parallel first requests create the account", async () => {
-    const address = email("first");
+    const address = uniqueEmail("first");
     const results = await Promise.allSettled([
       userForSession(db, claims(address, "user_first_a")),
       userForSession(db, claims(address, "user_first_b")),
@@ -113,7 +117,7 @@ describe("an email already linked to another Clerk user", () => {
   });
 
   it("still serves parallel requests of the same Clerk user", async () => {
-    const address = email("same");
+    const address = uniqueEmail("same");
     const [a, b] = await Promise.all([
       userForSession(db, claims(address, "user_same")),
       userForSession(db, claims(address, "user_same")),

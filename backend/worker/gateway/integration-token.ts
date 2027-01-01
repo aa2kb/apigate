@@ -21,7 +21,8 @@ export class IntegrationToken extends DurableObject<Bindings> {
   /** Runs `fn` after every earlier call has finished (no interleaving across awaits). */
   private serialize<T>(fn: () => Promise<T>): Promise<T> {
     const run = this.queue.then(fn, fn);
-    this.queue = run.catch(() => undefined);
+    // The caller gets the failure of its own call. The queue only needs to know that the call has ended.
+    this.queue = Promise.allSettled([run]);
     return run;
   }
 

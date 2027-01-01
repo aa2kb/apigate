@@ -1,10 +1,9 @@
 import { env } from "cloudflare:workers";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it as bare, vi } from "vitest";
 
 import { fakeSaas } from "./test/fake-saas";
 import { FELL_THROUGH, request } from "./test/request";
 import { teamWithRoles } from "./test/team";
-import type { TeamPeople } from "./test/team";
 
 vi.mock("./email/send", async () => (await import("./test/fake-email")).fakeEmailModule());
 vi.mock("./services/cloudflare-saas", async () =>
@@ -16,12 +15,10 @@ const bindings = env as unknown as { UNKNOWN_HOSTS?: string };
 const INTEGRATION = `in_${"0".repeat(16)}`;
 const CUSTOM = "gw.parity-hosts.example";
 
-let team: TeamPeople;
-let hosts: Record<string, string | undefined>;
-
-beforeAll(async () => {
+/** A team and its hosts, shared by the tests of this file. */
+const it = bare.extend("parity", { scope: "file" }, async () => {
   bindings.UNKNOWN_HOSTS = "reject"; // as in production
-  team = await teamWithRoles("hosts");
+  const team = await teamWithRoles("hosts");
   const base = `/api/teams/${team.teamId}/domains`;
   const { slug } = await json(await request(base, { as: team.owner.as }));
   const domain = await json(
@@ -29,12 +26,13 @@ beforeAll(async () => {
   );
   fakeSaas.activate(CUSTOM);
   await request(`${base}/${domain.id}/check`, { method: "POST", as: team.owner.as });
-  hosts = {
+  const hosts: Record<string, string | undefined> = {
     app: undefined,
     "team domain": `${slug}.localhost`,
     "custom domain": CUSTOM,
     unknown: "nobody.example",
   };
+  return { team, hosts };
 });
 afterAll(() => {
   delete bindings.UNKNOWN_HOSTS;
@@ -53,7 +51,7 @@ async function answer(res: Response): Promise<string> {
  * Method and path on each kind of host. After an intended change:
  * `pnpm exec vitest run --project worker parity-hosts -u` and review the diff.
  */
-const REQUESTS = () => [
+const requestsOf = (teamId: string) => [
   "GET /",
   "GET /app/teams/x/dashboard",
   "GET /teams/x/dashboard",
@@ -72,15 +70,15 @@ const REQUESTS = () => [
   `GET /${INTEGRATION}/api/router/me`,
   `HEAD /${INTEGRATION}/api/router/me`,
   `OPTIONS /${INTEGRATION}/api/router/me`,
-  `GET /${team.teamId}/${INTEGRATION}/api/router/me`,
-  `OPTIONS /${team.teamId}/${INTEGRATION}/api/router/me`,
-  `GET /${team.teamId}/${INTEGRATION}/api/callback`,
+  `GET /${teamId}/${INTEGRATION}/api/router/me`,
+  `OPTIONS /${teamId}/${INTEGRATION}/api/router/me`,
+  `GET /${teamId}/${INTEGRATION}/api/callback`,
 ];
 
 describe("parity: hosts and API edges", () => {
-  it("answers each host as before", async () => {
+  it("answers each host as before", async ({ parity: { team, hosts } }) => {
     const lines: string[] = [];
-    for (const line of REQUESTS()) {
+    for (const line of requestsOf(team.teamId)) {
       const [method, path] = line.split(" ") as [string, string];
       const cells: string[] = [];
       for (const [name, host] of Object.entries(hosts)) {
@@ -93,7 +91,7 @@ describe("parity: hosts and API edges", () => {
     await expect(`${lines.join("\n")}\n`).toMatchFileSnapshot("./parity-hosts.snapshot.txt");
   });
 
-  it("does not accept the session cookie on the API", async () => {
+  it("does not accept the session cookie on the API", async ({ parity: { team } }) => {
     const token = team.owner.as.replace("Bearer ", "");
     const res = await request("/api/me", { headers: { cookie: `__session=${token}` } });
     expect(await answer(res)).toBe("401 unauthorized");

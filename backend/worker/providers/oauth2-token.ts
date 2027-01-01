@@ -1,4 +1,5 @@
 import { badRequest } from "../lib/errors";
+import { parseJson } from "../lib/parse-json";
 import { TokenEndpointError } from "./types";
 import type { TokenSet } from "./types";
 
@@ -19,12 +20,9 @@ export function parseTokenResponse(body: Record<string, unknown>): TokenSet {
 
 /** Short, secret-free description of an error body. */
 function describeError(text: string): string {
-  try {
-    const json = JSON.parse(text) as Record<string, unknown>;
-    return String(json.error_description ?? json.error ?? json.message ?? "error").slice(0, 200);
-  } catch {
-    return text.slice(0, 200) || "error";
-  }
+  const json = parseJson(text) as Record<string, unknown> | null | undefined;
+  if (json === undefined || json === null) return text.slice(0, 200) || "error";
+  return String(json.error_description ?? json.error ?? json.message ?? "error").slice(0, 200);
 }
 
 /** POSTs a form to a token endpoint and parses the result. */
@@ -62,8 +60,9 @@ function climbs(sent: string): boolean {
     return decodeURIComponent(sent)
       .split(/[/\\]/)
       .some((segment) => segment.split(";")[0] === "..");
-  } catch {
-    return true;
+  } catch (error) {
+    if (error instanceof URIError) return true;
+    throw error;
   }
 }
 

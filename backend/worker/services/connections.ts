@@ -76,12 +76,7 @@ export function hint(value: string | null): string | null {
 /** Host of the connection's allowed upstream URL (providerConfig.apiBaseUrl), lower case; null when not set or not a URL. */
 export function allowedHostOf(config: Connection["providerConfig"]): string | null {
   const url = config?.apiBaseUrl;
-  if (!url) return null;
-  try {
-    return new URL(url).hostname.toLowerCase();
-  } catch {
-    return null;
-  }
+  return url ? hostOfUrl(url) : null;
 }
 
 export function toConnectionDto(
@@ -389,9 +384,5 @@ export async function providerContext(
 }
 
 export function hostOfUrl(url: string): string | null {
-  try {
-    return new URL(url).hostname.toLowerCase();
-  } catch {
-    return null;
-  }
+  return URL.parse(url)?.hostname.toLowerCase() ?? null;
 }

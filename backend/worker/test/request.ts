@@ -1,17 +1,5 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { vi } from "vitest";
-
-let bridgeModule: Promise<typeof import("../bridge")> | undefined;
-
-/**
- * The bridge to the app, imported after this file's vi.mock() calls take effect. The Worker's main module
- * already loaded the app with the real modules, so the registry is reset once first.
- */
-function loadBridge() {
-  bridgeModule ??= (vi.resetModules(), import("../bridge"));
-  return bridgeModule;
-}
 
 export const TEST_ORIGIN = "http://127.0.0.1:5188";
 
@@ -34,7 +22,7 @@ export async function request(
     headers.set("content-type", "application/json");
     body = JSON.stringify(init.json);
   }
-  const { forwardToExistingApp } = await loadBridge();
+  const { forwardToExistingApp } = await import("../bridge");
   const ctx = createExecutionContext();
   const origin = init?.host ? `http://${init.host}:5188` : TEST_ORIGIN;
   const res = await forwardToExistingApp(

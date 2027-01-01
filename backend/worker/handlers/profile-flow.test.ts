@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import { request } from "../test/request";
 import { signIn } from "../test/sign-in";
+import { uniqueEmail } from "../test/unique-email";
 
 vi.mock("../email/send", async () => (await import("../test/fake-email")).fakeEmailModule());
 
-let n = 0;
-const person = (first = "Pia") => signIn(`${first.toLowerCase()}${++n}@example.com`, first, "Lang");
+const person = (first = "Pia") => signIn(uniqueEmail(first.toLowerCase()), first, "Lang");
 const json = async (res: Response) => (await res.json()) as any;
 
 const WEBP = new Uint8Array([

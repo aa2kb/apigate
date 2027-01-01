@@ -1,36 +1,17 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it as bare, vi } from "vitest";
 
 import { connectedEndpoint, createKey } from "./test/endpoint";
-import { createFakeOAuthApi } from "./test/fake-oauth-api";
+import { fakeProvider } from "./test/fake-provider";
 import { request } from "./test/request";
+import { uniqueEmail } from "./test/unique-email";
 
 vi.mock("./email/send", async () => (await import("./test/fake-email")).fakeEmailModule());
 
-const json = async (res: Response) => (await res.json()) as any;
-let n = 0;
-let upstream: ReturnType<typeof createFakeOAuthApi>;
-let apiAnswer: ((req: Request) => Response | Promise<Response>) | null;
-/** What the origin received. */
-let received: { headers: Record<string, string>; body: string; url: string }[];
+const it = bare.extend("upstream", { auto: true }, fakeProvider);
 
-beforeEach(() => {
-  upstream = createFakeOAuthApi();
-  apiAnswer = null;
-  received = [];
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-    const req = new Request(input, init);
-    if (apiAnswer && req.url.startsWith("https://api.acme.test")) {
-      received.push({
-        headers: Object.fromEntries(req.headers),
-        body: await req.clone().text(),
-        url: req.url,
-      });
-      return apiAnswer(req);
-    }
-    return upstream.handle(req);
-  });
-});
-afterEach(() => vi.restoreAllMocks());
+const PLAIN_TEXT = { headers: { "content-type": "text/plain" } };
+
+const json = async (res: Response) => (await res.json()) as any;
 
 const TEST_SECRET = ["test", "secret", "value"].join("-");
 const header = (
@@ -54,7 +35,7 @@ const rules = (t: {
 });
 
 async function endpoint() {
-  const ctx = await connectedEndpoint(`custom${++n}@example.com`);
+  const ctx = await connectedEndpoint(uniqueEmail("custom"));
   const { key } = await createKey(ctx, ctx.integration.id);
   const router = `/${ctx.team.id}/${ctx.integration.id}/api/router`;
   const save = async (transform: unknown) =>
@@ -69,7 +50,7 @@ const jsonPost = (body: unknown) => ({
 });
 
 describe("endpoint customization: rules in the gateway", () => {
-  it("rewrites the request to the origin and the response to the caller with one request ID", async () => {
+  it("rewrites the request and the response with one request ID", async ({ upstream }) => {
     const ctx = await endpoint();
     const saved = await ctx.save(
       rules({
@@ -103,7 +84,7 @@ describe("endpoint customization: rules in the gateway", () => {
       }),
     );
     expect(saved.status).toBe(200);
-    apiAnswer = () =>
+    upstream.answer = () =>
       Response.json(
         { status: "available", tags: ["stock"] },
         { headers: { "x-origin-debug": "trace", "x-upstream": "acme" } },
@@ -117,12 +98,12 @@ describe("endpoint customization: rules in the gateway", () => {
     expect(res.status).toBe(200);
     const id = res.headers.get("x-gateway-request-id")!;
 
-    const sent = received[0]!;
+    const sent = upstream.sent[0]!;
     expect(sent.headers["x-region"]).toBe("us-east");
     expect(sent.headers["x-internal-debug"]).toBeUndefined();
     expect(sent.headers["x-request-id"]).toBe(id);
     expect(sent.headers["x-sent-at"]).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
-    const sentBody = JSON.parse(sent.body);
+    const sentBody = JSON.parse(await sent.request.text());
     expect(sentBody).toMatchObject({
       region: "us-east",
       tags: ["inventory", "sync"],
@@ -138,7 +119,7 @@ describe("endpoint customization: rules in the gateway", () => {
     expect(await json(res)).toEqual({ status: "ok", tags: ["stock", "filtered"], requestId: id });
   });
 
-  it("passes non-JSON bodies and skipped rules through unchanged, and leaves gateway errors alone", async () => {
+  it("leaves non-JSON bodies, skipped rules and gateway errors alone", async ({ upstream }) => {
     const ctx = await endpoint();
     await ctx.save(
       rules({
@@ -146,14 +127,14 @@ describe("endpoint customization: rules in the gateway", () => {
         response: { headers: [header("set", "X-Always", "yes")], body: [rule("create", "a", "1")] },
       }),
     );
-    apiAnswer = () => new Response("plain text", { headers: { "content-type": "text/plain" } });
+    upstream.answer = () => new Response("plain text", PLAIN_TEXT);
     const res = await request(`${ctx.router}/text`, {
       as: ctx.as,
       method: "POST",
       headers: { "content-type": "text/plain" },
       body: "hello",
     });
-    expect(received[0]!.body).toBe("hello");
+    expect(await upstream.sent[0]!.request.text()).toBe("hello");
     expect(await res.text()).toBe("plain text");
     expect(res.headers.get("x-always")).toBe("yes");
 
@@ -165,10 +146,10 @@ describe("endpoint customization: rules in the gateway", () => {
       body: "{not json",
     });
     expect(bad.status).toBe(200);
-    expect(received[1]!.body).toBe("{not json");
+    expect(await upstream.sent[1]!.request.text()).toBe("{not json");
 
     // A rule that doesn't apply (key exists) is skipped, the call still goes through.
-    apiAnswer = () => Response.json({ a: 0 });
+    upstream.answer = () => Response.json({ a: 0 });
     const kept = await request(`${ctx.router}/x`, { as: ctx.as });
     expect(await json(kept)).toEqual({ a: 0 });
 
@@ -236,7 +217,7 @@ describe("endpoint customization: rules in the gateway", () => {
 });
 
 describe("endpoint customization: preview", () => {
-  it("shows before and after for a draft, masks the credential, shares the request ID", async () => {
+  it("previews a draft with a masked credential and one request ID", async ({ upstream }) => {
     const ctx = await endpoint();
     const draft = rules({
       request: {
@@ -258,7 +239,7 @@ describe("endpoint customization: preview", () => {
     expect(JSON.parse(view.after.body).metadata.requestId).toBe(view.requestId);
     expect(view.results.body.map((r: any) => r.status)).toEqual(["applied", "skipped"]);
     expect(JSON.stringify(view)).not.toContain(upstream.state.access);
-    expect(received).toEqual([]); // no request went to the origin
+    expect(upstream.sent).toEqual([]); // no request went to the origin
 
     const answer = await json(
       await request(`${ctx.ebase}/transform-preview`, {
@@ -337,7 +318,7 @@ describe("endpoint customization: saved credentials", () => {
     return { ...ctx, create, attach };
   }
 
-  it("signs requests with an API key in a custom header and never shows the secret", async () => {
+  it("signs requests with an API key header and never shows the secret", async ({ upstream }) => {
     const ctx = await team();
     const created = await ctx.create({
       name: "Acme key",
@@ -358,7 +339,7 @@ describe("endpoint customization: saved credentials", () => {
 
     const target = await ctx.attach(connection.id);
     expect(target.integration.authentication).toBe("api_key");
-    apiAnswer = () => Response.json({ ok: true });
+    upstream.answer = () => Response.json({ ok: true });
     // A caller can't supply the credential, and rules can't touch the header.
     const refused = await request(
       target.integration && `/api/teams/${ctx.team.id}/integrations/${target.integration.id}`,
@@ -374,7 +355,7 @@ describe("endpoint customization: saved credentials", () => {
       headers: { "x-acme-key": "caller-value" },
     });
     expect(res.status).toBe(200);
-    expect(received[0]!.headers["x-acme-key"]).toBe(TEST_SECRET);
+    expect(upstream.sent[0]!.headers["x-acme-key"]).toBe(TEST_SECRET);
     expect(
       JSON.stringify(
         await json(
@@ -396,10 +377,10 @@ describe("endpoint customization: saved credentials", () => {
       connection: { status: "connected" },
     });
     await request(`${target.router}/items`, { as: target.as });
-    expect(received[1]!.headers["x-acme-key"]).toBe("sk-live-new");
+    expect(upstream.sent[1]!.headers["x-acme-key"]).toBe("sk-live-new");
   });
 
-  it("sends Bearer tokens and Basic credentials in Authorization", async () => {
+  it("sends Bearer tokens and Basic credentials in Authorization", async ({ upstream }) => {
     const ctx = await team();
     const bearer = await json(
       await ctx.create({
@@ -418,16 +399,16 @@ describe("endpoint customization: saved credentials", () => {
         providerConfig: dest,
       }),
     );
-    apiAnswer = () => Response.json({ ok: true });
+    upstream.answer = () => Response.json({ ok: true });
     const a = await ctx.attach(bearer.id);
     const b = await ctx.attach(basic.id);
     expect(a.integration.authentication).toBe("bearer");
     expect(b.integration.authentication).toBe("basic");
     await request(`${a.router}/x`, { as: a.as });
     await request(`${b.router}/x`, { as: b.as });
-    expect(received[0]!.headers.authorization).toBe("Bearer tok_abc");
+    expect(upstream.sent[0]!.headers.authorization).toBe("Bearer tok_abc");
     const decoded = new TextDecoder().decode(
-      Uint8Array.from(atob(received[1]!.headers.authorization!.replace("Basic ", "")), (c) =>
+      Uint8Array.from(atob(upstream.sent[1]!.headers.authorization!.replace("Basic ", "")), (c) =>
         c.charCodeAt(0),
       ),
     );

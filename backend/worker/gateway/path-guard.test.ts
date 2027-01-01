@@ -1,22 +1,18 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it as bare, vi } from "vitest";
 
 import { connect, connectedEndpoint, createKey } from "../test/endpoint";
-import { ACME, createFakeOAuthApi } from "../test/fake-oauth-api";
+import { ACME } from "../test/fake-oauth-api";
+import { fakeProvider } from "../test/fake-provider";
+import type { TestProvider } from "../test/fake-provider";
 import { request } from "../test/request";
+import { uniqueEmail } from "../test/unique-email";
 
 vi.mock("../email/send", async () => (await import("../test/fake-email")).fakeEmailModule());
 
-let n = 0;
-let upstream: ReturnType<typeof createFakeOAuthApi>;
-
-beforeEach(() => {
-  upstream = createFakeOAuthApi();
-  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => upstream.handle(input, init));
-});
-afterEach(() => vi.restoreAllMocks());
+const it = bare.extend("upstream", { auto: true }, fakeProvider);
 
 async function connected() {
-  const ctx = await connectedEndpoint(`path${++n}@example.com`);
+  const ctx = await connectedEndpoint(uniqueEmail("path"));
   const { key } = await createKey(ctx);
   const call = (path: string) =>
     request(`/${ctx.team.id}/${ctx.integration.id}/api/router${path}`, {
@@ -26,11 +22,11 @@ async function connected() {
 }
 
 /** URLs the provider was called on, without the token requests. */
-const apiCalls = () =>
+const apiCalls = (upstream: TestProvider) =>
   upstream.state.calls.map((c) => c.url).filter((url) => url !== ACME.tokenUrl);
 
 describe("gateway path guard", () => {
-  it.each([
+  it.for<readonly [string, string]>([
     ["encoded slashes", "/api%2F..%2F..%2Fadmin"],
     ["backslashes", "/a%5C..%5C..%5C..%5Cadmin"],
     ["mixed slashes", "/a/..%5C..%5Cadmin"],
@@ -42,26 +38,26 @@ describe("gateway path guard", () => {
     ["a control byte after encoded-slash dots", "/%2f..%01"],
     ["a null byte after encoded-slash dots", "/%2f..%00"],
     ["dots with a path parameter", "/..;/admin"],
-  ])("refuses %s without calling the provider", async (_name, path) => {
+  ])("refuses %s without calling the provider", async ([_name, path], { upstream }) => {
     const ctx = await connected();
     const res = await ctx.call(path);
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_request");
-    expect(apiCalls()).toEqual([]);
+    expect(apiCalls(upstream)).toEqual([]);
   });
 
-  it.each([
+  it.for<readonly [string, string]>([
     ["//evil.test/x", `${ACME.apiBaseUrl}/evil.test/x`],
     ["/%5C%5Cevil.test/x", `${ACME.apiBaseUrl}///evil.test/x`],
     ["/files/a..b/%20c", `${ACME.apiBaseUrl}/files/a..b/%20c`],
     ["/v2/items:batchGet?x=1", `${ACME.apiBaseUrl}/v2/items:batchGet?x=1`],
-  ])("keeps %s under the API base URL", async (path, sent) => {
+  ])("keeps %s under the API base URL", async ([path, sent], { upstream }) => {
     const ctx = await connected();
     expect((await ctx.call(path)).status).toBe(200);
-    expect(apiCalls()).toEqual([sent]);
+    expect(apiCalls(upstream)).toEqual([sent]);
   });
 
-  it("refuses a test path that leaves the API base URL", async () => {
+  it("refuses a test path that leaves the API base URL", async ({ upstream }) => {
     const ctx = await connected();
     await request(ctx.base, {
       method: "PATCH",
@@ -71,6 +67,6 @@ describe("gateway path guard", () => {
     await connect(ctx);
     const res = await request(`${ctx.base}/test`, { method: "POST", as: ctx.owner.as });
     expect(res.status).toBe(400);
-    expect(apiCalls()).toEqual([]);
+    expect(apiCalls(upstream)).toEqual([]);
   });
 });

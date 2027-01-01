@@ -4,6 +4,7 @@ import { tokenStub } from "../gateway/integration-token";
 import { callUpstream } from "../gateway/upstream";
 import { getCipher } from "../lib/cipher";
 import { badRequest, conflict, HttpError } from "../lib/errors";
+import { parseJson } from "../lib/parse-json";
 import { isStaticProvider } from "../providers/static";
 import type * as routes from "../routes";
 import { recordAudit } from "../services/audit";
@@ -152,12 +153,8 @@ export const testConnection: RouteHandler<typeof routes.testConnection, AppEnv> 
     timeoutMs: 30_000,
   });
   const text = await res.text();
-  let body: unknown = text.slice(0, 4000);
-  try {
-    body = JSON.parse(text);
-  } catch {
-    /* keep text */
-  }
+  const json = parseJson(text);
+  const body = json === undefined ? text.slice(0, 4000) : json;
   await recordAudit(db, {
     teamId: team.id,
     actorUserId: user.id,

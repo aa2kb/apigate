@@ -5,17 +5,16 @@ import { createDb } from "../../db/client";
 import { users } from "../../db/schema";
 import { request } from "../test/request";
 import { sessionToken, signIn } from "../test/sign-in";
+import { uniqueEmail } from "../test/unique-email";
 import { authorizedParties, bearerToken, verifySession } from "./clerk";
 import { toSessionClaims } from "./session-claims";
 
-let n = 0;
-const email = (name: string) => `${name}${++n}@example.com`;
 const me = async (as: string) => ((await (await request("/api/me", { as })).json()) as any).user;
 const status = async (as?: string) => (await request("/api/me", as ? { as } : {})).status;
 
 describe("Clerk session on the API", () => {
   it("creates the user on the first call and reuses it afterwards", async () => {
-    const ana = await signIn(email("ana"), "Ana", "Silva");
+    const ana = await signIn(uniqueEmail("ana"), "Ana", "Silva");
     const first = await me(ana.as);
     expect(first).toMatchObject({ email: ana.email, firstName: "Ana", lastName: "Silva" });
     expect(first.id).toMatch(/^us_/);
@@ -23,7 +22,7 @@ describe("Clerk session on the API", () => {
   });
 
   it("links an existing row (from before Clerk) by email instead of creating a new one", async () => {
-    const address = email("old");
+    const address = uniqueEmail("old");
     const db = createDb(env);
     const t = new Date();
     await db.insert(users).values({
@@ -39,9 +38,9 @@ describe("Clerk session on the API", () => {
   });
 
   it("follows email and name changes made in Clerk", async () => {
-    const pia = await signIn(email("pia"), "Pia", "Lang");
+    const pia = await signIn(uniqueEmail("pia"), "Pia", "Lang");
     const id = (await me(pia.as)).id;
-    const moved = await signIn(email("pia.new"), " Pia ", "Lang-Berg", pia.clerkUserId);
+    const moved = await signIn(uniqueEmail("pia.new"), " Pia ", "Lang-Berg", pia.clerkUserId);
     expect(await me(moved.as)).toMatchObject({
       id,
       email: moved.email,
@@ -51,9 +50,9 @@ describe("Clerk session on the API", () => {
   });
 
   it("keeps the old email when another user already has the new one", async () => {
-    const taken = await signIn(email("taken"));
+    const taken = await signIn(uniqueEmail("taken"));
     await me(taken.as);
-    const ola = await signIn(email("ola"));
+    const ola = await signIn(uniqueEmail("ola"));
     const id = (await me(ola.as)).id;
     expect(await me((await signIn(taken.email, "Test", "User", ola.clerkUserId)).as)).toMatchObject(
       { id, email: ola.email },
@@ -61,7 +60,7 @@ describe("Clerk session on the API", () => {
   });
 
   it("refuses missing, invalid, expired and pending tokens", async () => {
-    const claims = { sub: "user_x1", email: email("x") };
+    const claims = { sub: "user_x1", email: uniqueEmail("x") };
     expect(await status()).toBe(401);
     expect(await status("Bearer not-a-token")).toBe(401);
     expect(await status(`Bearer ${await sessionToken(claims, -120)}`)).toBe(401);

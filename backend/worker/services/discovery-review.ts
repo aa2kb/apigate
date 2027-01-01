@@ -4,6 +4,7 @@ import { integrations } from "../../db/schema";
 import { isRouteWord, METHOD_CHOICES } from "../lib/path-groups";
 import { requirePresent } from "../lib/require-present";
 import type { Bindings } from "../types";
+import { writeLog } from "../write-log";
 import { load, observe, save } from "./discovery";
 import { remember } from "./discovery-model";
 import type { Decisions, Tree } from "./discovery-model";
@@ -11,7 +12,7 @@ import { AI_MODEL } from "./path-group-ai";
 
 const CAP = 12;
 const DAY = 86_400_000;
-const words = new Set(
+const words: ReadonlySet<string> = new Set(
   "cases comments messages messaging inbox send delivery tickets contacts profiles tasks projects files jobs subscriptions customers teams organizations invoices payments sessions".split(
     " ",
   ),
@@ -53,6 +54,8 @@ function candidates(tree: Tree, state: Decisions) {
   return result;
 }
 
+const dayOf = (at: number): number => Math.floor(at / DAY);
+
 export async function reviewTeam(
   db: Db,
   env: Pick<Bindings, "CF_ACCOUNT_ID" | "CF_ANALYTICS_TOKEN" | "OPENAI_API_KEY">,
@@ -62,12 +65,8 @@ export async function reviewTeam(
 ) {
   const snapshot = await load(db, teamId);
   const { state } = snapshot;
-  if (
-    !state.enabled ||
-    (state.review.at !== null && Math.floor(state.review.at / DAY) >= Math.floor(now / DAY))
-  ) {
-    return;
-  }
+  const isReviewed = state.review.at !== null && dayOf(state.review.at) >= dayOf(now);
+  if (!state.enabled || isReviewed) return;
   const report = await observe(db, env, snapshot);
   if (!report.available || report.truncated) {
     state.review = {
@@ -133,8 +132,9 @@ export async function reviewTeam(
     }
     review.reviewed = batch.length;
     review.status = pending.length > CAP ? "Capped" : "Complete";
-  } catch {
+  } catch (error) {
     review.status = "Failed";
+    writeLog({ level: "error", operation: "discovery.review", error, traceId: teamId });
   }
   // A manual edit made during inference wins. Never write an obsolete tree back.
   await save(db, snapshot);

@@ -11,6 +11,7 @@ import { defaultGatewayId, newId } from "../lib/ids";
 import { requirePresent } from "../lib/require-present";
 import { DAY, now } from "../lib/time";
 import type { SaasClient, SaasHostname } from "./cloudflare-saas";
+import { removeHostname } from "./remove-hostname";
 
 export const MAX_CUSTOM_DOMAINS = 5;
 /** Domains still pending after this long are removed from Cloudflare and marked failed. */
@@ -100,7 +101,7 @@ export async function addDomain(
       .returning();
     return requirePresent(row, "new domain");
   } catch (error) {
-    await saas.remove(cf.id).catch(() => undefined);
+    await removeHostname(saas, cf.id);
     throw error;
   }
 }
@@ -215,7 +216,7 @@ export function isStale(domain: TeamDomain, at = now()): boolean {
 
 /** Gives up on a domain that never pointed to us: removed from Cloudflare, kept as failed so the team sees why. */
 export async function expireDomain(db: Db, saas: SaasClient, domain: TeamDomain): Promise<void> {
-  if (domain.cfHostnameId) await saas.remove(domain.cfHostnameId).catch(() => undefined);
+  if (domain.cfHostnameId) await removeHostname(saas, domain.cfHostnameId);
   await db
     .update(teamDomains)
     .set({

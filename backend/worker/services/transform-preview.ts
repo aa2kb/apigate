@@ -1,6 +1,7 @@
 import type { Connection } from "../../db/schema";
 import { forwardableRequestHeaders, passableResponseHeaders } from "../gateway/upstream";
 import { randomId } from "../lib/ids";
+import { parseJson } from "../lib/parse-json";
 import {
   applyBodyRules,
   applyHeaderRules,
@@ -62,11 +63,8 @@ const toRecord = (headers: Headers): Record<string, string> => Object.fromEntrie
 
 /** Pretty-prints JSON for display; anything else is shown as it is. */
 function display(text: string): string {
-  try {
-    return JSON.stringify(JSON.parse(text), null, 2);
-  } catch {
-    return text;
-  }
+  const value = parseJson(text);
+  return value === undefined ? text : JSON.stringify(value, null, 2);
 }
 
 /** The credential the gateway adds last, shown masked so a preview never exposes a secret. */

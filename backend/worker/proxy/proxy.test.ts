@@ -1,15 +1,17 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it as bare, vi } from "vitest";
 
 import { applyEvent } from "../directory/events";
 import type { GatewayEvent } from "../directory/events";
 import { projections, seal } from "../directory/publisher";
 import { directoryKey } from "../directory/snapshot";
 import { connectedEndpoint, createKey } from "../test/endpoint";
-import { createFakeOAuthApi } from "../test/fake-oauth-api";
+import { fakeProvider } from "../test/fake-provider";
+import type { TestProvider } from "../test/fake-provider";
 import { query } from "../test/postgres";
 import { request } from "../test/request";
+import { uniqueEmail } from "../test/unique-email";
 import type { Bindings } from "../types";
 import { createProxyApp } from "./app";
 
@@ -36,36 +38,16 @@ async function published(base = env) {
 
 vi.mock("../email/send", async () => (await import("../test/fake-email")).fakeEmailModule());
 
+const it = bare.extend("upstream", { auto: true }, fakeProvider);
+
+/** Response settings of a stream of events. */
+const EVENT_STREAM = { headers: { "content-type": "text/event-stream" } };
+
 // The proxy Worker (docs/proxy-worker.md) must answer exactly like the main app on everything the router serves.
 // Each case sends the same request to both and compares status, the headers that matter, and the body.
 
 const json = async (res: Response) => (await res.json()) as any;
 const proxyApp = createProxyApp();
-let n = 0;
-let upstream: ReturnType<typeof createFakeOAuthApi>;
-let apiAnswer: ((req: Request) => Response) | null;
-/** The body each provider call was sent with, as the proxy handed it to fetch (before the Request wrapper). */
-let sentBodies: unknown[];
-/** The provider calls as requests, to read what the provider would receive. */
-let sentRequests: Request[];
-
-beforeEach(() => {
-  upstream = createFakeOAuthApi();
-  apiAnswer = null;
-  sentBodies = [];
-  sentRequests = [];
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-    const req = new Request(input, init);
-    if (req.url.startsWith("https://api.acme.test")) {
-      sentBodies.push(init?.body);
-      sentRequests.push(req);
-    }
-    return apiAnswer && req.url.startsWith("https://api.acme.test")
-      ? apiAnswer(req)
-      : upstream.handle(req);
-  });
-});
-afterEach(() => vi.restoreAllMocks());
 
 /** Sends a request to the proxy Worker's app the way the runtime does, and waits for background work. */
 async function viaProxy(path: string, init?: RequestInit & { host?: string }) {
@@ -80,8 +62,8 @@ async function viaProxy(path: string, init?: RequestInit & { host?: string }) {
   return res;
 }
 
-async function connected() {
-  const ctx = await connectedEndpoint(`proxy${++n}@example.com`);
+async function connected(upstream: TestProvider) {
+  const ctx = await connectedEndpoint(uniqueEmail("proxy"));
   const { key } = await createKey(ctx, ctx.integration.id);
   const { slug } = await json(
     await request(`/api/teams/${ctx.team.id}/domains`, { as: ctx.owner.as }),
@@ -96,8 +78,13 @@ async function connected() {
   };
 }
 
-const apiCalls = () =>
+const apiCalls = (upstream: TestProvider) =>
   upstream.state.calls.filter((c) => c.url.startsWith("https://api.acme.test"));
+type RequestRecord = TestProvider["state"]["calls"][number];
+
+/** The API calls without their bodies. */
+const requestHeads = (upstream: TestProvider): Omit<RequestRecord, "body">[] =>
+  apiCalls(upstream).map(({ method, url, headers }) => ({ method, url, headers }));
 
 /** The observable parts of an answer. */
 async function shape(res: Response) {
@@ -111,21 +98,17 @@ async function shape(res: Response) {
 }
 
 describe("proxy Worker app", () => {
-  it("answers a team-domain request like the main app and calls the provider the same way", async () => {
-    const ctx = await connected();
+  it("answers and calls the provider like the main app on a team domain", async ({ upstream }) => {
+    const ctx = await connected(upstream);
     const init = {
       host: ctx.host,
       headers: { authorization: `Bearer ${ctx.key}`, "x-custom": "kept" },
     };
     const main = await request(`${ctx.router}/items?limit=2`, init);
-    const mainCalls = apiCalls().map((c) => ({ method: c.method, url: c.url, headers: c.headers }));
+    const mainCalls = requestHeads(upstream);
     upstream.state.calls.length = 0;
     const proxy = await viaProxy(`${ctx.router}/items?limit=2`, init);
-    const proxyCalls = apiCalls().map((c) => ({
-      method: c.method,
-      url: c.url,
-      headers: c.headers,
-    }));
+    const proxyCalls = requestHeads(upstream);
 
     expect(main.status).toBe(200);
     expect(await shape(proxy)).toEqual(await shape(main));
@@ -133,8 +116,8 @@ describe("proxy Worker app", () => {
     expect(proxyCalls[0]!.headers["x-custom"]).toBe("kept");
   });
 
-  it("takes the key from x-gateway-key and forwards a POST body", async () => {
-    const ctx = await connected();
+  it("takes the key from x-gateway-key and forwards a POST body", async ({ upstream }) => {
+    const ctx = await connected(upstream);
     const init = {
       method: "POST",
       host: ctx.host,
@@ -148,11 +131,11 @@ describe("proxy Worker app", () => {
     const main = await shape(await request(`${ctx.router}/items`, init));
     const proxy = await shape(await viaProxy(`${ctx.router}/items`, init));
     expect(proxy).toEqual(main);
-    expect(apiCalls().map((c) => c.body)).toEqual([`{"a":1}`, `{"a":1}`]);
+    expect(apiCalls(upstream).map((c) => c.body)).toEqual([`{"a":1}`, `{"a":1}`]);
   });
 
-  it("serves the old path form on an app host", async () => {
-    const ctx = await connected();
+  it("serves the old path form on an app host", async ({ upstream }) => {
+    const ctx = await connected(upstream);
     const init = { headers: { authorization: `Bearer ${ctx.key}` } };
     const main = await shape(await request(`${ctx.legacy}/me`, init));
     const proxy = await shape(await viaProxy(`${ctx.legacy}/me`, init));
@@ -160,9 +143,9 @@ describe("proxy Worker app", () => {
     expect(proxy).toEqual(main);
   });
 
-  it("answers the same errors: bad key, wrong team's key, unknown host, other paths, unreachable provider", async () => {
-    const ctx = await connected();
-    const other = await connected();
+  it("answers the same errors as the main app", async ({ upstream }) => {
+    const ctx = await connected(upstream);
+    const other = await connected(upstream);
     const cases: [string, RequestInit & { host?: string }][] = [
       [`${ctx.router}/me`, { host: ctx.host }],
       [`${ctx.router}/me`, { host: ctx.host, headers: { authorization: "Bearer sgw_nope" } }],
@@ -181,7 +164,7 @@ describe("proxy Worker app", () => {
       expect(proxy, path).toEqual(main);
       expect(main.status, path).toBeGreaterThanOrEqual(401);
     }
-    apiAnswer = () => {
+    upstream.answer = () => {
       throw new TypeError("network down");
     };
     const init = { host: ctx.host, headers: { authorization: `Bearer ${ctx.key}` } };
@@ -194,8 +177,8 @@ describe("proxy Worker app", () => {
     expect(main.status).toBe(502);
   });
 
-  it("refreshes the token after a provider 401 through the shared token object", async () => {
-    const ctx = await connected();
+  it("refreshes the token through the shared object after a 401", async ({ upstream }) => {
+    const ctx = await connected(upstream);
     upstream.state.validAccess.clear();
     const res = await viaProxy(`${ctx.router}/items`, {
       host: ctx.host,
@@ -205,8 +188,8 @@ describe("proxy Worker app", () => {
     expect(upstream.state.refreshCalls).toBe(1);
   });
 
-  it("records last-used like the main app", async () => {
-    const ctx = await connected();
+  it("records last-used like the main app", async ({ upstream }) => {
+    const ctx = await connected(upstream);
     await query("update integrations set last_used_at = null where id = $1", [ctx.integration.id]);
     await viaProxy(`${ctx.router}/items`, {
       host: ctx.host,
@@ -262,10 +245,10 @@ describe("streaming", () => {
     return { body, finish, sent };
   }
 
-  it("hands the first chunk to the caller while the provider is still sending, then logs once the body has ended", async () => {
-    const ctx = await connected();
+  it("passes chunks on at once and logs when the body has ended", async ({ upstream }) => {
+    const ctx = await connected(upstream);
     const held = heldOpen();
-    apiAnswer = () => new Response(held.body, { headers: { "content-type": "text/event-stream" } });
+    upstream.answer = () => new Response(held.body, EVENT_STREAM);
     const proxyEnv = withAnalytics();
     const { res, settled } = await through(proxyEnv, `${ctx.router}/events`, {
       host: ctx.host,
@@ -289,10 +272,10 @@ describe("streaming", () => {
     expect(points[0]!.doubles?.[3]).toBeGreaterThanOrEqual(points[0]!.doubles?.[0] ?? 0); // total >= time to headers
   });
 
-  it("logs an aborted response when the caller goes away, and tells the provider's stream to stop", async () => {
-    const ctx = await connected();
+  it("logs an aborted response and stops the provider's stream", async ({ upstream }) => {
+    const ctx = await connected(upstream);
     let cancelled = false;
-    apiAnswer = () =>
+    upstream.answer = () =>
       new Response(
         new ReadableStream<Uint8Array>({
           pull(controller) {
@@ -318,9 +301,9 @@ describe("streaming", () => {
     expect(points[0]!.blobs?.[8]).toBe("aborted");
   });
 
-  it("logs a failed response when the provider's stream errors", async () => {
-    const ctx = await connected();
-    apiAnswer = () =>
+  it("logs a failed response when the provider's stream errors", async ({ upstream }) => {
+    const ctx = await connected(upstream);
+    upstream.answer = () =>
       new Response(
         new ReadableStream<Uint8Array>({
           start(controller) {
@@ -346,9 +329,9 @@ describe("streaming", () => {
     expect(points[0]!.doubles?.[2]).toBe(10);
   });
 
-  it("logs bodyless and gateway-made answers at once, as completed", async () => {
-    const ctx = await connected();
-    apiAnswer = () => new Response(null, { status: 204 });
+  it("logs bodyless and gateway-made answers at once, as completed", async ({ upstream }) => {
+    const ctx = await connected(upstream);
+    upstream.answer = () => new Response(null, { status: 204 });
     const proxyEnv = withAnalytics();
     const { res, settled } = await through(proxyEnv, `${ctx.router}/none`, {
       host: ctx.host,
@@ -369,13 +352,13 @@ describe("streaming", () => {
     ]);
   });
 
-  it("uploads: a chunked or large body is handed to the provider as a stream, a small one with a length is buffered for the retry", async () => {
-    const ctx = await connected();
+  it("streams chunked and large uploads and buffers small ones", async ({ upstream }) => {
+    const ctx = await connected(upstream);
     const headers = {
       authorization: `Bearer ${ctx.key}`,
       "content-type": "application/octet-stream",
     };
-    apiAnswer = () => new Response("ok"); // answers without reading the request body, so the test can read it
+    upstream.answer = () => new Response("ok"); // answers without reading the request body, so the test can read it
 
     // No content-length (chunked): the stream itself goes upstream, and its first chunk reaches the provider before the caller has finished sending.
     let finish!: () => void;
@@ -397,27 +380,27 @@ describe("streaming", () => {
       body: slow,
       duplex: "half",
     } as RequestInit & { host: string });
-    await vi.waitFor(() => expect(sentBodies).toHaveLength(1));
-    expect(sentBodies[0]).toBeInstanceOf(ReadableStream);
-    const reader = sentRequests[0]!.body!.getReader(); // what the provider would read
+    await vi.waitFor(() => expect(upstream.sent).toHaveLength(1));
+    expect(upstream.sent[0]!.body).toBeInstanceOf(ReadableStream);
+    const reader = upstream.sent[0]!.request.body!.getReader(); // what the provider would read
     expect(new TextDecoder().decode((await reader.read()).value)).toBe("part-1;"); // the caller has not finished sending
     finish();
     expect(new TextDecoder().decode((await reader.read()).value)).toBe("part-2;");
     await reader.cancel();
-    await sending.catch(() => {});
+    expect((await sending).status).toBe(200);
 
     // A body of known size up to 1 MiB is read whole first, so a provider 401 can be retried after a token refresh.
-    sentBodies.length = 0;
+    upstream.sent.length = 0;
     await viaProxy(`${ctx.router}/upload`, {
       host: ctx.host,
       method: "POST",
       headers: { ...headers, "content-length": "5" },
       body: "hello",
     });
-    expect(sentBodies[0]).toBeInstanceOf(ArrayBuffer);
+    expect(upstream.sent[0]!.body).toBeInstanceOf(ArrayBuffer);
 
     // Known size above 1 MiB: streamed straight through (not retryable).
-    sentBodies.length = 0;
+    upstream.sent.length = 0;
     const big = new Uint8Array(1024 * 1024 + 1);
     await viaProxy(`${ctx.router}/upload`, {
       host: ctx.host,
@@ -425,13 +408,13 @@ describe("streaming", () => {
       headers: { ...headers, "content-length": String(big.byteLength) },
       body: big,
     });
-    expect(sentBodies[0]).toBeInstanceOf(ReadableStream);
+    expect(upstream.sent[0]!.body).toBeInstanceOf(ReadableStream);
   });
 });
 
 describe("isolated gateway", () => {
-  it("forwards through a published entry without a database or resolver and sends only a sealed event", async () => {
-    const ctx = await connected();
+  it("forwards from a published entry alone and sends a sealed event", async ({ upstream }) => {
+    const ctx = await connected(upstream);
     const { bindings, get, send } = await published();
     const getAccessToken = vi.fn(() => {
       throw new Error("Backend unavailable");
@@ -459,8 +442,8 @@ describe("isolated gateway", () => {
     expect(JSON.stringify(event)).not.toContain("private-test-body");
   });
 
-  it("asks the Backend once on a miss and never forwards a missing, unreadable or swapped entry", async () => {
-    const ctx = await connected();
+  it("asks the Backend once on a miss and refuses a bad entry", async ({ upstream }) => {
+    const ctx = await connected(upstream);
     const { bindings, rows, get } = await published();
     const key = await directoryKey(ctx.host);
     const original = rows.get(key)!;
@@ -493,15 +476,15 @@ describe("isolated gateway", () => {
     get.mockRejectedValueOnce(new Error("KV unavailable"));
     expect(await call()).toBe(503);
     expect(resolveGateway).toHaveBeenCalledTimes(1);
-    expect(apiCalls()).toHaveLength(0);
+    expect(apiCalls(upstream)).toHaveLength(0);
     rows.delete(key);
     resolveGateway.mockResolvedValueOnce(original);
     expect(await call()).toBe(200);
     expect(resolveGateway).toHaveBeenCalledTimes(2);
   });
 
-  it("denies expired and revoked grants even with a valid provider credential", async () => {
-    const ctx = await connected();
+  it("denies expired and revoked grants", async ({ upstream }) => {
+    const ctx = await connected(upstream);
     const { bindings, rows } = await published();
     const key = await directoryKey(ctx.host);
     const row = (await projections(backend)).records.get(key)!;
@@ -520,6 +503,6 @@ describe("isolated gateway", () => {
       await res.text();
       await waitOnExecutionContext(exec);
     }
-    expect(apiCalls()).toHaveLength(0);
+    expect(apiCalls(upstream)).toHaveLength(0);
   });
 });

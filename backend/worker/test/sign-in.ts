@@ -5,6 +5,7 @@ declare global {
     interface Env {
       /** PKCS#8 PEM private key of the test key pair (vitest.config.ts); CLERK_JWT_KEY holds its public key. */
       TEST_CLERK_PRIVATE_KEY: string;
+      CLERK_JWT_KEY: string;
     }
   }
 }
@@ -34,16 +35,14 @@ function pemBody(pem: string): Uint8Array {
   return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 }
 
-let keyPromise: Promise<CryptoKey> | undefined;
 function signingKey() {
-  keyPromise ??= crypto.subtle.importKey(
+  return crypto.subtle.importKey(
     "pkcs8",
     pemBody(env.TEST_CLERK_PRIVATE_KEY),
     { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
     false,
     ["sign"],
   );
-  return keyPromise;
 }
 
 /** A Clerk-style RS256 session token with our custom claims (clerk/config.json → session.claims). */

@@ -1,43 +1,24 @@
 import { env } from "cloudflare:workers";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it as bare, vi } from "vitest";
 
 import { createDb } from "../../db/client";
 import { getCipher } from "../lib/cipher";
 import { adoptLegacyTokens } from "../services/tokens";
 import { addEndpoint, authorize, connect, createKey, fill, setupEndpoint } from "../test/endpoint";
-import { ACME, createFakeOAuthApi } from "../test/fake-oauth-api";
+import { ACME } from "../test/fake-oauth-api";
+import { fakeProvider } from "../test/fake-provider";
 import { query } from "../test/postgres";
 import { request } from "../test/request";
 import { signIn } from "../test/sign-in";
+import { uniqueEmail } from "../test/unique-email";
 
 vi.mock("../email/send", async () => (await import("../test/fake-email")).fakeEmailModule());
 
+const it = bare.extend("upstream", { auto: true }, fakeProvider);
+
 const json = async (res: Response) => (await res.json()) as any;
-let n = 0;
-let upstream: ReturnType<typeof createFakeOAuthApi>;
-/** What the Acme API does with a call; the default is the in-memory provider. */
-let apiAnswer: ((req: Request) => Response | Promise<Response>) | null = null;
 
-beforeEach(() => {
-  upstream = createFakeOAuthApi();
-  apiAnswer = null;
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-    const req = new Request(input, init);
-    if (apiAnswer && req.url.startsWith("https://api.acme.test")) {
-      upstream.state.calls.push({
-        url: req.url,
-        method: req.method,
-        headers: Object.fromEntries(req.headers),
-        body: "",
-      });
-      return apiAnswer(req);
-    }
-    return upstream.handle(req);
-  });
-});
-afterEach(() => vi.restoreAllMocks());
-
-const setup = () => setupEndpoint(`ep${++n}@example.com`);
+const setup = () => setupEndpoint(uniqueEmail("ep"));
 
 /** A signed-in team with a connected connection. */
 async function connectedTeam() {
@@ -52,7 +33,7 @@ const hostOf = async (ctx: { team: { id: string }; owner: { as: unknown } }) =>
   `${(await json(await request(`/api/teams/${ctx.team.id}/domains`, { as: ctx.owner.as as never }))).slug}.localhost`;
 
 describe("endpoint from a destination URL", () => {
-  it("saves a public upstream without a connection, and callers still need a gateway key", async () => {
+  it("serves a public upstream but still asks callers for a key", async ({ upstream }) => {
     const ctx = await setup();
     const { integration } = await addEndpoint(ctx, {
       connectionId: null,
@@ -69,7 +50,7 @@ describe("endpoint from a destination URL", () => {
     const router = `/${ctx.team.id}/${integration.id}/api/router/me`;
     expect((await request(router)).status).toBe(401);
     const { key } = await createKey(ctx);
-    apiAnswer = () => Response.json({ ok: true });
+    upstream.answer = () => Response.json({ ok: true });
     expect((await request(router, bearer(key))).status).toBe(200);
     const call = upstream.state.calls.at(-1)!;
     expect(call.url).toBe("https://api.acme.test/v1/me");
@@ -116,7 +97,7 @@ describe("endpoint from a destination URL", () => {
 
   it("is for admins only and needs the destination", async () => {
     const ctx = await setup();
-    const other = await signIn(`epmember${++n}@example.com`, "Mo", "Member");
+    const other = await signIn(uniqueEmail("epmember"), "Mo", "Member");
     expect(
       (
         await request(`/api/teams/${ctx.team.id}/integrations`, {
@@ -209,7 +190,7 @@ describe("one connection on several endpoints", () => {
     });
   });
 
-  it("reauthorizes once for every endpoint that uses the connection", async () => {
+  it("reauthorizes once for every endpoint that uses the connection", async ({ upstream }) => {
     const ctx = await connectedTeam();
     const a = await addEndpoint(ctx);
     const b = await addEndpoint(ctx, { upstreamUrl: `${ACME.apiBaseUrl}/other` });
@@ -344,7 +325,7 @@ describe("new OAuth connection from a draft", () => {
 });
 
 describe("route on the team domain", () => {
-  it("serves the endpoint under its own method and gateway path", async () => {
+  it("serves the endpoint under its own method and gateway path", async ({ upstream }) => {
     const ctx = await connectedTeam();
     const host = await hostOf(ctx);
     const { integration } = await addEndpoint(ctx, { routeMethod: "GET", routePath: "/cases" });
@@ -401,11 +382,11 @@ describe("route on the team domain", () => {
 });
 
 describe("per endpoint settings at the gateway", () => {
-  it("answers 504 when the upstream sends no response in time", async () => {
+  it("answers 504 when the upstream sends no response in time", async ({ upstream }) => {
     const ctx = await connectedTeam();
     const { integration } = await addEndpoint(ctx, { timeoutSeconds: 1 });
     const { key } = await createKey(ctx);
-    apiAnswer = (req) =>
+    upstream.answer = (req) =>
       new Promise((_, reject) =>
         req.signal.addEventListener("abort", () =>
           reject(new DOMException("aborted", "AbortError")),
@@ -468,7 +449,7 @@ describe("per endpoint settings at the gateway", () => {
 });
 
 describe("endpoints that existed before connections", () => {
-  it("keep their id, gateway URL, access and authentication when the migration moves them", async () => {
+  it("keep their id, URL, access and sign-in when the migration runs", async ({ upstream }) => {
     const ctx = await setup();
     const me = await json(await request("/api/me", { as: ctx.owner.as }));
     const cipher = await getCipher(env as never);

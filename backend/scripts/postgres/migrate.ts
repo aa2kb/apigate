@@ -6,6 +6,8 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client } from "pg";
 
+import { errorCode } from "../../worker/lib/error-code.ts";
+
 /** Run once per release using the direct endpoint. Never put this URL in Worker bindings. */
 export async function migrateDatabase(connectionString: string, expectedDatabase?: string) {
   const url = new URL(connectionString);
@@ -71,9 +73,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       process.env.EXPECTED_POSTGRES_DATABASE,
     );
     console.log("Postgres migrations applied");
-  } catch {
+  } catch (error) {
     console.error(
-      "Postgres migration failed. Check the target, TLS, privileges and migration history.",
+      `Postgres migration failed (${errorCode(error)}). Check the target, TLS, privileges and migration history.`,
     );
     process.exitCode = 1;
   }

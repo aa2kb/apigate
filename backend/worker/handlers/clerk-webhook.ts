@@ -4,8 +4,10 @@ import { z } from "zod";
 
 import { clerkId } from "../auth/clerk-directory";
 import { appOrigin } from "../lib/urls";
+import { logFailure } from "../log-failure";
 import { syncEvent } from "../services/clerk-users";
 import type { AppEnv } from "../types";
+import { writeLog } from "../write-log";
 
 const envelope = z.object({
   type: z.enum(["user.created", "user.updated", "user.deleted"]),
@@ -26,7 +28,9 @@ async function bounded(request: Request) {
     if (done) break;
     size += value.byteLength;
     if (size > limit) {
-      void reader.cancel().catch(() => {});
+      void reader
+        .cancel()
+        .catch(logFailure({ operation: "clerk.webhook.cancel", fallback: undefined }));
       return null;
     }
     chunks.push(new Uint8Array(value));
@@ -62,7 +66,8 @@ export async function clerkWebhook(c: Context<AppEnv>) {
     if (!req) return c.body(null, 413);
     event = envelope.parse(await verifyWebhook(req, { signingSecret }));
     if (event.instance_id !== instance) return c.body(null, 400);
-  } catch {
+  } catch (error) {
+    writeLog({ level: "warn", operation: "clerk.webhook.refused", error, traceId: id });
     return c.body(null, 400);
   }
   try {
@@ -76,8 +81,8 @@ export async function clerkWebhook(c: Context<AppEnv>) {
     );
     console.log("Clerk webhook", { type: event.type, id, result });
     return c.json({ ok: true }, 200);
-  } catch {
-    console.error("Clerk webhook", { type: event.type, id, result: "retry" });
+  } catch (error) {
+    writeLog({ level: "error", operation: `clerk.webhook.${event.type}`, error, traceId: id });
     return c.body(null, 503);
   }
 }

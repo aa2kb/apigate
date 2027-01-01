@@ -19,9 +19,8 @@ export function requireRead(text: string) {
 }
 
 // Related read paths skip optional maintenance on these exact handles.
-const readers = new WeakSet<object>();
-export const isReadDatabase = (db: object) => readers.has(db);
+const readMark = Symbol("read-only database");
+export const isReadDatabase = (db: object) => readMark in db;
 export function markReadDatabase<T extends object>(db: T): T {
-  readers.add(db);
-  return db;
+  return Object.assign(db, { [readMark]: true });
 }

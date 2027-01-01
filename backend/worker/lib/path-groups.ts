@@ -33,7 +33,7 @@ export type GroupRule = RuleDef & { id: string; name: string; appliesFrom: numbe
 export type Source = "Auto" | "Direct";
 
 /** Fixed words that are never treated as IDs, so `search` stays apart from `8841`. */
-const ROUTE_WORDS = new Set(
+const ROUTE_WORDS: ReadonlySet<string> = new Set(
   (
     "me self current latest recent popular trending featured new top all any none search find query preview export import " +
     "download upload health healthz ready status ping version metrics stats summary overview list count total public private " +

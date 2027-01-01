@@ -4,6 +4,8 @@
  */
 import { verifyToken } from "@clerk/backend";
 
+import { errorCode } from "../lib/error-code";
+import { writeLog } from "../write-log";
 import { toSessionClaims } from "./session-claims";
 import type { SessionClaims } from "./session-claims";
 
@@ -49,7 +51,11 @@ export async function verifySession(
       authorizedParties: authorizedParties(env),
     });
     return toSessionClaims(payload);
-  } catch {
+  } catch (error) {
+    // A bad or expired token is an everyday 401. Anything else, such as keys that did not load, is ours to fix.
+    if (!errorCode(error).startsWith("token-")) {
+      writeLog({ level: "error", operation: "auth.session", error });
+    }
     return null;
   }
 }

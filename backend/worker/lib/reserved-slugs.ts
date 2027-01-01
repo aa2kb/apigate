@@ -3,7 +3,7 @@ import labels from "./zone.json";
 
 // The Big Username Blocklist (MIT, see NOTICE) also contains file names and DNS
 // labels with punctuation. Reject them verbatim and reserve their usable forms.
-const originals = new Set(usernames);
+const originals: ReadonlySet<string> = new Set(usernames);
 const infrastructure =
   `api app assets admin auth backup beta cdn cloud console dashboard db dev dns docs edge
   email files ftp gateway git gw host imap internal ldap login mail mx node ns ntp origin pop pop3

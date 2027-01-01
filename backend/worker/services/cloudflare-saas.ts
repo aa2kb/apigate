@@ -5,6 +5,7 @@
  */
 import { HttpError } from "../lib/errors";
 import { randomId } from "../lib/ids";
+import { logFailure } from "../log-failure";
 import type { Bindings } from "../types";
 
 export type HostnameStatus = "pending" | "active" | "failed";
@@ -30,8 +31,13 @@ type CfHostname = {
   ssl?: { status?: string; validation_errors?: { message?: string }[] };
 };
 
-const FAILED_HOSTNAME = new Set(["blocked", "moved", "deleted", "test_failed"]);
-const FAILED_SSL = new Set([
+const FAILED_HOSTNAME: ReadonlySet<string> = new Set([
+  "blocked",
+  "moved",
+  "deleted",
+  "test_failed",
+]);
+const FAILED_SSL: ReadonlySet<string> = new Set([
   "validation_timed_out",
   "issuance_timed_out",
   "deployment_timed_out",
@@ -54,6 +60,8 @@ export function toSaasHostname(h: CfHostname): SaasHostname {
 
 type FetchFn = typeof fetch;
 
+const answerFailure = logFailure({ operation: "cloudflare.hostnames.answer", fallback: {} });
+
 /** Client for the Custom Hostnames API. `fetchFn` is replaceable in tests. */
 export function createCloudflareSaas(
   token: string,
@@ -72,7 +80,7 @@ export function createCloudflareSaas(
       ...init,
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     });
-    return { status: res.status, body: (await res.json().catch(() => ({}))) as never };
+    return { status: res.status, body: (await res.json().catch(answerFailure)) as never };
   }
   const failure = (body: { errors?: { message: string }[] }) =>
     new HttpError(

@@ -10,11 +10,14 @@ import {
   validateName,
 } from "../lib/path-groups";
 import type { GroupRule, RuleMethod } from "../lib/path-groups";
+import { logFailure } from "../log-failure";
+import { readPathGroupDraft } from "./read-path-group-draft";
 
 /** Model that drafts a group from a description. Recommended: put Cloudflare AI Gateway in front for logging and limits. */
 export const AI_MODEL = "gpt-5.4-mini";
 const ENDPOINT = "https://api.openai.com/v1/chat/completions";
 const SHOWN_ROUTES = 30;
+const answerFailure = logFailure({ operation: "path_groups.ai.answer", fallback: null });
 
 export type AiDraft = { name: string; method: RuleMethod; pattern: string };
 
@@ -109,18 +112,10 @@ export async function draftFromDescription(
       "The AI draft failed. Try again, or write the pattern yourself.",
     );
   }
-  const data = (await res.json().catch(() => null)) as {
-    choices?: { message?: { content?: string } }[];
-  } | null;
-  let draft: Partial<AiDraft> = {};
-  try {
-    draft = JSON.parse(data?.choices?.[0]?.message?.content ?? "{}");
-  } catch {
-    /* handled below */
-  }
-  const pattern = typeof draft.pattern === "string" ? draft.pattern.trim() : "";
+  const draft = readPathGroupDraft(await res.json().catch(answerFailure));
+  const pattern = draft.pattern.trim();
   const method = METHOD_CHOICES.find((m) => m === draft.method) ?? "ANY";
-  const name = typeof draft.name === "string" ? draft.name.trim().slice(0, MAX_NAME_LENGTH) : "";
+  const name = draft.name.trim().slice(0, MAX_NAME_LENGTH);
   if (!compileRule({ kind: "pattern", pattern }).ok) {
     throw new HttpError(
       502,

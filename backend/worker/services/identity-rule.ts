@@ -1,9 +1,9 @@
 import { and, eq } from "drizzle-orm";
-import { importSPKI, jwtVerify } from "jose";
 
 import type { Db } from "../../db/client";
 import { identityRules, gatewayKeys } from "../../db/schema";
 import { badRequest, conflict } from "../lib/errors";
+import { importRsaKey } from "../lib/import-rsa-key";
 import { labels, empty } from "../schemas-identity";
 import type { Rule, Mapping, Field, Settings } from "../schemas-identity";
 import { recordAudit } from "./audit";
@@ -49,18 +49,6 @@ export async function settings(db: Db, teamId: string, endpointId: string): Prom
       : "Logging off",
   };
 }
-async function importKey(pem: string) {
-  if (
-    !/^-----BEGIN PUBLIC KEY-----\s+[a-zA-Z0-9+/=\s]+-----END PUBLIC KEY-----$/.test(pem.trim())
-  ) {
-    throw new Error();
-  }
-  const key = await importSPKI(pem.trim(), "RS256");
-  if ((key.algorithm as { name: string; modulusLength: number }).modulusLength < 2048) {
-    throw new Error();
-  }
-  return key;
-}
 export async function validate(rule: Rule, current: Settings) {
   if (rule.server && !current.keys.some((k) => k.id === rule.server?.keyId)) {
     throw badRequest("Select an active server key for this endpoint");
@@ -78,7 +66,7 @@ export async function validate(rule: Rule, current: Settings) {
       throw badRequest("Use an HTTPS issuer and separate identity header");
     }
     try {
-      await importKey(rule.jwt.publicKey);
+      await importRsaKey(rule.jwt.publicKey);
     } catch {
       throw badRequest("Provide a valid RSA public key of at least 2048 bits in SPKI PEM format");
     }
@@ -176,23 +164,6 @@ export async function saveRule(
     action: "identity.changed",
     metadata: { revision: revision + 1, automatic: config.automatic },
   });
-}
-export async function claims(req: Request, rule: Rule) {
-  if (!rule.jwt) return null;
-  const { issuer, audience, header, publicKey } = rule.jwt;
-  const token = req.headers.get(header)?.replace(/^Bearer /i, "");
-  if (!token || token.length > 8192) return null;
-  try {
-    const { payload } = await jwtVerify(token, await importKey(publicKey), {
-      algorithms: ["RS256"],
-      issuer,
-      audience,
-      requiredClaims: ["exp", "sub"],
-    });
-    return typeof payload.sub === "string" ? payload : null;
-  } catch {
-    return null;
-  }
 }
 export type Value = { field: Field; mapping: Mapping; value: string };
 export function extract(

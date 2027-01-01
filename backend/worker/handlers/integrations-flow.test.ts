@@ -1,26 +1,22 @@
 import { env } from "cloudflare:workers";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it as bare, vi } from "vitest";
 
 import { addEndpoint, authorize, connect, createKey, fill, setupEndpoint } from "../test/endpoint";
-import { ACME, createFakeOAuthApi } from "../test/fake-oauth-api";
+import { ACME } from "../test/fake-oauth-api";
+import { fakeProvider } from "../test/fake-provider";
 import { query } from "../test/postgres";
 import { request } from "../test/request";
+import { uniqueEmail } from "../test/unique-email";
 
 vi.mock("../email/send", async () => (await import("../test/fake-email")).fakeEmailModule());
 
-const json = async (res: Response) => (await res.json()) as any;
-let n = 0;
-let upstream: ReturnType<typeof createFakeOAuthApi>;
+const it = bare.extend("upstream", { auto: true }, fakeProvider);
 
-beforeEach(() => {
-  upstream = createFakeOAuthApi();
-  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => upstream.handle(input, init));
-});
-afterEach(() => vi.restoreAllMocks());
+const json = async (res: Response) => (await res.json()) as any;
 
 const connection = async (ctx: { base: string; owner: { as: unknown } }) =>
   json(await request(`${ctx.base}/status`, { as: ctx.owner.as as never }));
-const setup = () => setupEndpoint(`int${++n}@example.com`);
+const setup = () => setupEndpoint(uniqueEmail("int"));
 
 /** Activity of the setup's team, optionally for one integration. */
 async function activity(
@@ -321,7 +317,7 @@ describe("router", () => {
     return { ...ctx, ...endpoint, key, record, router };
   }
 
-  it("forwards any method with the access token and client ID header, without the caller's secrets", async () => {
+  it("forwards any method with our token and without caller secrets", async ({ upstream }) => {
     const ctx = await connected();
     const res = await request(`${ctx.router}/cases/search?x=1`, {
       method: "POST",
@@ -409,7 +405,7 @@ describe("router", () => {
     );
   });
 
-  it("refreshes once and retries when the API says 401", async () => {
+  it("refreshes once and retries when the API says 401", async ({ upstream }) => {
     const ctx = await connected();
     upstream.state.validAccess.clear(); // token revoked by the provider
     const res = await request(`${ctx.router}/me`, {
@@ -443,7 +439,7 @@ describe("token refresh", () => {
     return ctx;
   }
 
-  it("the hourly job refreshes tokens expiring within two hours and skips the rest", async () => {
+  it("the hourly job refreshes only tokens that expire in two hours", async ({ upstream }) => {
     const soon = await connectedWithExpiry(90 * 60_000);
     const later = await connectedWithExpiry(5 * 3_600_000);
     const { refreshExpiringTokens } = await import("../gateway/cron");
@@ -480,7 +476,7 @@ describe("token refresh", () => {
     expect(refreshes[0]).toMatchObject({ source: "user", actor: { email: ctx.owner.email } });
   });
 
-  it("marks the connection needs_reconnect after 3 failed refreshes", async () => {
+  it("marks the connection needs_reconnect after 3 failed refreshes", async ({ upstream }) => {
     const ctx = await connectedWithExpiry(-1000);
     upstream.state.failRefresh = true;
     for (let i = 0; i < 3; i++) {

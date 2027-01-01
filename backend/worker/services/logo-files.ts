@@ -1,10 +1,11 @@
 import { SaxesParser } from "saxes";
 
 import { badRequest } from "../lib/errors";
+import { writeLog } from "../write-log";
 import { sniffAvatar } from "./avatar-files";
 
 export const LOGO_LIMIT = 512 * 1024;
-const elements = new Set([
+const elements: ReadonlySet<string> = new Set([
   "svg",
   "g",
   "path",
@@ -25,7 +26,7 @@ const elements = new Set([
   "text",
   "tspan",
 ]);
-const attributes = new Set(
+const attributes: ReadonlySet<string> = new Set(
   `id viewBox width height version preserveAspectRatio x y x1 y1 x2 y2 cx cy r rx ry
   fx fy d points transform opacity fill fill-rule fill-opacity stroke stroke-width stroke-linejoin stroke-linecap
   stroke-miterlimit stroke-dasharray stroke-dashoffset stroke-opacity vector-effect clip-rule clip-path clipPathUnits
@@ -68,7 +69,8 @@ function isStaticSvg(bytes: Uint8Array): boolean {
     });
     parser.write(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes)).close();
     return count > 0;
-  } catch {
+  } catch (error) {
+    writeLog({ level: "info", operation: "logo.refused", error });
     return false;
   }
 }

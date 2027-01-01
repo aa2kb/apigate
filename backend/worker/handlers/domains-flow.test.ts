@@ -1,36 +1,31 @@
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it as bare, vi } from "vitest";
 
 import { createDb } from "../../db/client";
 import { gatewayKeys, teamDomains, teamMembers } from "../../db/schema";
 import { DAY, now } from "../lib/time";
 import { connect } from "../test/endpoint";
-import { ACME, createFakeOAuthApi } from "../test/fake-oauth-api";
+import { ACME } from "../test/fake-oauth-api";
+import { fakeProvider } from "../test/fake-provider";
 import { fakeSaas } from "../test/fake-saas";
 import { request } from "../test/request";
 import { signIn } from "../test/sign-in";
+import { uniqueEmail } from "../test/unique-email";
 
 vi.mock("../email/send", async () => (await import("../test/fake-email")).fakeEmailModule());
 vi.mock("../services/cloudflare-saas", async () =>
   (await import("../test/fake-saas")).fakeSaasModule(),
 );
 
+const it = bare.extend("upstream", { auto: true }, fakeProvider);
+
 const json = async (res: Response) => (await res.json()) as any;
 const db = () => createDb(env);
-let n = 0;
-let upstream: ReturnType<typeof createFakeOAuthApi>;
-
-beforeEach(() => {
-  upstream = createFakeOAuthApi();
-  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => upstream.handle(input, init));
-});
-afterEach(() => vi.restoreAllMocks());
 
 /** Owner with a team. */
 async function setup() {
-  n++;
-  const owner = await signIn(`dom${n}@example.com`, "Dana", "Domains");
+  const owner = await signIn(uniqueEmail("dom"), "Dana", "Domains");
   const { createdTeam: team } = await json(
     await request("/api/onboarding", { method: "POST", as: owner.as }),
   );
@@ -41,8 +36,7 @@ async function setup() {
 
 /** Adds a plain member to the team (no invitation round trip). */
 async function addMember(teamId: string) {
-  n++;
-  const member = await signIn(`dommember${n}@example.com`, "Mo", "Member");
+  const member = await signIn(uniqueEmail("dommember"), "Mo", "Member");
   const me = await json(await request("/api/me", { as: member.as }));
   await db()
     .insert(teamMembers)
@@ -117,7 +111,7 @@ describe("team domain", () => {
       await json(await request(`${a.base}/slug-check?slug=${bSlug}`, { as: a.owner.as })),
     ).toEqual({ slug: bSlug, available: false, reason: "Already taken" });
 
-    const wanted = `acme-${n}`;
+    const wanted = `acme-1`;
     expect(
       await json(
         await request(`${a.base}/slug-check?slug=${wanted.toUpperCase()}`, { as: a.owner.as }),
@@ -164,7 +158,7 @@ describe("team domain", () => {
 describe("custom domains", () => {
   it("adds a domain as pending, then becomes active and primary", async () => {
     const ctx = await setup();
-    const host = `api${n}.acme.com`;
+    const host = `api1.acme.com`;
     const added = await request(ctx.base, {
       method: "POST",
       as: ctx.owner.as,
@@ -212,19 +206,19 @@ describe("custom domains", () => {
     expect((await add(ctx, "x.edge.example.test")).status).toBe(400);
     expect((await add(ctx, "team.localhost")).status).toBe(400);
 
-    const taken = `taken${n}.acme.com`;
+    const taken = `taken1.acme.com`;
     expect((await add(ctx, taken)).status).toBe(201);
     expect((await add(other, taken)).status).toBe(409);
 
-    for (let i = 1; i < 5; i++) expect((await add(ctx, `d${i}-${n}.acme.com`)).status).toBe(201);
-    expect(await json(await add(ctx, `d6-${n}.acme.com`))).toEqual({
+    for (let i = 1; i < 5; i++) expect((await add(ctx, `d${i}-1.acme.com`)).status).toBe(201);
+    expect(await json(await add(ctx, `d6-1.acme.com`))).toEqual({
       error: { code: "conflict", message: "A team can have up to 5 custom domains" },
     });
   });
 
   it("removes a domain from Cloudflare and the team", async () => {
     const ctx = await setup();
-    const host = `gone${n}.acme.com`;
+    const host = `gone1.acme.com`;
     const domain = await json(
       await request(ctx.base, { method: "POST", as: ctx.owner.as, json: { hostname: host } }),
     );
@@ -238,7 +232,7 @@ describe("custom domains", () => {
 
   it("releases the team's domains in Cloudflare when the team is deleted", async () => {
     const ctx = await setup();
-    const host = `bye${n}.acme.com`;
+    const host = `bye1.acme.com`;
     await request(ctx.base, { method: "POST", as: ctx.owner.as, json: { hostname: host } });
     expect(
       (await request(`/api/teams/${ctx.team.id}`, { method: "DELETE", as: ctx.owner.as })).status,
@@ -252,17 +246,17 @@ describe("custom domains", () => {
       await request(ctx.base, {
         method: "POST",
         as: ctx.owner.as,
-        json: { hostname: `ready${n}.acme.com` },
+        json: { hostname: `ready1.acme.com` },
       }),
     );
     const stale = await json(
       await request(ctx.base, {
         method: "POST",
         as: ctx.owner.as,
-        json: { hostname: `stale${n}.acme.com` },
+        json: { hostname: `stale1.acme.com` },
       }),
     );
-    fakeSaas.activate(`ready${n}.acme.com`);
+    fakeSaas.activate(`ready1.acme.com`);
     await db()
       .update(teamDomains)
       .set({ createdAt: now() - 8 * DAY })
@@ -287,7 +281,7 @@ describe("custom domains", () => {
         await request(other.base, {
           method: "POST",
           as: other.owner.as,
-          json: { hostname: `stale${n}.acme.com` },
+          json: { hostname: `stale1.acme.com` },
         })
       ).status,
     ).toBe(201);
@@ -318,7 +312,7 @@ describe("router on team hosts", () => {
       `http://127.0.0.1:5188/${ctx.team.id}/${ctx.connection.id}/api/callback`,
     );
 
-    const host = `gw${n}.acme.com`;
+    const host = `gw1.acme.com`;
     const domain = await json(
       await request(ctx.base, { method: "POST", as: ctx.owner.as, json: { hostname: host } }),
     );
@@ -375,10 +369,10 @@ describe("router on team hosts", () => {
     await request(`${ctx.base}/slug`, {
       method: "PATCH",
       as: ctx.owner.as,
-      json: { slug: `renamed-${n}` },
+      json: { slug: `renamed-1` },
     });
     expect((await request(path, { ...auth, host: `${old}.localhost` })).status).toBe(404);
-    expect((await request(path, { ...auth, host: `renamed-${n}.localhost` })).status).toBe(200);
+    expect((await request(path, { ...auth, host: `renamed-1.localhost` })).status).toBe(200);
   });
 });
 
@@ -414,7 +408,7 @@ describe("multiple gateways", () => {
     expect(await call(secondary.host, "/shared/me")).toBe(200);
     expect(await call(original.host)).toBe(200);
     const scope = `?gatewayId=${secondary.id}`;
-    const host = `partner${n}.acme.com`;
+    const host = `partner1.acme.com`;
     const post = (path: string) => request(ctx.base + path + scope, { method: "POST", as });
     const domain = await json(
       await request(ctx.base + scope, { method: "POST", as, json: { hostname: host } }),

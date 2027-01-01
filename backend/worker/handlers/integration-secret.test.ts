@@ -1,23 +1,18 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it as bare, vi } from "vitest";
 
 import { connect, fill, setupEndpoint } from "../test/endpoint";
-import { ACME, createFakeOAuthApi } from "../test/fake-oauth-api";
+import { ACME } from "../test/fake-oauth-api";
+import { fakeProvider } from "../test/fake-provider";
 import { query } from "../test/postgres";
 import { request } from "../test/request";
+import { uniqueEmail } from "../test/unique-email";
 
 vi.mock("../email/send", async () => (await import("../test/fake-email")).fakeEmailModule());
 
-let n = 0;
-let upstream: ReturnType<typeof createFakeOAuthApi>;
-
-beforeEach(() => {
-  upstream = createFakeOAuthApi();
-  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => upstream.handle(input, init));
-});
-afterEach(() => vi.restoreAllMocks());
+const it = bare.extend("upstream", { auto: true }, fakeProvider);
 
 async function saved() {
-  const ctx = await setupEndpoint(`secret${++n}@example.com`);
+  const ctx = await setupEndpoint(uniqueEmail("secret"));
   await fill(ctx);
   const patch = async (json: object) => {
     const res = await request(ctx.base, { method: "PATCH", as: ctx.owner.as, json });

@@ -3,14 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sentEmails } from "../test/fake-email";
 import { request } from "../test/request";
 import { signIn } from "../test/sign-in";
+import { uniqueEmail } from "../test/unique-email";
 
 vi.mock("../email/send", async () => (await import("../test/fake-email")).fakeEmailModule());
 
-let n = 0;
 /** A fresh signed-in user per test (each file shares a Postgres database). */
 function person(first: string, last: string) {
-  n++;
-  return signIn(`${first.toLowerCase()}${n}@example.com`, first, last);
+  return signIn(uniqueEmail(first.toLowerCase()), first, last);
 }
 
 const json = async (res: Response) => (await res.json()) as any;
@@ -62,7 +61,7 @@ describe("me, onboarding and teams", () => {
     const { createdTeam: team } = await json(
       await request("/api/onboarding", { method: "POST", as: owner.as }),
     );
-    const inviteeEmail = `newbie${n}@example.com`;
+    const inviteeEmail = "newbie@example.com";
 
     const invited = await request(`/api/teams/${team.id}/invitations`, {
       method: "POST",
@@ -124,7 +123,7 @@ describe("me, onboarding and teams", () => {
       await request(`/api/teams/${team.id}/invitations`, {
         method: "POST",
         as: owner.as,
-        json: { email: `x${n}@example.com` },
+        json: { email: "x@example.com" },
       }),
     );
     expect(
@@ -144,7 +143,7 @@ describe("me, onboarding and teams", () => {
     expect((await request(`/api/teams/tm_${"0".repeat(16)}`, { as: owner.as })).status).toBe(404);
     expect((await request(`/api/teams/not-an-id`, { as: owner.as })).status).toBe(404);
 
-    const memberEmail = `member${n}@example.com`;
+    const memberEmail = "member@example.com";
     const inv = await json(
       await request(`/api/teams/${team.id}/invitations`, {
         method: "POST",
@@ -200,7 +199,7 @@ describe("me, onboarding and teams", () => {
     });
     expect(demote.status).toBe(409);
 
-    const email = `leaver${n}@example.com`;
+    const email = "leaver@example.com";
     const inv = await json(
       await request(`/api/teams/${team.id}/invitations`, {
         method: "POST",
@@ -231,7 +230,7 @@ describe("me, onboarding and teams", () => {
       await request(`/api/teams/${team.id}/invitations`, {
         method: "POST",
         as: owner.as,
-        json: { email: `r${n}@example.com` },
+        json: { email: "r@example.com" },
       }),
     );
     expect(

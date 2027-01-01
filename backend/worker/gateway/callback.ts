@@ -4,6 +4,7 @@ import { createDb } from "../../db/client";
 import { getCipher } from "../lib/cipher";
 import { isConnectionId, isId } from "../lib/ids";
 import { connectDoneUrl } from "../lib/urls";
+import { logFailure } from "../log-failure";
 import { getProvider } from "../providers/registry";
 import { TokenEndpointError } from "../providers/types";
 import type { AccountInfo } from "../providers/types";
@@ -15,6 +16,9 @@ import { consumeState, finishState } from "../services/oauth-states";
 import { markConnected, saveTokens } from "../services/tokens";
 import type { AppEnv } from "../types";
 import { tokenStub } from "./integration-token";
+
+const accountFailure = logFailure({ operation: "callback.account", fallback: {} });
+const brandFailure = logFailure({ operation: "callback.brand", fallback: undefined });
 
 /** GET /{teamId}/{connectionId}/api/callback — finishes the OAuth sign-in of a connection (an in_… id for connections that came from an endpoint). */
 export async function handleCallback(c: Context<AppEnv>): Promise<Response> {
@@ -31,7 +35,7 @@ export async function handleCallback(c: Context<AppEnv>): Promise<Response> {
   const started = state ? await consumeState(db, state, connectionId) : null;
   if (!started || !state) return done(false);
   // Branding is optional and must never interrupt a valid token exchange.
-  brand = await callbackBrand(db, teamId, connectionId).catch(() => undefined);
+  brand = await callbackBrand(db, teamId, connectionId).catch(brandFailure);
   const fail = async (message: string) => {
     await finishState(db, state, { result: "failed", error: message });
     return done(false);
@@ -47,7 +51,7 @@ export async function handleCallback(c: Context<AppEnv>): Promise<Response> {
     const tokens = await provider.exchangeCode(ctx, code);
     await saveTokens(db, connectionId, tokens, cipher);
     const account: AccountInfo =
-      (await provider.describeAccount?.(ctx, tokens.accessToken).catch(() => ({}))) ?? {};
+      (await provider.describeAccount?.(ctx, tokens.accessToken).catch(accountFailure)) ?? {};
     await markConnected(db, connectionId, account);
     await tokenStub(c.env, connectionId).reset();
     await recordAudit(db, {
