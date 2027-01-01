@@ -7,7 +7,7 @@ const repo = path.resolve(import.meta.dirname, "..");
 const at = (file: string) => path.join(repo, file);
 
 it("keeps the documentation, app paths and light and dark README artwork in sync", () => {
-  execFileSync(process.execPath, ["scripts/brand.mjs", "--check"], { cwd: repo });
+  expect(() => execFileSync(process.execPath, ["scripts/brand.mjs", "--check"], { cwd: repo })).not.toThrow();
 });
 
 it("inverts both standalone SVGs when the browser uses a dark theme", () => {

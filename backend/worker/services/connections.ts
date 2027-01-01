@@ -110,7 +110,7 @@ export function isComplete(c: Pick<Connection, "provider" | "clientId" | "client
 function validate(patch: ConnectionPatch): void {
   if (patch.name !== undefined && !patch.name.trim()) throw badRequest("Name can't be empty");
   for (const [key, value] of Object.entries(patch.providerConfig ?? {})) {
-    if (key.endsWith("Url") && value && !/^https:\/\//.test(value)) throw badRequest(`${key} must be an https:// URL`);
+    if (key.endsWith("Url") && value && !value.startsWith("https://")) throw badRequest(`${key} must be an https:// URL`);
     if (key === "apiBaseUrl" && value) {
       try {
         const url = new URL(value);

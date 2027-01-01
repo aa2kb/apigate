@@ -155,7 +155,7 @@ export function validateName(name: string): string | null {
   const n = name.trim();
   if (!n) return "Give the group a name.";
   if (n.length > MAX_NAME_LENGTH) return `Use at most ${MAX_NAME_LENGTH} characters.`;
-  // eslint-disable-next-line no-control-regex
+  // oxlint-disable-next-line no-control-regex -- this check exists to find control characters in a name
   if (/[\u0000-\u001f\u007f]/.test(n)) return "The name cannot contain control characters.";
   return null;
 }
@@ -168,7 +168,7 @@ type Resolver = {
 /** Compiles stored rules, oldest first. Rules that no longer compile are skipped. */
 export function buildResolver(rules: GroupRule[], learned: Learned = new Set()): Resolver {
   const compiled: Resolver["rules"] = [];
-  for (const rule of [...rules]) {
+  for (const rule of rules) {
     const c = compileRule(rule);
     if (c.ok) compiled.push({ rule, test: c.test });
   }

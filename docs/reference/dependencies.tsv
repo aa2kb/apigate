@@ -108,7 +108,7 @@ Package	Version	Declared license	Relationship	Local notice SHA256
 @noble/ciphers	2.4.0	MIT	indirect	LICENSE=f36671a5487c9c5050efacb58011c37c24c55a889803cb036cf9d9a6347c1e2d
 @noble/hashes	2.5.0	MIT	indirect	LICENSE=4f221aee6e072336700c408c68ab3b96a3fc09f6aebe6f48f1bd99e5ef13faec
 @oxc-project/types	0.160.0	MIT	indirect	LICENSE=95ced5ecf1133fbf41d409b5555c86c344f83f3b019926057ddbc07cfdcc27b3
-@oxlint/binding-darwin-arm64	1.96.0	MIT	indirect	verify upstream
+@oxlint/binding-darwin-arm64	1.100.0	MIT	indirect	verify upstream
 @phosphor-icons/core	2.1.1	MIT	indirect	LICENSE=ddbe6082ec3cf979db47e5af549d2849c5d6182b3e005ef91ce1dbb9eb122f11
 @poppinss/colors	4.1.6	MIT	indirect	LICENSE.md=c21feb678df81fa8336bfb4d7e8e3f928273992cc6743af6178f8979cb8c8d9d
 @poppinss/dumper	0.6.5	MIT	indirect	LICENSE.md=bba2399e2c617b0577fc3f4e22299367625824959945318b17b39ac3c910ce5f
@@ -471,7 +471,7 @@ oniguruma-parser	0.12.2	MIT	indirect	LICENSE=5fe78c91b36c6147ed0b6ab1631ce731165
 oniguruma-to-es	4.3.6	MIT	indirect	LICENSE=c1a5a1ebc88f3e0f3caa04c0af52bf8f3a5405a467337a09594ae1ad149cec83
 openapi3-ts	4.6.2	MIT	indirect	LICENSE=f11551089b4081a337b1871e335424ffa1c819a03c52ffe73f7b7032015508f7
 oxc-walker	1.1.1	MIT	indirect	LICENCE=561e7050b24b064ef959b777b60100b9d6a9deb15b9a416cf8cb29c89b931b0b
-oxlint	1.96.0	MIT	direct name	LICENSE=95ced5ecf1133fbf41d409b5555c86c344f83f3b019926057ddbc07cfdcc27b3
+oxlint	1.100.0	MIT	direct name	LICENSE=95ced5ecf1133fbf41d409b5555c86c344f83f3b019926057ddbc07cfdcc27b3
 parse-entities	4.0.2	MIT	indirect	license=5d0698266086f217bb11ea0499d33453e401fe479fb9126ad04e625e63d3557b
 parse5	8.1.1	MIT	indirect	LICENSE=8c535800331e1e4439835555b3f9edc7fe9dee2fab0d8bbbd5a982e8b8343d4d
 path-to-regexp	6.3.0	MIT	indirect	LICENSE=4eeb3271453a891df609e5a9f4ee79a68307f730c13417a3bfeffa604ac8cf25

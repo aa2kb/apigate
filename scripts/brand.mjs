@@ -14,7 +14,7 @@ function output(name, value) {
 const master = read("docs/public/apigate.svg");
 function outline(id) {
   const d = master.match(new RegExp('<path id="' + id + '" d="([^"]+)"'))?.[1];
-  if (!d || !/^M[0-9 ,MLCHVSQAZ.\-]+Z$/i.test(d)) throw Error("Invalid outline: " + id);
+  if (!d || !/^M[0-9 ,MLCHVSQAZ.-]+Z$/i.test(d)) throw Error("Invalid outline: " + id);
   return d;
 }
 const gate = outline("gate"), tile = outline("tile"), wordmark = outline("wordmark");

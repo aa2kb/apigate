@@ -80,7 +80,7 @@ describe("API parity: every operation has a command and a CLI sample", () => {
         seen.add(key);
       }
     }
-    expect([...Object.keys(CLI_COMMANDS)].filter((k) => !seen.has(k)), "commands without an API operation").toEqual([]);
+    expect(Object.keys(CLI_COMMANDS).filter((k) => !seen.has(k)), "commands without an API operation").toEqual([]);
     expect(new Set(Object.values(CLI_COMMANDS)).size).toBe(Object.keys(CLI_COMMANDS).length);
     const ops = operations(doc);
     expect(ops).toHaveLength(seen.size);
