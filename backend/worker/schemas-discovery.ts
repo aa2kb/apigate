@@ -2,6 +2,10 @@ import { z } from "@hono/zod-openapi";
 
 import { GatewayQuery } from "./schemas-analytics";
 
+const DEFAULT_PAGE_SIZE = 25;
+
+const MAX_GROUP_LENGTH = 120;
+
 const endpoint = z.string().regex(/^in_[a-z0-9]{16}$/);
 export const scope = GatewayQuery.extend({ integrationId: endpoint.optional() });
 export const settings = z.object({ enabled: z.boolean() });
@@ -11,13 +15,13 @@ export const create = z.object({
   prefix: z
     .string()
     .trim()
-    .max(120)
+    .max(MAX_GROUP_LENGTH)
     .regex(/^\/(?:[A-Za-z0-9._~-]+\/)*[A-Za-z0-9._~-]+\/?$/),
   includeExisting: z.boolean().optional(),
 });
 export const assign = z.object({
   integrationId: endpoint,
-  groupId: z.string().min(1).max(120),
+  groupId: z.string().min(1).max(MAX_GROUP_LENGTH),
   routeIds: z
     .array(z.string().regex(/^[0-9a-f]{64}$/))
     .min(1)
@@ -40,6 +44,7 @@ const group = metrics.extend({
     }),
   ),
 });
+const namedGroup = group.extend({ id: z.string(), name: z.string(), prefix: z.string() });
 export const report = settings.extend({
   review: z.object({
     at: z.number().nullable(),
@@ -54,14 +59,14 @@ export const report = settings.extend({
       id: z.string(),
       name: z.string(),
       ungrouped: group,
-      groups: z.array(group.extend({ id: z.string(), name: z.string(), prefix: z.string() })),
+      groups: z.array(namedGroup),
     }),
   ),
 });
 export const grouping = report.pick({ enabled: true, review: true }).openapi("DiscoverySettings");
 export const page = scope.extend({
   cursor: endpoint.optional().openapi({ description: "Last endpoint ID from the previous page" }),
-  limit: z.coerce.number().int().min(1).max(100).default(25),
+  limit: z.coerce.number().int().min(1).max(100).default(DEFAULT_PAGE_SIZE),
 });
 export const groups = report
   .pick({ available: true, truncated: true, endpoints: true })

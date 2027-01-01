@@ -1,14 +1,4 @@
-import { env } from "cloudflare:workers";
-
-declare global {
-  namespace Cloudflare {
-    interface Env {
-      /** PKCS#8 PEM private key of the test key pair (vitest.config.ts); CLERK_JWT_KEY holds its public key. */
-      TEST_CLERK_PRIVATE_KEY: string;
-      CLERK_JWT_KEY: string;
-    }
-  }
-}
+import { clerkKeys } from "./clerk-keys";
 
 export type TestUser = {
   email: string;
@@ -24,21 +14,21 @@ const SESSION_TOKEN_CATEGORY = "cl_B7d4PD111AAA";
 
 const enc = new TextEncoder();
 const b64url = (bytes: Uint8Array): string =>
-  btoa(String.fromCharCode(...bytes))
+  btoa(String.fromCodePoint(...bytes))
     .replaceAll("+", "-")
     .replaceAll("/", "_")
-    .replace(/=+$/, "");
+    .replace(/[=]+$/, "");
 const json64 = (value: unknown): string => b64url(enc.encode(JSON.stringify(value)));
 
 function pemBody(pem: string): Uint8Array {
   const base64 = pem.replaceAll(/-----[^-]+-----/g, "").replaceAll(/\s+/g, "");
-  return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  return Uint8Array.from(atob(base64), (c) => c.codePointAt(0) ?? 0);
 }
 
 function signingKey(): Promise<CryptoKey> {
   return crypto.subtle.importKey(
     "pkcs8",
-    pemBody(env.TEST_CLERK_PRIVATE_KEY),
+    pemBody(clerkKeys().TEST_CLERK_PRIVATE_KEY),
     { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
     false,
     ["sign"],
@@ -76,11 +66,12 @@ export function clerkIdFor(email: string): string {
 
 /** Signs in as a Clerk user: returns the Bearer header the web app would send. */
 export async function signIn(
-  email: string,
+  account: string | { email: string; clerkUserId: string },
   firstName = "Test",
   lastName = "User",
-  clerkUserId = clerkIdFor(email),
 ): Promise<TestUser> {
+  const email = typeof account === "string" ? account : account.email;
+  const clerkUserId = typeof account === "string" ? clerkIdFor(account) : account.clerkUserId;
   const token = await sessionToken({
     sub: clerkUserId,
     email,

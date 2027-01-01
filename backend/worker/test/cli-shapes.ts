@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { AvatarSchema, CreatedApiTokenSchema, CreatedKeySchema } from "../schemas";
+import { AvatarSchema, CreatedKeySchema } from "../schemas";
+import { CreatedApiTokenSchema } from "../schemas-account";
 import { TeamDomainsSchema } from "../schemas-domains";
 import { Gateway } from "../schemas-gateways";
 

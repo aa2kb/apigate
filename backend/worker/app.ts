@@ -16,6 +16,7 @@ import { HttpError } from "./lib/http-error";
 import { withDb } from "./middleware/db";
 import { teamHost } from "./middleware/team-host";
 import type { AppEnv } from "./types";
+import { writeLog } from "./write-log";
 import { writePaused } from "./write-paused";
 
 /** Header on the bridge's "not mine" 404: Void serves the request instead (middleware/01.existing-app.ts). */
@@ -75,7 +76,7 @@ export function createApp(options: { bridge?: boolean } = {}): OpenAPIHono<AppEn
     }
     if (err instanceof HttpError) return c.json(apiError(err.code, err.message), err.status);
     // Query errors can include bound parameters and encrypted fields.
-    console.error("Request failed", err.name);
+    writeLog({ level: "error", operation: "request.failed", error: err });
     return c.json(apiError("internal", "Something went wrong"), 500);
   });
   return app;

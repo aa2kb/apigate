@@ -13,7 +13,11 @@ export type HostMatch =
   | { kind: "unknown" };
 
 /** Decides what a request's host is: the APIGate app, a team's gateway, or unknown (docs/team-domains.md). */
-export async function resolveHost(db: Db, env: Bindings, host: string): Promise<HostMatch> {
+export async function resolveHost(
+  db: Db,
+  env: Pick<Bindings, "PUBLIC_URL" | "APP_URL" | "GATEWAY_BASE_DOMAIN" | "UNKNOWN_HOSTS">,
+  host: string,
+): Promise<HostMatch> {
   if (isAppHost(host, env)) return { kind: "app" };
   const slug = slugFromHost(host, env.GATEWAY_BASE_DOMAIN);
   if (slug) {

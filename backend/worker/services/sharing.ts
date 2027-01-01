@@ -1,3 +1,4 @@
+import type { SQLWrapper } from "drizzle-orm";
 import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 
@@ -16,7 +17,7 @@ import type { Team } from "../../db/schema";
 import { notFound } from "../lib/errors";
 import { defaultGatewayId } from "../lib/ids";
 import { requirePresent } from "../lib/require-present";
-import type { SharingQuery } from "../schemas-workspace";
+import type { Sharing, SharingQuery } from "../schemas-workspace";
 
 const resources = { integrations, connections, keys: gatewayKeys, groups: pathGroups, gateways };
 const person = {
@@ -25,14 +26,21 @@ const person = {
   name: sql<string>`coalesce(nullif(trim(${users.firstName} || ' ' || ${users.lastName}), ''), 'Team member')`,
 };
 
+function resourceOwner(kind: keyof typeof resources, team: Team): SQLWrapper {
+  return kind === "gateways"
+    ? sql`case when ${gateways.id} = ${defaultGatewayId(team.id)} then ${team.createdBy} else ${gateways.createdBy} end`
+    : resources[kind].createdBy;
+}
+
 /** Visibility of the list entry is team-wide. Never select private fields, even for admins. */
-export async function sharing(db: Db, team: Team, query: z.infer<typeof SharingQuery>) {
+export async function sharing(
+  db: Db,
+  team: Team,
+  query: z.infer<typeof SharingQuery>,
+): Promise<z.output<typeof Sharing>> {
   const table = resources[query.kind];
   const ids = [...new Set(query.ids.split(","))];
-  const owner =
-    query.kind === "gateways"
-      ? sql`case when ${gateways.id} = ${defaultGatewayId(team.id)} then ${team.createdBy} else ${gateways.createdBy} end`
-      : table.createdBy;
+  const owner = resourceOwner(query.kind, team);
   const inTeam = eq(teamMembers.teamId, team.id);
   // A JSON array costs one binding even for the full batch of 100.
   const [rows, members, [total]] = await transaction(
@@ -68,10 +76,10 @@ export async function sharing(db: Db, team: Team, query: z.infer<typeof SharingQ
   const owners = new Map(
     rows.map(({ id, userId, name, imageUrl }) => [id, userId ? { userId, name, imageUrl } : null]),
   );
-  const { n } = requirePresent(total, "member count");
+  const { n: memberCount } = requirePresent(total, "member count");
   return {
-    scope: n > 1 ? ("shared" as const) : ("personal" as const),
-    memberCount: n,
+    scope: memberCount > 1 ? ("shared" as const) : ("personal" as const),
+    memberCount,
     members,
     items: ids.map((id) => ({ id, owner: owners.get(id) ?? null })),
   };

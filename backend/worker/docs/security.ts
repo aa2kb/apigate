@@ -10,7 +10,9 @@ export const sessionAuth: Record<string, string[]>[] = [
 ];
 export const gatewayKeyAuth = [{ [GATEWAY_KEY_SCHEME]: [] }];
 
-export function securitySchemes() {
+type Bearer = { type: "http"; scheme: "bearer"; description: string; bearerFormat?: string };
+/** Describe the bearer credentials accepted by the documented routes. */
+export function securitySchemes(): Record<string, Bearer> {
   return {
     [SESSION_SCHEME]: {
       type: "http" as const,

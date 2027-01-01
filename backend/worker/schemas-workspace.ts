@@ -1,5 +1,7 @@
 import { z } from "@hono/zod-openapi";
 
+const MAX_IDS_LENGTH = 1999;
+
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const colors = {
   accentColor: color.openapi({ example: "#2563eb" }),
@@ -39,7 +41,7 @@ export const SharingQuery = z.object({
     .openapi({ example: "integrations" }),
   ids: z
     .string()
-    .max(1999)
+    .max(MAX_IDS_LENGTH)
     .regex(/^[a-z]{2}_[a-z0-9]{16}(,[a-z]{2}_[a-z0-9]{16}){0,99}$/)
     .openapi({
       description: "1 to 100 comma-separated resource ids of the same kind",

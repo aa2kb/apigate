@@ -27,7 +27,7 @@ export type Bindings = {
   /** Cloudflare Email Service binding and sender address. */
   EMAIL: SendEmail;
   EMAIL_FROM: string;
-  /** "log" also prints each email to the console (local dev). */
+  /** "log" also logs each delivery attempt without the message or recipient (local dev). */
   EMAIL_DELIVERY?: string;
   /** 32-byte base64 key that encrypts API secrets and OAuth tokens. */
   TOKEN_ENCRYPTION_KEY: string;

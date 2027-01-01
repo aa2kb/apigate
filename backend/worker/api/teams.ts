@@ -1,6 +1,8 @@
 import { createRoute, z } from "@hono/zod-openapi";
 
+import * as fields from "../schema-fields";
 import * as s from "../schemas";
+import * as account from "../schemas-account";
 import { access } from "./access";
 import { errors, session } from "./error-responses";
 import { json } from "./json-response";
@@ -23,7 +25,7 @@ export const createTeam = createRoute({
   tags: ["Teams"],
   summary: "Create a team (I become owner)",
   ...access("user"),
-  request: body(s.TeamNameBody),
+  request: body(account.TeamNameBody),
   responses: { 201: json(s.TeamSchema, "Created"), ...errors(400, ...session) },
 });
 
@@ -33,7 +35,7 @@ export const getTeam = createRoute({
   tags: ["Teams"],
   summary: "Team details",
   ...access("member"),
-  request: { params: s.TeamParams },
+  request: { params: fields.TeamParams },
   responses: { 200: json(s.TeamSchema, "Team"), ...errors(...session, 404) },
 });
 
@@ -43,7 +45,7 @@ export const renameTeam = createRoute({
   tags: ["Teams"],
   summary: "Rename (admin)",
   ...access("admin"),
-  request: { params: s.TeamParams, ...body(s.TeamNameBody) },
+  request: { params: fields.TeamParams, ...body(account.TeamNameBody) },
   responses: { 200: json(s.TeamSchema, "Renamed"), ...errors(400, ...session, 404) },
 });
 
@@ -53,6 +55,6 @@ export const deleteTeam = createRoute({
   tags: ["Teams"],
   summary: "Delete the team, its integrations and keys (owner)",
   ...access("owner"),
-  request: { params: s.TeamParams },
+  request: { params: fields.TeamParams },
   responses: { 200: json(s.Ok, "Deleted"), ...errors(...session, 404) },
 });

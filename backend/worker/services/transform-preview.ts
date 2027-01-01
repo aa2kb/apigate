@@ -49,6 +49,15 @@ function display(text: string): string {
   return value === undefined ? text : JSON.stringify(value, null, 2);
 }
 
+function maskClientId(
+  connection: Pick<Connection, "provider" | "providerConfig">,
+  headers: Headers,
+): void {
+  if (connection.provider !== "oauth2") return;
+  const header = connection.providerConfig?.apiKeyHeader?.trim();
+  if (header) headers.set(header, MASK);
+}
+
 /** The credential the gateway adds last, shown masked so a preview never exposes a secret. */
 function maskedCredential(
   connection: Pick<Connection, "provider" | "providerConfig"> | null | undefined,
@@ -62,9 +71,7 @@ function maskedCredential(
     headers.set("authorization", `Basic ${MASK}`);
   } else if (connection.provider === "bearer" || !isStaticProvider(connection.provider)) {
     headers.set("authorization", `Bearer ${MASK}`);
-    const clientIdHeader =
-      connection.provider === "oauth2" ? connection.providerConfig?.apiKeyHeader?.trim() : null;
-    if (clientIdHeader) headers.set(clientIdHeader, MASK);
+    maskClientId(connection, headers);
   }
 }
 

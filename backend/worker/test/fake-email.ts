@@ -1,11 +1,16 @@
+import { vi } from "vitest";
+
+import type * as delivery from "../email/send";
 import type { OutgoingEmail } from "../email/send";
 
-/** Emails "sent" during tests, shared on globalThis (tests re-import the app after mocking). */
-const g = globalThis as unknown as { __sentEmails?: OutgoingEmail[] };
-export const sentEmails: OutgoingEmail[] = (g.__sentEmails ??= []);
+/** The test file and its mock share one mailbox until the next module reset. */
+const sentEmails = vi.hoisted((): OutgoingEmail[] => []);
+export { sentEmails };
 
 /** Stand-in for worker/email/send: vi.mock("../email/send", async () => (await import("./fake-email")).fakeEmailModule()) */
-export function fakeEmailModule() {
+export function fakeEmailModule(): typeof delivery & {
+  sendEmail: (env: unknown, email: OutgoingEmail) => Promise<void>;
+} {
   const sendEmail = async (_env: unknown, email: OutgoingEmail): Promise<void> => {
     sentEmails.push(email);
   };

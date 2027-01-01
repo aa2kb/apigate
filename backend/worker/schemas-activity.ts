@@ -1,7 +1,7 @@
 /** Request and response schemas for the team activity log. */
 import { z } from "@hono/zod-openapi";
 
-import { IntegrationId } from "./schemas";
+import { IntegrationId } from "./schema-fields";
 
 const Time = z.number().int().openapi({ description: "Epoch milliseconds" });
 

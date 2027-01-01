@@ -3,23 +3,11 @@
  * Built from the OpenAPI document, so it never drifts from the API.
  */
 import { PRODUCT_NAME, PRODUCT_SUMMARY, productDetails } from "./about";
+import { endpointLines } from "./endpoint-lines";
 import type { OpenApiDocument } from "./openapi";
 import { API_REFERENCE_PATH, CLI_REFERENCE_PATH, DOCS_PATH, OPENAPI_PATH } from "./paths";
 
 type DocLike = Pick<OpenApiDocument, "paths" | "tags">;
-
-const METHODS = ["get", "post", "put", "patch", "delete"] as const;
-
-/** One line per operation: "- `GET /api/teams`: Teams I belong to". */
-export function endpointLines(doc: DocLike, tag: string): string[] {
-  return Object.entries(doc.paths ?? {}).flatMap(([path, item]) =>
-    METHODS.flatMap((method) => {
-      const op = item?.[method];
-      if (!op?.tags?.includes(tag)) return [];
-      return [`- \`${method.toUpperCase()} ${path}\`${op.summary ? `: ${op.summary}` : ""}`];
-    }),
-  );
-}
 
 function endpointSections(doc: DocLike): string[] {
   return (doc.tags ?? []).flatMap((tag) => {
@@ -30,6 +18,7 @@ function endpointSections(doc: DocLike): string[] {
   });
 }
 
+/** Render app links and public operations grouped by tag. */
 export function llmsTxt(doc: DocLike, origin: string, appUrl = origin): string {
   return [
     `# ${PRODUCT_NAME}`,

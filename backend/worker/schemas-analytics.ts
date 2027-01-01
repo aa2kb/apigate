@@ -50,12 +50,13 @@ export const IntegrationAnalyticsSchema = z
   .object({ range: Range, available: Available, buckets: z.array(Bucket), totals: Totals })
   .openapi("IntegrationAnalytics");
 
+const requestSeries = z.array(z.number());
 export const TeamAnalyticsSchema = IntegrationAnalyticsSchema.extend({
   gateways: z.array(
-    z.object({ gatewayId: z.string(), requests: z.array(z.number()), total: z.number() }),
+    z.object({ gatewayId: z.string(), requests: requestSeries, total: z.number() }),
   ),
   integrations: z.array(
-    z.object({ integrationId: z.string(), requests: z.array(z.number()), total: z.number() }),
+    z.object({ integrationId: z.string(), requests: requestSeries, total: z.number() }),
   ),
 }).openapi("TeamAnalytics");
 
@@ -90,7 +91,7 @@ export const ApiStatsSchema = z
         avgMs: z.number(),
         p95Ms: z.number(),
         lastSeenAt: Time,
-        series: z.array(z.number()),
+        series: requestSeries,
       }),
     ),
   })

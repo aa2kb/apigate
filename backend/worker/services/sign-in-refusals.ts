@@ -4,6 +4,7 @@ import type { Db } from "../../db/client";
 import { auditEvents, teamMembers } from "../../db/schema";
 import type { User } from "../../db/schema";
 import { HOUR, now } from "../lib/time";
+import { writeLog } from "../write-log";
 import { recordAudit } from "./audit";
 
 const ACTION = "member.sign_in_refused";
@@ -12,8 +13,8 @@ const ACTION = "member.sign_in_refused";
  * Notes that another Clerk user tried this account's email: one activity event per team of the account, at
  * most once an hour (the refused app keeps calling). Neither the event nor the log line holds an email.
  */
-export async function recordSignInRefused(db: Db, user: User): Promise<void> {
-  console.warn(`Sign-in refused: the email of ${user.id} is linked to another Clerk user`);
+export async function recordSignInRefused(db: Db, user: User, error: Error): Promise<void> {
+  writeLog({ level: "warn", operation: "member.sign_in_refused", traceId: user.id, error });
   const memberships = await db.query.teamMembers.findMany({
     where: eq(teamMembers.userId, user.id),
   });

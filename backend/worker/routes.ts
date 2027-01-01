@@ -15,6 +15,7 @@ import { errors } from "./api/error-responses";
 import { json } from "./api/json-response";
 import { body } from "./api/request-body";
 import { gatewayKeyAuth } from "./docs/security";
+import * as fields from "./schema-fields";
 import * as s from "./schemas";
 
 // ── Health ───────────────────────────────────────────────────────────────────
@@ -53,8 +54,8 @@ export const health = createRoute({
   tags: ["System"],
   summary: "Worker and database check",
   responses: {
-    200: json(s.HealthSchema, "Healthy"),
-    503: json(s.HealthSchema, "Database unavailable"),
+    200: json(fields.HealthSchema, "Healthy"),
+    503: json(fields.HealthSchema, "Database unavailable"),
   },
 });
 
@@ -66,7 +67,7 @@ export const oauthCallback = createRoute({
   tags: ["Gateway"],
   summary:
     "OAuth callback (provider redirect). Swaps the authorization code for tokens, then sends the browser to the public completion page.",
-  request: { params: s.ConnectionParams, query: s.CallbackQuery },
+  request: { params: fields.ConnectionParams, query: fields.CallbackQuery },
   responses: {
     ...errors(503),
     302: {
@@ -86,7 +87,7 @@ export const routerDoc = createRoute({
   description:
     "Send `Authorization: Bearer sgw_…` (a gateway key). The gateway removes your Authorization and cookies, adds `Authorization: Bearer <access token>` when the endpoint uses a connection (and the client ID header when `apiKeyHeader` is set), and streams the response back. The endpoint's settings apply: method, timeout (504 when the upstream sends no headers in time), rate limit (429) and browser origins (CORS). On an upstream 401 it refreshes the token once and retries (bodies up to 1 MB).",
   request: {
-    params: s.IntegrationParams.extend({ path: z.string().openapi({ example: "v1/me" }) }),
+    params: fields.IntegrationParams.extend({ path: z.string().openapi({ example: "v1/me" }) }),
   },
   security: gatewayKeyAuth,
   responses: {

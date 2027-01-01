@@ -19,7 +19,7 @@ export async function network(
   teamId: string,
   options: { base: string; id?: string | undefined },
 ): Promise<NetworkView> {
-  const rows = await listGateways(db, teamId, options.base, options.id);
+  const rows = await listGateways(db, teamId, { base: options.base, id: options.id });
   const [endpoints, keys, auth] = await transaction(
     db,
     (tx) => [

@@ -1,12 +1,12 @@
 import { z } from "@hono/zod-openapi";
 
-import { IntegrationId, KeyId, TeamId } from "./schemas";
+import { MAX_NAME_LENGTH, TeamId, IntegrationId, KeyId } from "./schema-fields";
 
 const GatewayId = z
   .string()
   .regex(/^gw_[a-z0-9]{16}$/)
   .openapi({ example: "gw_k3j9x2ab45678901" });
-const name = z.string().trim().min(1).max(80);
+const name = z.string().trim().min(1).max(MAX_NAME_LENGTH);
 const ids = (type: z.ZodString): z.ZodArray<z.ZodString> =>
   z.array(type).refine((a) => new Set(a).size === a.length, "Choose each resource once.");
 export const Params = z.object({ teamId: TeamId, gatewayId: GatewayId });

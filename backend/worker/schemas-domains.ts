@@ -1,7 +1,11 @@
 /** Request and response schemas for team domains and custom domains (docs/team-domains.md). */
 import { z } from "@hono/zod-openapi";
 
-import { TeamId } from "./schemas";
+import { TeamId } from "./schema-fields";
+
+const MAX_HOSTNAME_LENGTH = 253;
+
+const MAX_SLUG_LENGTH = 63;
 
 const Time = z.number().int().openapi({ description: "Epoch milliseconds" });
 export const DomainId = z
@@ -71,12 +75,21 @@ export const CooldownSchema = z
   })
   .openapi("AddressCooldown");
 
-export const SlugBody = z.object({ slug: z.string().trim().min(1).max(63) }).openapi("TeamSlug");
-export const SlugQuery = z.object({ slug: z.string().trim().min(1).max(63) });
+export const SlugBody = z
+  .object({ slug: z.string().trim().min(1).max(MAX_SLUG_LENGTH) })
+  .openapi("TeamSlug");
+export const SlugQuery = z.object({ slug: z.string().trim().min(1).max(MAX_SLUG_LENGTH) });
 export const SlugCheckSchema = z
   .object({ slug: z.string(), available: z.boolean(), reason: z.string().nullable() })
   .openapi("TeamSlugCheck");
 
 export const AddDomainBody = z
-  .object({ hostname: z.string().trim().min(1).max(253).openapi({ example: "api.acme.com" }) })
+  .object({
+    hostname: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_HOSTNAME_LENGTH)
+      .openapi({ example: "api.acme.com" }),
+  })
   .openapi("AddDomain");

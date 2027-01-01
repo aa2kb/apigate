@@ -1,6 +1,8 @@
 import { createRoute, z } from "@hono/zod-openapi";
 
+import * as fields from "../schema-fields";
 import * as s from "../schemas";
+import * as account from "../schemas-account";
 import { access } from "./access";
 import { errors, session, unavailable } from "./error-responses";
 import { json } from "./json-response";
@@ -46,7 +48,7 @@ export const acceptInvitation = createRoute({
   tags: ["Me"],
   summary: "Join the team",
   ...access("user"),
-  request: { params: s.InvitationParams },
+  request: { params: fields.InvitationParams },
   responses: { 200: json(s.TeamSchema, "Joined team"), ...errors(...session, 404, 409) },
 });
 
@@ -56,7 +58,7 @@ export const declineInvitation = createRoute({
   tags: ["Me"],
   summary: "Decline an invitation",
   ...access("user"),
-  request: { params: s.InvitationParams },
+  request: { params: fields.InvitationParams },
   responses: { 200: json(s.Ok, "Declined"), ...errors(...session, 404, 409) },
 });
 
@@ -103,7 +105,7 @@ export const listApiTokens = createRoute({
   tags: ["Me"],
   summary: "My API tokens (prefix, expiry, last used)",
   ...access("user"),
-  responses: { 200: json(z.array(s.ApiTokenSchema), "Tokens"), ...errors(...session) },
+  responses: { 200: json(z.array(account.ApiTokenSchema), "Tokens"), ...errors(...session) },
 });
 
 export const createApiToken = createRoute({
@@ -112,8 +114,8 @@ export const createApiToken = createRoute({
   tags: ["Me"],
   summary: "Create an API token that acts as me; the secret is returned once",
   ...access("user"),
-  request: body(s.CreateApiTokenBody),
-  responses: { 201: json(s.CreatedApiTokenSchema, "Created"), ...errors(400, ...session) },
+  request: body(account.CreateApiTokenBody),
+  responses: { 201: json(account.CreatedApiTokenSchema, "Created"), ...errors(400, ...session) },
 });
 
 export const deleteApiToken = createRoute({
@@ -122,6 +124,6 @@ export const deleteApiToken = createRoute({
   tags: ["Me"],
   summary: "Revoke one of my API tokens",
   ...access("user"),
-  request: { params: s.TokenParams },
+  request: { params: fields.TokenParams },
   responses: { 200: json(s.Ok, "Revoked"), ...errors(...session, 404) },
 });

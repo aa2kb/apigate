@@ -23,7 +23,7 @@ export async function handleRouter(c: Context<AppEnv>): Promise<Response> {
         ),
       }),
     ),
-    verify: async (raw) => verifyGatewayKey(db, raw, teamId, integrationId, gatewayId),
+    verify: async (raw) => verifyGatewayKey(db, raw, { teamId, integrationId, gatewayId }),
     async endpoint() {
       const target = await db.query.integrations.findFirst({
         where: and(eq(integrations.id, integrationId), eq(integrations.teamId, teamId)),

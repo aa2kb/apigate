@@ -1,5 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 
+import * as fields from "../schema-fields";
 import * as s from "../schemas";
 import * as identity from "../schemas-identity";
 import { access } from "./access";
@@ -13,7 +14,7 @@ export const usersList = createRoute({
   tags: ["Users"],
   summary: "Profiles in recent activity order. Search within each page and follow next until null.",
   ...access("member"),
-  request: { params: s.TeamParams, query: identity.listQuery },
+  request: { params: fields.TeamParams, query: identity.listQuery },
   responses: { 200: json(identity.directory, "Success"), ...errors(400, ...session, 404, 409) },
 });
 
@@ -52,7 +53,7 @@ export const usersRetention = createRoute({
   tags: ["Users"],
   summary: "Set team profile retention and purge older observations (admin)",
   ...access("admin"),
-  request: { params: s.TeamParams, ...body(identity.retention) },
+  request: { params: fields.TeamParams, ...body(identity.retention) },
   responses: { 200: json(s.Ok, "Success"), ...errors(400, ...session, 404, 409) },
 });
 
@@ -62,7 +63,7 @@ export const identityGet = createRoute({
   tags: ["Users"],
   summary: "Endpoint identity mapping and change history (admin)",
   ...access("admin"),
-  request: { params: s.IntegrationParams },
+  request: { params: fields.IntegrationParams },
   responses: { 200: json(identity.settings, "Success"), ...errors(400, ...session, 404, 409) },
 });
 
@@ -72,7 +73,7 @@ export const identitySet = createRoute({
   tags: ["Users"],
   summary: "Replace an endpoint identity rule with revision check (admin)",
   ...access("admin"),
-  request: { params: s.IntegrationParams, ...body(identity.save) },
+  request: { params: fields.IntegrationParams, ...body(identity.save) },
   responses: { 200: json(s.Ok, "Success"), ...errors(400, ...session, 404, 409) },
 });
 
@@ -82,6 +83,6 @@ export const identityPreview = createRoute({
   tags: ["Users"],
   summary: "Validate a mapping against a redacted example (admin)",
   ...access("admin"),
-  request: { params: s.IntegrationParams, ...body(identity.preview) },
+  request: { params: fields.IntegrationParams, ...body(identity.preview) },
   responses: { 200: json(identity.sample, "Success"), ...errors(400, ...session, 404, 409) },
 });

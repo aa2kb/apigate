@@ -10,39 +10,15 @@
  * so the app host never shows the marketing site. On the public host the console has no pages at all.
  * Without a separate app host (APP_URL empty, self-hosting and local dev) both share one host and the root stays the landing page.
  */
-import { hostOf } from "./lib/host-of";
-
-const CONNECT_DONE_PATH = "/connect/done";
-const SIGN_IN_PATH = "/sign-in";
+import { isConsolePath } from "./is-console-path";
+import { surfaceOf } from "./surface-of";
+import type { HostEnv } from "./surface-of";
 
 /** The prerendered file the console is served from (a `.html` file, so no trailing-slash redirect). */
 export const APP_SHELL_PATH = "/app-shell";
 
 /** The prerendered 404 page. */
 const NOT_FOUND_PATH = "/404";
-
-/** The console's page trees: the app's own routes (welcome, teams) plus sign-in and the end of Connect. */
-const CONSOLE_PATHS = ["/welcome", "/teams", SIGN_IN_PATH, CONNECT_DONE_PATH];
-
-/** Which host a request reached: the separate app host, the public host beside it, or one host serving both. */
-export type Surface = "app" | "public" | "single";
-
-type HostEnv = { PUBLIC_URL?: string; APP_URL?: string };
-
-/** The surface of a host. Without APP_URL (or with APP_URL on the public host) there is a single host. */
-export function surfaceOf(host: string, env: HostEnv): Surface {
-  if (!env.APP_URL || !env.PUBLIC_URL) return "single";
-  const app = hostOf(env.APP_URL);
-  if (app === hostOf(env.PUBLIC_URL)) return "single";
-  return host.toLowerCase() === app ? "app" : "public";
-}
-
-/** True for a console page on that surface: the app root (app host only), /welcome, /teams, /sign-in, /connect/done and below them. */
-export function isConsolePath(pathname: string, surface: Surface = "single"): boolean {
-  if (surface === "public") return false;
-  if (surface === "app" && pathname === "/") return true;
-  return CONSOLE_PATHS.some((base) => pathname === base || pathname.startsWith(`${base}/`));
-}
 
 /** A page address (not a file, not Vite's or Void's own): the paths `vite dev` answers with index.html. */
 function isPagePath(pathname: string): boolean {
@@ -53,12 +29,24 @@ function isPagePath(pathname: string): boolean {
   );
 }
 
-function html(body: BodyInit | null, status: number, from: Headers, robots: string): Response {
+function html(body: BodyInit | null, status: number, from: Headers): Response {
   const headers = new Headers(from);
   headers.set("Cache-Control", "no-store");
   headers.set("Content-Type", "text/html; charset=utf-8");
-  headers.set("X-Robots-Tag", robots);
+  headers.set("X-Robots-Tag", "noindex");
   return new Response(body, { status, headers });
+}
+
+function isDevBuild(build: ImportMetaEnv | undefined): boolean {
+  return build?.DEV === true;
+}
+
+function requestsDevPage(request: Request, url: URL): boolean {
+  return (
+    isDevBuild(import.meta.env) &&
+    isPagePath(url.pathname) &&
+    (request.headers.get("accept") ?? "").includes("text/html")
+  );
 }
 
 /**
@@ -71,13 +59,9 @@ export async function consoleShell(
   request: Request,
   env: HostEnv & { ASSETS?: Pick<Fetcher, "fetch"> },
 ): Promise<Response | null> {
-  if ((request.method !== "GET" && request.method !== "HEAD") || !env.ASSETS) return null;
+  if (!["GET", "HEAD"].includes(request.method) || !env.ASSETS) return null;
   const url = new URL(request.url);
-  const dev =
-    import.meta.env?.DEV &&
-    isPagePath(url.pathname) &&
-    (request.headers.get("accept") ?? "").includes("text/html");
-  if (dev) {
+  if (requestsDevPage(request, url)) {
     const index = await env.ASSETS.fetch(
       new Request(new URL("/index.html", url), { method: request.method }),
     );
@@ -98,12 +82,7 @@ export async function consoleShell(
         headers: { accept: "text/html" },
       }),
     );
-    return html(
-      missing.status === 200 ? missing.body : "Not found",
-      404,
-      missing.headers,
-      "noindex",
-    );
+    return html(missing.status === 200 ? missing.body : "Not found", 404, missing.headers);
   }
   const asset = await env.ASSETS.fetch(
     new Request(new URL(APP_SHELL_PATH, url), {
@@ -112,5 +91,5 @@ export async function consoleShell(
     }),
   );
   if (asset.status !== 200) return null;
-  return html(asset.body, 200, asset.headers, "noindex");
+  return html(asset.body, 200, asset.headers);
 }

@@ -1,6 +1,7 @@
 import { createDb } from "../../db/client";
 import { integrations } from "../../db/schema";
 import type { Bindings } from "../types";
+import { writeLog } from "../write-log";
 import { reviewTeam } from "./discovery-review/review-team";
 
 const REVIEW_HOUR = 2;
@@ -18,7 +19,9 @@ export async function dailyReview(env: Bindings, now = Date.now()): Promise<void
         .map(async (team) => reviewTeam({ db, env }, team.id, { now })),
     );
     for (const result of results) {
-      if (result.status === "rejected") console.warn("Discovery review incomplete");
+      if (result.status === "rejected") {
+        writeLog({ level: "warn", operation: "discovery.review.incomplete", error: result.reason });
+      }
     }
   }
 }

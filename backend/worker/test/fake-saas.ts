@@ -1,20 +1,26 @@
+import type * as cloudflareSaas from "../services/cloudflare-saas";
 import type { SaasClient, SaasHostname } from "../services/cloudflare-saas";
 
+type FakeSaas = {
+  client: SaasClient;
+  hostnames: Map<string, SaasHostname & { hostname: string }>;
+  activate: (hostname: string) => void;
+};
 /** In-memory Cloudflare for SaaS: hostnames start pending; tests flip them with `activate`. */
-export function createFakeSaas() {
+export function createFakeSaas(): FakeSaas {
   const hostnames = new Map<string, SaasHostname & { hostname: string }>();
   let next = 0;
   const client: SaasClient = {
     async create(hostname) {
-      const h = {
+      const entry = {
         id: `cf_${++next}`,
         hostname,
         status: "pending" as const,
         sslStatus: "pending_validation",
         errors: [],
       };
-      hostnames.set(h.id, h);
-      return h;
+      hostnames.set(entry.id, entry);
+      return entry;
     },
     async get(id) {
       return hostnames.get(id) ?? null;
@@ -28,19 +34,20 @@ export function createFakeSaas() {
     hostnames,
     /** Marks the hostname active, as Cloudflare does once the CNAME points to us. */
     activate(hostname: string) {
-      for (const h of hostnames.values()) {
-        if (h.hostname === hostname) Object.assign(h, { status: "active", sslStatus: "active" });
+      for (const entry of hostnames.values()) {
+        if (entry.hostname === hostname) {
+          Object.assign(entry, { status: "active", sslStatus: "active" });
+        }
       }
     },
   };
 }
 
-/** One shared fake per test file: the app is re-imported after vi.resetModules(), so it lives on globalThis. */
-const shared = globalThis as { __fakeSaas?: ReturnType<typeof createFakeSaas> };
-export const fakeSaas = (shared.__fakeSaas ??= createFakeSaas());
+/** Each test file loads a fresh instance after the Vitest setup resets its modules. */
+export const fakeSaas = createFakeSaas();
 
 /** vi.mock("../services/cloudflare-saas", …) factory: the real module with saasClient() replaced. */
-export async function fakeSaasModule() {
+export async function fakeSaasModule(): Promise<typeof cloudflareSaas> {
   const real = await import("../services/cloudflare-saas");
   return { ...real, saasClient: () => fakeSaas.client };
 }

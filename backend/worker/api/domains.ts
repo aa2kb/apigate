@@ -1,6 +1,8 @@
 import { createRoute } from "@hono/zod-openapi";
 
+import * as fields from "../schema-fields";
 import * as s from "../schemas";
+import * as analytics from "../schemas-analytics";
 import * as d from "../schemas-domains";
 import { access } from "./access";
 import { errors, session } from "./error-responses";
@@ -17,7 +19,7 @@ export const domainAddress = createRoute({
   description:
     "nextAllowedAt is the first time this address can change, in epoch milliseconds, or null when editable.",
   ...access("member", "timed"),
-  request: { params: s.TeamParams, query: s.GatewayQuery },
+  request: { params: fields.TeamParams, query: analytics.GatewayQuery },
   responses: { 200: json(d.AddressSchema, "Success"), ...errors(400, ...session, 404) },
 });
 
@@ -27,7 +29,7 @@ export const customDomains = createRoute({
   tags: ["Domains"],
   summary: "Custom domains, primary host and gateway limit",
   ...access("member", "timed"),
-  request: { params: s.TeamParams, query: s.GatewayQuery },
+  request: { params: fields.TeamParams, query: analytics.GatewayQuery },
   responses: { 200: json(d.CustomDomainsSchema, "Success"), ...errors(400, ...session, 404) },
 });
 
@@ -37,7 +39,7 @@ export const listDomains = createRoute({
   tags: ["Domains"],
   summary: "Team domain, primary host and custom domains with their status",
   ...access("member"),
-  request: { params: s.TeamParams, query: s.GatewayQuery },
+  request: { params: fields.TeamParams, query: analytics.GatewayQuery },
   responses: { 200: json(d.TeamDomainsSchema, "Domains"), ...errors(...session, 404) },
 });
 
@@ -47,7 +49,7 @@ export const checkSlug = createRoute({
   tags: ["Domains"],
   summary: "Check syntax, reserved names and availability of a gateway address",
   ...access("admin", "timed"),
-  request: { params: s.TeamParams, query: d.SlugQuery.extend(s.GatewayQuery.shape) },
+  request: { params: fields.TeamParams, query: d.SlugQuery.extend(analytics.GatewayQuery.shape) },
   responses: { 200: json(d.SlugCheckSchema, "Result"), ...errors(400, ...session, 404) },
 });
 
@@ -59,7 +61,7 @@ export const changeSlug = createRoute({
   description:
     "Check the old and new hosts first. A blocked change returns 429 with Retry-After in seconds and error.nextAllowedAt in epoch milliseconds.",
   ...access("admin", "timed"),
-  request: { params: s.TeamParams, query: s.GatewayQuery, ...body(d.SlugBody) },
+  request: { params: fields.TeamParams, query: analytics.GatewayQuery, ...body(d.SlugBody) },
   responses: {
     200: json(d.TeamDomainsSchema, "Domains"),
     429: {
@@ -81,7 +83,7 @@ export const addDomain = createRoute({
   tags: ["Domains"],
   summary: "Add a custom domain (registers it in Cloudflare for SaaS); CNAME it to the cnameTarget",
   ...access("admin"),
-  request: { params: s.TeamParams, query: s.GatewayQuery, ...body(d.AddDomainBody) },
+  request: { params: fields.TeamParams, query: analytics.GatewayQuery, ...body(d.AddDomainBody) },
   responses: {
     201: json(d.CustomDomainSchema, "Added"),
     ...errors(400, ...session, 404, 409, 502),
@@ -94,7 +96,7 @@ export const checkDomain = createRoute({
   tags: ["Domains"],
   summary: "Refresh a custom domain's status from Cloudflare",
   ...access("admin"),
-  request: { params: d.DomainParams, query: s.GatewayQuery },
+  request: { params: d.DomainParams, query: analytics.GatewayQuery },
   responses: { 200: json(d.CustomDomainSchema, "Domain"), ...errors(...session, 404, 502) },
 });
 
@@ -104,7 +106,7 @@ export const setPrimaryDomain = createRoute({
   tags: ["Domains"],
   summary: "Use this active custom domain in router URLs",
   ...access("admin"),
-  request: { params: d.DomainParams, query: s.GatewayQuery },
+  request: { params: d.DomainParams, query: analytics.GatewayQuery },
   responses: { 200: json(d.TeamDomainsSchema, "Domains"), ...errors(...session, 404, 409) },
 });
 
@@ -114,7 +116,7 @@ export const clearPrimaryDomain = createRoute({
   tags: ["Domains"],
   summary: "Use the team domain in router URLs again",
   ...access("admin"),
-  request: { params: s.TeamParams, query: s.GatewayQuery },
+  request: { params: fields.TeamParams, query: analytics.GatewayQuery },
   responses: { 200: json(d.TeamDomainsSchema, "Domains"), ...errors(...session, 404) },
 });
 
@@ -124,6 +126,6 @@ export const removeDomain = createRoute({
   tags: ["Domains"],
   summary: "Remove a custom domain from Cloudflare and the team",
   ...access("admin"),
-  request: { params: d.DomainParams, query: s.GatewayQuery },
+  request: { params: d.DomainParams, query: analytics.GatewayQuery },
   responses: { 200: json(s.Ok, "Removed"), ...errors(...session, 404, 502) },
 });

@@ -1,6 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 
-import * as s from "../schemas";
+import * as fields from "../schema-fields";
+import * as analytics from "../schemas-analytics";
 import { access } from "./access";
 import { errors, session } from "./error-responses";
 import { json } from "./json-response";
@@ -13,10 +14,10 @@ export const teamAnalytics = createRoute({
   tags: ["Analytics"],
   summary: "Team router traffic, with a series per integration",
   ...access("member"),
-  request: { params: s.TeamParams, query: s.TeamTrafficQuery },
+  request: { params: fields.TeamParams, query: analytics.TeamTrafficQuery },
   responses: {
     200: json(
-      s.TeamAnalyticsSchema.partial({
+      analytics.TeamAnalyticsSchema.partial({
         buckets: true,
         totals: true,
         integrations: true,
@@ -35,8 +36,8 @@ export const networkMap = createRoute({
   summary:
     "Network map: clients (gateway keys) → gateway → endpoints, with traffic per node and per edge (at most 6 per side)",
   ...access("member"),
-  request: { params: s.TeamParams, query: s.AnalyticsQuery },
-  responses: { 200: json(s.NetworkMapSchema, "Network map"), ...errors(...session, 404) },
+  request: { params: fields.TeamParams, query: analytics.AnalyticsQuery },
+  responses: { 200: json(analytics.NetworkMapSchema, "Network map"), ...errors(...session, 404) },
 });
 
 export const listApis = createRoute({
@@ -45,8 +46,8 @@ export const listApis = createRoute({
   tags: ["Analytics"],
   summary: "Stats per API (method + path), optionally for one integration",
   ...access("member"),
-  request: { params: s.TeamParams, query: s.ScopedAnalyticsQuery },
-  responses: { 200: json(s.ApiStatsSchema, "APIs"), ...errors(400, ...session, 404) },
+  request: { params: fields.TeamParams, query: analytics.ScopedAnalyticsQuery },
+  responses: { 200: json(analytics.ApiStatsSchema, "APIs"), ...errors(400, ...session, 404) },
 });
 
 export const listLogs = createRoute({
@@ -55,10 +56,10 @@ export const listLogs = createRoute({
   tags: ["Analytics"],
   summary: "Router calls, newest first, with a volume histogram",
   ...access("member"),
-  request: { params: s.TeamParams, query: s.LogsQuery },
+  request: { params: fields.TeamParams, query: analytics.LogsQuery },
   responses: {
     200: json(
-      s.RequestLogsSchema.partial({ entries: true, volume: true }),
+      analytics.RequestLogsSchema.partial({ entries: true, volume: true }),
       "Selected log data or both when section is omitted",
     ),
     ...errors(400, ...session, 404),

@@ -1,5 +1,6 @@
 import { createRoute } from "@hono/zod-openapi";
 
+import * as fields from "../schema-fields";
 import * as s from "../schemas";
 import * as g from "../schemas-groups";
 import { access } from "./access";
@@ -15,7 +16,7 @@ export const listGroups = createRoute({
   tags: ["Path groups"],
   summary: "Path groups (rules that fold paths such as /task/8841/dessert into one route)",
   ...access("member"),
-  request: { params: s.TeamParams },
+  request: { params: fields.TeamParams },
   responses: {
     200: json(g.GroupListSchema, "Groups, oldest first (the first match wins)"),
     ...errors(...session, 404),
@@ -28,7 +29,7 @@ export const createGroup = createRoute({
   tags: ["Path groups"],
   summary: "Create a path group (admin); optionally regroup retained traffic",
   ...access("admin"),
-  request: { params: s.TeamParams, ...body(g.CreateGroupBody) },
+  request: { params: fields.TeamParams, ...body(g.CreateGroupBody) },
   responses: { 201: json(g.GroupSchema, "Created"), ...errors(400, ...session, 404, 409) },
 });
 
@@ -49,7 +50,7 @@ export const previewGroup = createRoute({
   summary:
     "Preview a rule against recent traffic: matches, non-matches and overlaps. Saves nothing",
   ...access("member"),
-  request: { params: s.TeamParams, ...body(g.PreviewGroupBody) },
+  request: { params: fields.TeamParams, ...body(g.PreviewGroupBody) },
   responses: { 200: json(g.GroupPreviewSchema, "Preview"), ...errors(400, ...session, 404) },
 });
 
@@ -60,7 +61,7 @@ export const suggestGroup = createRoute({
   summary:
     "Draft a rule from 3 to 5 sample paths, or from a description with AI (admin). Saves nothing; review the draft with preview",
   ...access("admin"),
-  request: { params: s.TeamParams, ...body(g.SuggestGroupBody) },
+  request: { params: fields.TeamParams, ...body(g.SuggestGroupBody) },
   responses: {
     200: json(g.GroupSuggestionSchema, "Draft"),
     ...errors(400, ...session, 404, 502, 503),

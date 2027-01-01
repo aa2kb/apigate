@@ -2,12 +2,12 @@ import { expect } from "vitest";
 import type { z } from "zod";
 
 import {
-  AuthorizeSchema,
-  ConnectionRecordSchema,
-  CreatedKeySchema,
   IntegrationSchema,
+  ConnectionRecordSchema,
   UpdateConnectionResult,
+  CreatedKeySchema,
 } from "../schemas";
+import { AuthorizeSchema } from "../schemas-connections";
 import { ACME } from "./fake-oauth-api";
 import { readReply } from "./read-reply";
 import { replyShapes } from "./reply-shapes";

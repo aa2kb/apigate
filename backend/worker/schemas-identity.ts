@@ -1,7 +1,11 @@
 import { z } from "@hono/zod-openapi";
 
-import { IntegrationId, KeyId, TeamParams } from "./schemas";
+import { IntegrationId, KeyId, TeamParams } from "./schema-fields";
 import { GatewayQuery } from "./schemas-analytics";
+
+const MAX_OFFSET = 1_000_000;
+
+const MAX_PUBLIC_KEY_LENGTH = 2048;
 
 export const labels = ["id", "firstName", "lastName", "displayName", "email"] as const;
 export type Field = (typeof labels)[number];
@@ -35,9 +39,9 @@ export const rule = z
     jwt: z
       .object({
         header: text.regex(/^x-[a-zA-Z0-9-]{1,60}$/i),
-        issuer: text.url().max(256),
+        issuer: z.url().max(256),
         audience: text.trim().min(1).max(128),
-        publicKey: text.max(2048),
+        publicKey: text.max(MAX_PUBLIC_KEY_LENGTH),
       })
       .strict()
       .optional(),
@@ -66,12 +70,12 @@ export type Settings = z.infer<typeof settings>;
 export const listQuery = GatewayQuery.extend({
   integrationId: IntegrationId.optional(),
   q: text.max(100).optional(),
-  offset: z.coerce.number().int().min(0).max(1_000_000).optional(),
+  offset: z.coerce.number().int().min(0).max(MAX_OFFSET).optional(),
 });
 export const params = TeamParams.extend({ profileId: text.regex(/^usr_[0-9a-f]{64}$/) });
 export const filters = z.object({
   section: z.enum(["profile", "totals", "trend", "activity"]).optional(),
-  offset: z.coerce.number().int().min(0).max(1_000_000).optional(),
+  offset: z.coerce.number().int().min(0).max(MAX_OFFSET).optional(),
   range: z.enum(["24h", "7d"]).optional(),
   errorsOnly: z.enum(["true", "false"]).optional(),
 });

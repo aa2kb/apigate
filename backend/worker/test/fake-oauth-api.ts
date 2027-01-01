@@ -7,8 +7,64 @@ export const ACME = {
   testPath: "me",
 };
 
-export function createFakeOAuthApi() {
-  const state = {
+export type RequestRecord = {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body: string;
+};
+type State = {
+  access: string;
+  refresh: string;
+  validAccess: Set<string>;
+  validRefresh: Set<string>;
+  issued: number;
+  refreshCalls: number;
+  failRefresh: boolean;
+  expiresIn: number;
+  calls: RequestRecord[];
+};
+type FakeApi = {
+  state: State;
+  handle: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+};
+function issueToken(state: State, expiresIn: number): Response {
+  state.issued++;
+  state.access = `at${state.issued}`;
+  state.refresh = `rt${state.issued}`;
+  state.validAccess.add(state.access);
+  state.validRefresh.add(state.refresh);
+  return Response.json({
+    access_token: state.access,
+    refresh_token: state.refresh,
+    token_type: "Bearer",
+    expires_in: expiresIn,
+  });
+}
+
+function exchangeToken(state: State, form: URLSearchParams): Response {
+  if (form.get("client_id") !== "key123" || form.get("client_secret") !== "secret456") {
+    return Response.json({ error: "invalid_client" }, { status: 401 });
+  }
+  if (form.get("grant_type") === "authorization_code") {
+    return form.get("code") === "good-code"
+      ? issueToken(state, 2_591_999)
+      : Response.json(
+          { error: "invalid_grant", error_description: "Code expired" },
+          { status: 400 },
+        );
+  }
+  state.refreshCalls++;
+  const used = form.get("refresh_token") ?? "";
+  if (state.failRefresh || !state.validRefresh.has(used)) {
+    return Response.json({ error: "invalid_grant" }, { status: 400 });
+  }
+  state.validRefresh.delete(used); // single use
+  return issueToken(state, state.expiresIn);
+}
+
+function initialState(): State {
+  return {
     access: "",
     refresh: "",
     /** Every live access token / unused refresh token (one per connected integration). */
@@ -18,45 +74,13 @@ export function createFakeOAuthApi() {
     refreshCalls: 0,
     failRefresh: false,
     expiresIn: 28_799,
-    calls: [] as { url: string; method: string; headers: Record<string, string>; body: string }[],
+    calls: [],
   };
-
-  function issue(expiresIn: number): Response {
-    state.issued++;
-    state.access = `at${state.issued}`;
-    state.refresh = `rt${state.issued}`;
-    state.validAccess.add(state.access);
-    state.validRefresh.add(state.refresh);
-    return Response.json({
-      access_token: state.access,
-      refresh_token: state.refresh,
-      token_type: "Bearer",
-      expires_in: expiresIn,
-    });
-  }
-
-  function token(form: URLSearchParams): Response {
-    if (form.get("client_id") !== "key123" || form.get("client_secret") !== "secret456") {
-      return Response.json({ error: "invalid_client" }, { status: 401 });
-    }
-    if (form.get("grant_type") === "authorization_code") {
-      return form.get("code") === "good-code"
-        ? issue(2_591_999)
-        : Response.json(
-            { error: "invalid_grant", error_description: "Code expired" },
-            { status: 400 },
-          );
-    }
-    state.refreshCalls++;
-    const used = form.get("refresh_token") ?? "";
-    if (state.failRefresh || !state.validRefresh.has(used)) {
-      return Response.json({ error: "invalid_grant" }, { status: 400 });
-    }
-    state.validRefresh.delete(used); // single use
-    return issue(state.expiresIn);
-  }
-
-  async function handle(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+}
+/** Build a provider with isolated access and refresh tokens for one test. */
+export function createFakeOAuthApi(): FakeApi {
+  const state = initialState();
+  async function answerRequest(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     const req = new Request(input, init);
     const url = new URL(req.url);
     const body = req.method === "GET" || req.method === "HEAD" ? "" : await req.text();
@@ -67,7 +91,7 @@ export function createFakeOAuthApi() {
       body,
     });
     if (req.url.split("?")[0] === ACME.tokenUrl && req.method === "POST") {
-      return token(new URLSearchParams(body));
+      return exchangeToken(state, new URLSearchParams(body));
     }
     if (!req.url.startsWith(ACME.apiBaseUrl)) return new Response("unknown host", { status: 599 });
     const path = req.url.slice(ACME.apiBaseUrl.length).split("?")[0];
@@ -96,5 +120,5 @@ export function createFakeOAuthApi() {
     );
   }
 
-  return { state, handle };
+  return { state, handle: answerRequest };
 }

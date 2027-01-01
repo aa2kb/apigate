@@ -27,7 +27,7 @@ export class IntegrationToken extends DurableObject<Bindings> {
   private window = { start: 0, count: 0 };
 
   /** Runs `work` after every earlier call has finished (no interleaving across awaits). */
-  private async serialize<T>(work: () => Promise<T>): Promise<T> {
+  private async serialize<T>(work: () => Promise<T> | T): Promise<T> {
     const call = this.startAfter(this.queue, work);
     // The caller gets the failure of its own call. The queue only needs to know that the call has ended.
     this.queue = Promise.allSettled([call]);
@@ -35,7 +35,7 @@ export class IntegrationToken extends DurableObject<Bindings> {
   }
 
   /** `earlier` never fails: it only tells that the calls before this one have ended. */
-  private async startAfter<T>(earlier: Promise<unknown>, work: () => Promise<T>): Promise<T> {
+  private async startAfter<T>(earlier: Promise<unknown>, work: () => Promise<T> | T): Promise<T> {
     await earlier;
     return work();
   }
@@ -123,7 +123,7 @@ export class IntegrationToken extends DurableObject<Bindings> {
 
   /** Forget the cached token (after connect or disconnect). */
   async reset(): Promise<void> {
-    return this.serialize(async () => {
+    return this.serialize(() => {
       this.cache = null;
     });
   }

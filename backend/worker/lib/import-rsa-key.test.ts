@@ -1,12 +1,12 @@
-import { env } from "cloudflare:workers";
 import { exportSPKI, generateKeyPair } from "jose";
 import { describe, expect, it } from "vitest";
 
+import { clerkKeys } from "../test/clerk-keys";
 import { importRsaKey } from "./import-rsa-key";
 
 describe("importRsaKey", () => {
   it("reads an RSA public key of 2048 bits, with or without space around it", async () => {
-    const key = await importRsaKey(`\n${env.CLERK_JWT_KEY}\n`);
+    const key = await importRsaKey(`\n${clerkKeys().CLERK_JWT_KEY}\n`);
     expect(key.type).toBe("public");
   });
 

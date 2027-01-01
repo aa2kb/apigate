@@ -6,7 +6,7 @@ import hourly from "../../crons/hourly";
 import { createDb } from "../../db/client";
 import * as schema from "../../db/schema";
 import consume from "../../queues/events";
-import { CreatedApiTokenSchema } from "../schemas";
+import { CreatedApiTokenSchema } from "../schemas-account";
 import { findUserByClerkId } from "../services/clerk-users";
 import { expectUnavailable, requestPaused } from "../test/paused-service";
 import { readReply } from "../test/read-reply";

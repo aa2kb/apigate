@@ -12,13 +12,27 @@ import { API_REFERENCE_PATH, DOCS_PATH, LEGACY_DOCS_PATH, LLMS_PATH, OPENAPI_PAT
 
 const CACHE = { "Cache-Control": "public, max-age=300" };
 
+// The docs live on the apex only: the app host sends /docs… there (same path).
+const toApex: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const host = hostOf(c.req.url);
+  if (
+    isAppHost(host, c.env) &&
+    host === hostOf(appOrigin(c.env)) &&
+    host !== hostOf(c.env.PUBLIC_URL)
+  ) {
+    const { pathname, search } = new URL(c.req.url);
+    return c.redirect(`${publicOrigin(c.env.PUBLIC_URL)}${pathname}${search}`, 301);
+  }
+  return next();
+};
+
 /**
  * Public docs: the OpenAPI JSON, /llms.txt and the redirects to the docs site. The docs pages themselves
  * (/docs, /docs/api-reference) are static files built from docs/, served by the platform from the apex.
  * Mount after every route is registered.
  */
 export function mountDocs(app: OpenAPIHono<AppEnv>): void {
-  const doc = (env: AppEnv["Bindings"]) =>
+  const doc = (env: AppEnv["Bindings"]): ReturnType<typeof openApiDocument> =>
     openApiDocument(app, publicOrigin(env.PUBLIC_URL), appOrigin(env));
   app.get(OPENAPI_PATH, (c) => c.json(doc(c.env), 200, CACHE));
   app.get(LLMS_PATH, (c) =>
@@ -27,20 +41,6 @@ export function mountDocs(app: OpenAPIHono<AppEnv>): void {
   app.get(LEGACY_DOCS_PATH, (c) =>
     c.redirect(`${publicOrigin(c.env.PUBLIC_URL)}${API_REFERENCE_PATH}/`, 301),
   );
-  // The docs live on the apex only: the app host sends /docs… there (same path).
-  const toApex: MiddlewareHandler<AppEnv> = async (c, next) => {
-    const host = hostOf(c.req.url);
-    if (
-      isAppHost(host, c.env) &&
-      host === hostOf(appOrigin(c.env)) &&
-      host !== hostOf(c.env.PUBLIC_URL)
-    ) {
-      const { pathname, search } = new URL(c.req.url);
-      return c.redirect(`${publicOrigin(c.env.PUBLIC_URL)}${pathname}${search}`, 301);
-    }
-    await next();
-    return undefined;
-  };
   app.get(DOCS_PATH, toApex);
   app.get(`${DOCS_PATH}/*`, toApex);
 }

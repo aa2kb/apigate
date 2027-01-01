@@ -1,7 +1,7 @@
-import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Rule } from "../schemas-identity";
+import { clerkKeys } from "../test/clerk-keys";
 import { sessionToken } from "../test/sign-in";
 import { verifyClaims } from "./verify-claims";
 
@@ -9,7 +9,7 @@ const jwt = {
   header: "x-identity",
   issuer: "https://issuer.example.com",
   audience: "api",
-  publicKey: env.CLERK_JWT_KEY,
+  publicKey: clerkKeys().CLERK_JWT_KEY,
 };
 const good = { iss: jwt.issuer, aud: jwt.audience, sub: "person-1" };
 const carrying = (token: string): Request =>
