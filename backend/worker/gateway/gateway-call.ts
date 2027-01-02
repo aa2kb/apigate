@@ -20,10 +20,13 @@ export type Usage = {
 /** A call and its body, for the identity rules. The body is null when it was streamed. */
 export type ObservedRequest = { req: Request; body: ArrayBuffer | null; endpoint: Endpoint };
 
+/** A valid key of the gateway. A key that is limited to another endpoint does not reach the called one. */
+export type VerifiedKey = { id: string; reachesEndpoint: boolean };
+
 /** Where the settings of a called endpoint come from: the database or the published directory. */
 export type Source = {
   attached: boolean;
-  verify: (raw: string) => Promise<{ id: string } | null>;
+  verify: (raw: string) => Promise<VerifiedKey | null>;
   endpoint: () => Endpoint | Promise<Endpoint | undefined> | undefined;
   record: (usage: Usage, observed: ObservedRequest) => Promise<void>;
 };

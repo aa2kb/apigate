@@ -7,9 +7,9 @@ type Caller =
   | { ok: true; keyId: string; endpoint: Endpoint }
   | { ok: false; keyId: string | null; refusal: Refusal };
 
-const unauthorized = (message: string): Caller => ({
+const unauthorized = (message: string, keyId: string | null = null): Caller => ({
   ok: false,
-  keyId: null,
+  keyId,
   refusal: { status: 401, code: "unauthorized", message },
 });
 
@@ -25,7 +25,9 @@ export async function identifyCaller(call: GatewayCall): Promise<Caller> {
   const rawKey = gatewayKeyFrom(c.req.raw.headers);
   if (!rawKey) return unauthorized("Send a gateway key: Authorization: Bearer sgw_…");
   const key = await source.verify(rawKey);
-  if (!key) return unauthorized("Invalid or expired gateway key for this endpoint");
+  if (!key?.reachesEndpoint) {
+    return unauthorized("Invalid or expired gateway key for this endpoint", key?.id);
+  }
   if (!source.attached) return unknownEndpoint(key.id);
   const endpoint = await source.endpoint();
   return endpoint?.target.teamId === teamId && endpoint.target.id === integrationId
